@@ -1,0 +1,88 @@
+[profile.default]
+# PINNED, NOT DEFAULTED. Left unset, forge picks whatever its current default is, and both the
+# runtime size and the chains the bytecode is valid for move with it.
+evm_version = "paris"
+# THE FIXTURES NEED THIS, not the contract. Whole seasons and the invariant campaign run in one
+# test. This is a test harness setting and has no bearing on a deployment.
+gas_limit = 90000000000
+src = "src"
+test = "test"
+libs = ["lib", "node_modules"]
+solc = "0.8.24"
+via_ir = true
+optimizer = true
+# ONE RUN, CHOSEN FOR SIZE. Verification must use the same setting, which building from this
+# file does.
+optimizer_runs = 1
+fs_permissions = [{ access = "read", path = "./test/data" }]
+remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]
+
+[invariant]
+runs = 64
+depth = 150
+fail_on_revert = false
+
+# THE TEST PROFILE. viaIR stays on; the optimizer is off, because with it on the test tree
+# compiles far more slowly. Deployment bytes come from the default profile (`forge build
+# --sizes`) and gas from the gas profiles, which keep its compiler settings; the suite gives the
+# same results under either.
+[profile.test]
+evm_version = "paris"
+gas_limit = 90000000000
+src = "src"
+test = "test"
+libs = ["lib", "node_modules"]
+solc = "0.8.24"
+via_ir = true
+optimizer = false
+fs_permissions = [{ access = "read", path = "./test/data" }]
+remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]
+
+# FORK TESTS read BASE_RPC_URL, ARBITRUM_RPC_URL and BASE_SEPOLIA_RPC_URL themselves and mark
+# their tests skipped, not passed, when the variable is absent. CANCUN, NOT PARIS: the tests run
+# the chains' own contracts (USDC, the feeds), which may use opcodes newer than paris, and the
+# local EVM follows this setting. BullsTF is compiled for cancun here too, so the fork tests check
+# behaviour against the real chains, not the shipped bytecode.
+[profile.fork]
+evm_version = "cancun"
+
+# EVERY NARROWING CAST IN src/ IS BOUNDED, by a constructor check or a check before it, or (a
+# timestamp, an epoch count) by what the values can reach; SECURITY.md lists each bound. The lint
+# cannot see those bounds, so it is off for casts.
+#
+# THE TESTS USE TWO FLAGGED CHEATCODES ON PURPOSE: vm.setEnv, to hand the scripts their GAME and
+# BENEFICIARY, and vm.readLine, to replay the model's traces. src/ and script/ use neither, so that
+# lint is off too.
+[lint]
+exclude_lints = ["unsafe-typecast", "unsafe-cheatcode"]
+
+# GAS FIGURES. The shipping compiler settings, with every call from a test run as its own
+# transaction (isolate), so storage read earlier in a test is not counted warm. Only the tests
+# in test/gas run under it. Run with: FOUNDRY_PROFILE=gas forge test -vv
+[profile.gas]
+evm_version = "paris"
+gas_limit = 90000000000
+src = "src"
+test = "test/gas"
+libs = ["lib", "node_modules"]
+solc = "0.8.24"
+via_ir = true
+optimizer = true
+optimizer_runs = 1
+isolate = true
+remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]
+
+# GAS AT THE FIELD CAP. As the gas profile, but in one transaction, with the game's storage
+# marked cold before each measured call (test/gas/GasLarge.t.sol says why).
+# Run with: FOUNDRY_PROFILE=gaslarge forge test -vv
+[profile.gaslarge]
+evm_version = "paris"
+gas_limit = 90000000000
+src = "src"
+test = "test/gas"
+libs = ["lib", "node_modules"]
+solc = "0.8.24"
+via_ir = true
+optimizer = true
+optimizer_runs = 1
+remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]

@@ -1,0 +1,34 @@
+# Foundry
+out/
+cache/
+broadcast/
+
+# Dependencies, not vendored. OpenZeppelin and Chainlink are declared in package.json and a
+# clone gets them from `npm install`. forge-std is NOT declared anywhere in this tree: no
+# .gitmodules, no foundry.lock, and foundry.toml's remapping points at a path rather than
+# fetching it. `forge install foundry-rs/forge-std@v1.16.2` on a fresh clone is a required step,
+# not an optional one, and it is written out in OPERATIONS.md. Install the TAG: the deploy
+# script and the tests build on it, and an untagged install gets a tree nobody has built this
+# repository against.
+#
+# lib/dybl-primitives IS the exception, and is kept: it holds SeasonArc, the sizing library this
+# game links, at the same path it has in the DYBL primitives repository, its home, with its own
+# licence and tests. The path is part of what the library compiles from, so it is kept identical.
+lib/*
+!lib/dybl-primitives/
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local environment. The fork suite reads BASE_RPC_URL, ARBITRUM_RPC_URL and BASE_SEPOLIA_RPC_URL
+# from here, and an RPC URL carries an API key, so this file must never be committed.
+.env
+.env.*
+
+# Editor and OS
+.DS_Store
+*.swp
+.idea/
+.vscode/

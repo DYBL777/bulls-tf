@@ -1,0 +1,182 @@
+# BullsTF
+
+A price-prediction game on USDC with a fixed season and prizes paced by SeasonArc. Each draw,
+players predict where a Chainlink price feed will settle; about the closest tenth of the tickets
+win, in three tiers; prizes are sized to rise across a 30-draw season, and the last draw pays out
+everything that is left.
+
+    BullsETHtf   ETH/USD on Base, predictions to the cent
+    BullsBTCtf   BTC/USD on Arbitrum One, predictions to the dollar
+    demo         BullsETHtf on Base Sepolia (a test network), sized for a small group
+
+Pre-testnet. Not deployed, not audited. The full status is near the end.
+
+## Why it exists
+
+Every game that holds a pot has to decide how much to pay out each draw. In BullsTF the contract
+decides, from the money it holds, every draw; no person sets a prize. What it works towards is
+simple for players: prizes worth winning from the first draw, rising as the season goes, and the
+whole pot paid out by the last one.
+
+**SeasonArc paces the payout.** For a season with a known last draw, it works out each draw how
+much can be paid so that prizes keep rising and the pot is spent by the end. Nothing is forecast
+beyond this draw's income carrying on: if the crowd grows or shrinks, the next answer changes and
+the season still aims at the same ending. When players leave, the prize is shared by fewer, so in
+our runs what each ticket could win did not fall.
+[sizing/season-arc](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)
+
+**One library, more than one game.** SeasonArc was written for Lettery TF, a weekly lottery, and
+BullsTF is the second game to link it: predictions in place of picked characters, winners ranked
+by distance in place of matches, other chains, and the same SeasonArc source, unedited. BullsTF
+joins the prediction game of [BullsEthCRE](https://github.com/DYBL777/BullsEthCRE), kept as a
+frozen reference, to Lettery TF's season framework, and is built and tested as a complete game in
+its own right.
+
+## What is different
+
+Figures are for 10,000 wallets, one $10 ticket each, every draw: $100,000 in ticket sales a draw,
+$80,000 after the treasury share, $3,000,000 across the season.
+
+- **Prizes rise across the season.** Draw one is sized at $28,000, draw 29 at $186,167, and the
+  last draw at the whole pot, $199,226: about 7.1 times the first.
+- **When players leave, what each ticket can win holds up.** A draw's prize can fall as the field
+  shrinks, but it is shared by fewer. In our runs, at every opening the contract accepts, no draw's
+  prize per ticket was below the one before when players only left: 10,000 fuzzed seasons, from a
+  trickle of leavers to most of the field leaving at once. In a small field, rounded-up winner
+  counts can still dip one tier's prize per winner (KNOWN_ISSUES 12).
+- **Exact winner counts.** About the closest 1% win tier one, the next 3% tier two, the next 6%
+  tier three. Ties do not stretch a tier: on the same number, the earlier ticket ranks first.
+- **Anyone can run a draw, on the feed's own price.** A draw settles on the first Chainlink round
+  at or after its slot, and settling, carrying a settlement on and crediting winners are open to
+  any address.
+- **The treasury is paid only for draws that run.** Its 20% of each ticket is held in escrow until
+  that draw has run, and goes back with the ticket if it does not.
+- **Loyalty is priced in.** From draw 21, a wallet that has played 10 or fewer draws pays 2.25x,
+  so arriving late for the richest draws costs more. A regular pays the same price all season.
+- **An ending that pays out.** If no draw completes for 14 days, anyone may close the game: the
+  open draw is refunded and what is left in the pot is shared per ticket among the draws that ran.
+- **No prize lever.** No owner call sets a prize, picks a winner, changes a setting or moves
+  credited money, and ownership cannot be renounced.
+
+<!-- figures:season-10000 -->
+| | Draw 1 | Draw 10 | Draw 20 | Draw 29 | Draw 30 |
+|---|---:|---:|---:|---:|---:|
+| Sized | $28,000 | $51,467 | $101,244 | $186,167 | $199,226 |
+| T1 each (100 winners) | $100.80 | $185.28 | $364.48 | $670.20 | $796.90 |
+| T2 each (300 winners) | $29.87 | $54.90 | $107.99 | $198.58 | $236.12 |
+| T3 each (600 winners) | $10.27 | $18.87 | $37.12 | $68.26 | $81.17 |
+
+10,000 wallets, one $10 ticket each, every draw: $3,000,000 a season, of which $2,400,000 (80.00%)
+goes to players and $600,000 to the treasury.
+<!-- /figures -->
+
+Figures are from `sim/economics.py` at the shipped settings, not from a season that has run.
+[ECONOMICS.md](ECONOMICS.md) has the tables, and the field sizes where a single draw does worse.
+
+## How SeasonArc sizes the prize
+
+**One dial.** Draw one is sized to a set share of the pot, the opening share: 35% as shipped. A
+larger opening means a larger first prize and a shallower climb. 35% is the lowest whole percent at
+which, at 10,000 wallets, draw one's tier-three prize ($10.27) is above the $10 ticket; at 34% it
+is $9.97. A lower opening also carries a shrinking crowd better: at 35%, a field of 10,000 losing
+5% a draw had no draw sized below the one before; losing 8% a draw, it had 12.
+
+**Solved every draw.** Before any settlement, the contract solves a growth factor against the pot it
+holds and the draws still to come, and sizes the draw to what that allows. The rule aims at the
+direction and the ending, not an exact shape of climb. If even flat payments would run the pot dry,
+it sizes the largest flat amount the pot and its future income can carry to the end.
+
+**Fed by the reseed.** 10% of every draw but the last goes straight back into the pot, and that
+share is handed to SeasonArc so the arc aims at the pot the game will actually have.
+
+**Linked, not compiled in.** The game calls one deployed copy of SeasonArc by DELEGATECALL, and the
+constructor refuses a link with no code behind it. The copy here, at
+`lib/dybl-primitives/sizing/season-arc`, is SeasonArc 1.1.6, identical to `sizing/season-arc` at
+commit `23c0357` of [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives), with its
+own [README](lib/dybl-primitives/sizing/season-arc/README.md), tests and known issues.
+
+## How a season plays
+
+A ticket is $10 in USDC and carries one prediction, to the cent for ETH and to the dollar for BTC;
+one ticket per wallet per draw, and a prediction stands until the player changes it. Draws are 72
+hours apart and picks close 24 hours before each slot. After the slot, anyone settles the draw on
+the first feed round at or after it; the contract ranks the tickets itself, stepping outward from
+the price through a bucket per prediction (a large field may take more than one call). Of each
+ticket, 20% goes to the treasury and 80% to the pot. Of each prize, tier one takes 36%, tier two
+32%, tier three 22%, and 10% goes back to the pot; the last draw keeps no reseed. Anyone may credit
+a winning ticket to its owner, who pulls it, with no deadline. A draw with fewer than 100 tickets
+is refunded in full (fewer than 50 on the demo) and reopens at the next slot.
+
+The shipped settings are in `script/BullsSettings.sol`, read by the deploy script and the tests,
+and every setting, both feeds and the beneficiary are fixed at deploy. OPERATIONS.md has the full
+settings table, how winners are ranked and how ties fall, and the stall rules.
+
+## Where Chainlink fits
+
+SeasonArc needs no oracle, which keeps outside data out of the sizing. The game reads a Chainlink
+price feed for the price each draw settles on (ETH/USD on Base, BTC/USD on Arbitrum One), checking
+the feed's own answer bounds, and Chainlink's L2 sequencer uptime feed stops a settlement starting
+while the network is down or has only just come back. There is no VRF and no Automation dependency:
+every call a season needs is open to anyone, and `script/Settle.s.sol` is an optional keeper.
+
+## How the code was checked
+
+The design and the mechanisms are the author's. AI was the researcher, the economic modeller and
+the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
+before the next began. So the tests are the evidence:
+
+- 134 tests across 14 suites, zero failures, on forge 1.5.1 and 1.8.1.
+- The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
+  its own model through every draw of them.
+- The ranking held to a brute-force ranking of every ticket, on random fields full of ties.
+- Invariant campaigns that drive random calls and 24 structured seasons, and check the money after
+  every step.
+- 93 deliberate breaks to the contract, each caught by the suite (SECURITY.md).
+- Gas on the shipping settings: the heaviest call measured is 6,790,753 (GAS.md).
+- A fork suite against the real feeds and USDC on each chain, written but not yet run.
+
+Each claim in this README, and the test behind it, is listed in SECURITY.md, "Claims and the tests
+behind them".
+
+## Build and test
+
+    npm install
+    forge install foundry-rs/forge-std@v1.16.2
+    FOUNDRY_PROFILE=test forge test
+    python3 sim/economics.py --check
+    python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol
+
+`lib/` (apart from `lib/dybl-primitives`) and `node_modules/` are not in the tree, hence the first
+two lines. The contract is 18,726 runtime bytes, 5,850 under the EIP-170 limit, with SeasonArc
+deployed separately. Profiles, gas, the fork suite and the mutation check are in OPERATIONS.md,
+"Build".
+
+## Files
+
+    src/BullsTF.sol            the game
+    lib/dybl-primitives/...    SeasonArc 1.1.6, the sizing library it links
+    script/                    the shipped settings, the deploy script and an optional keeper
+    test/  sim/  tools/        the suite, the model behind ECONOMICS.md, the mutation check
+    KNOWN_ISSUES.md            carried risks and known limits: read first
+    ECONOMICS.md               how money moves across a season, and the late-draw raid
+    OPERATIONS.md, GAS.md      settings, rules in full, deploying and running it, what each call costs
+    CHANGELOG.md, SECURITY.md  every version that changed the code; trust, the claims and their tests
+
+## Status
+
+NOT DEPLOYED, NOT AUDITED. No mainnet or testnet address, no front end, no season run against a
+live feed, and nobody outside has reviewed the code. The licence does not grant production use
+before 1 February 2030, so this is published to be read, audited and run against a test network.
+Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+## Licence
+
+Business Source License 1.1, licensor DYBL Foundation, on `src/BullsTF.sol` and
+`script/Deploy.s.sol`, becoming MIT on 1 February 2030. The tests, the other scripts and the
+Python under `sim/` and `tools/` are MIT already; SeasonArc, under `lib/`, carries its own licence.
+Reading, auditing, testing, forking for study and building privately are all granted; a live
+deployment that takes other people's money needs a separate licence. The date is there to protect
+the work while it is young and unaudited, not to keep builders out. If you want to build on this,
+get in touch; licence terms are part of that conversation. Full terms in [LICENSE](LICENSE).
+
+Contact: dybl7@proton.me, or dybl777 on Discord.
