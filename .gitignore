@@ -11,12 +11,19 @@ broadcast/
 # script and the tests build on it, and an untagged install gets a tree nobody has built this
 # repository against.
 #
-# lib/dybl-primitives IS the exception, and is kept: it holds SeasonArc, the sizing library this
+# lib/dybl-primitives IS an exception, and is kept: it holds SeasonArc, the sizing library this
 # game links, at the same path it has in the DYBL primitives repository, its home, with its own
 # licence and tests. The path is part of what the library compiles from, so it is kept identical.
+#
+# test/vendor/chainlink-1.3.0 is the other: ten files of a newer Chainlink forwarder, unmodified,
+# that test/Forwarder.t.sol runs the CRE receiver against. It is not under lib/ or node_modules/.
 lib/*
 !lib/dybl-primitives/
 node_modules/
+
+# CRE workflow build output
+cre/workflow/dist/
+cre/workflow/.cre_build_tmp.js
 
 # Python
 __pycache__/

@@ -36,8 +36,37 @@ contract GameTest is Base {
         g.startGame(vm.getBlockTimestamp() + 48 hours - 1);
         vm.expectRevert(BullsTF.BadSetting.selector);
         g.startGame(vm.getBlockTimestamp() + 30 days + 1);
+        // Exactly thirty days is inside the bound.
+        uint256 snap = vm.snapshotState();
+        g.startGame(vm.getBlockTimestamp() + 30 days);
+        assertEq(_slot(), vm.getBlockTimestamp() + 30 days);
+        vm.revertToState(snap);
         g.startGame(vm.getBlockTimestamp() + 48 hours);
         vm.stopPrank();
+    }
+
+    function _unclaimedOf(address w) internal view returns (uint256 u) {
+        (, , , , , , u) = g.players(w);
+    }
+
+    function test_aPrizeIsClaimedOnceAndASecondClaimIsRefused() public {
+        _start();
+        for (uint256 i; i < 100; i++) _buy(i, 300_000 + i);
+        _settleAt(P0);
+        _settleIds(1, 100);
+        address w = _wallet(0);
+        uint256 unclaimed = _unclaimedOf(w);
+        assertGt(unclaimed, 0, "the ticket on the price won");
+        uint256 before = usdc.balanceOf(w);
+        vm.prank(w);
+        g.claimPrize();
+        assertEq(usdc.balanceOf(w), before + unclaimed);
+        assertEq(_unclaimedOf(w), 0);
+        vm.prank(w);
+        vm.expectRevert(BullsTF.NothingToClaim.selector);
+        g.claimPrize();
+        assertEq(usdc.balanceOf(w), before + unclaimed, "paid once");
+        _assertBooks();
     }
 
     function test_picksCloseADayBeforeTheSlot() public {

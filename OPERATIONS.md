@@ -19,10 +19,14 @@ Tests and checks, from the repository root:
     FOUNDRY_PROFILE=fork forge test --match-path "test/fork/*"    against the real chains
     python3 sim/economics.py --check                              ECONOMICS.md and the README figures match the model
     python3 tools/mutate.py                                       the mutation check
-    python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol
+    python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
+    (cd cre/workflow && bun install && bun test)                  the CRE workflow's tests (needs bun)
 
-The last line is a lint for comment blocks cut in half by editing. Under the test profile the fork
-tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 134
+The last line is a lint for comment blocks cut in half by editing. On forge 1.8.1, run the suite
+with `--force` after editing `src/`: a test run after an edit inside a function body was seen to
+pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
+`--force`. Under the test profile the fork
+tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 190
 passed and 5 skipped under either profile.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
@@ -98,9 +102,21 @@ faucet gives out, and has no sequencer feed to check. The script reads `BENEFICI
 environment, checks that the feed's description and decimals are what the settings expect and,
 where there is one, that the sequencer reports up, and only then deploys. SeasonArc is an
 external library: forge places it through the deterministic CREATE2 deployer in the same
-broadcast, and the script then checks that SeasonArc is at the address this build places it
-and that the game is linked to it.
+broadcast, and the script then checks that SeasonArc is at the address this build places it,
+that its code there carries the pinned instructions, and that the game is linked to it.
 
+The same SeasonArc source can compile to different code depending on what forge compiled with it:
+one earlier build of the whole tree gave a 1,464-byte copy, though from a wiped tree a full build
+gives the shipping 1,310 bytes. So the script pins SeasonArc's instructions: the hash of its code
+built with the shipping settings, with the compiler's metadata trailer left off
+(`SEASON_ARC_INSTRUCTIONS`, `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`).
+Any other build is refused before anything is sent. The trailer is left off because it records
+file paths and remappings, which can differ between machines and forge versions while the
+instructions do not; it also decides SeasonArc's address, so the address can differ too. Deploy
+after `forge clean` all the same, to rule out a stale build. If the script still refuses after
+`forge clean`, the compiler settings or the library's source differ from the shipping ones.
+
+    forge clean
     BENEFICIARY=0x... forge script script/Deploy.s.sol --rpc-url <rpc> --broadcast --verify
 
 Every `--broadcast` command in this file also needs a signer: `--account <name>` (a keystore
@@ -119,6 +135,23 @@ After deploying, go through "Checking a deployment" below.
 The deploying key is the owner. To hand ownership on, the owner calls `transferOwnership(next)` and
 `next` calls `acceptOwnership()`; until then the old owner stays in charge.
 
+### Keys
+
+The game's owner can start the game, once, and withdraw released treasury; the CRE receiver's owner
+can change its forwarder and its workflow pins. No owner call reaches the pot, a prize or credited
+money, so a stolen owner key risks the released treasury not yet withdrawn and, for the receiver,
+the CRE keeper stopping (the calls go on by hand or from any address). SECURITY.md "Trust" has the
+detail.
+
+- On a test network a single keystore key is enough.
+- On a live network, deploy from a hardware wallet (`--ledger`), then move ownership of the game
+  and of the receiver to a multisig such as a Safe: the deployer calls `transferOwnership(safe)` and
+  the Safe calls `acceptOwnership()`. Do this before `startGame`, so starting the game and every
+  treasury withdrawal need the Safe's signers.
+- Check it on the explorer: `owner()` reads the Safe and `pendingOwner()` reads zero, on the game
+  and on the receiver.
+- Withdrawing treasury regularly keeps what any one key could take small.
+
 ## Checking a deployment
 
 Anyone can check a BullsTF deployment against this repository on a block explorer, and a player
@@ -128,9 +161,17 @@ outside.
 
 1. The explorer verifies the game's source against this repository's `src/BullsTF.sol`, built with
    the settings in `foundry.toml`.
-2. The game's code links SeasonArc at the address this build places it, and the explorer verifies
-   that address's source as `lib/dybl-primitives/sizing/season-arc/src/SeasonArc.sol` (SeasonArc
-   1.1.6, commit `23c0357` of DYBL777/dybl-primitives).
+2. The game's code links SeasonArc at the address the deployment printed, and the explorer
+   verifies that address's source as `lib/dybl-primitives/sizing/season-arc/src/SeasonArc.sol`
+   (SeasonArc 1.1.6, commit `23c0357` of DYBL777/dybl-primitives). Its code, without the
+   metadata trailer (the last two bytes give the trailer's length; drop that many bytes plus
+   two), hashes to `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`, the
+   value the deploy script pins. In our builds of this tree on forge 1.5.1 and 1.8.1 the
+   address is `0x843Dd56940AAa4792fBf1a1565b72C0CB7F2Bb30` and the whole code's hash
+   (`cast codehash <address>`) is
+   `0x30734e4004d3439279f9d6a9c88587c1f3c5cf58f8696ea996798ed31d188354`; both depend on the
+   metadata, so another machine's build, or the library built in its own repository, can give
+   others with the same instructions.
 3. `PRICE_FEED`, `SEQUENCER_FEED` and the token match the addresses in `script/BullsSettings.sol`
    for that chain, and Chainlink's [price feed addresses page](https://docs.chain.link/data-feeds/price-feeds/addresses)
    lists the feeds.
@@ -184,7 +225,8 @@ upgrade: it stops at the first round of the proxy's current phase, and if that c
 hour after the slot `settleDraw` refuses it with `BadRound`. The first round at or after the slot
 is then in the previous phase. Its id is the previous phase's number in the top 16 bits and the
 aggregator round in the low 64; walk that phase's rounds with `getRoundData` to the first whose
-`updatedAt` is at or after the slot, and settle with it:
+`updatedAt` is at or after the slot, and settle with it. It is accepted only if it was published
+before the current phase's first round (round 1 of that phase):
 
     GAME=0x... forge script script/Settle.s.sol --sig "settleWith(uint80)" <roundId> --rpc-url <rpc> --broadcast
 
@@ -200,6 +242,35 @@ cannot settle and the game can be closed 14 days after the slot (KNOWN_ISSUES 7)
 **If the feed is silent** the script reports that there is no round at or after the slot yet. A draw
 past its slot holding at least `MIN_FIELD` tickets waits up to 14 days from its slot; after that
 anyone may close the game (below).
+
+## Driving a season with CRE
+
+Nothing in the game needs it: settling, carrying a settlement on and crediting tickets are open to
+any address, and `script/Settle.s.sol` does all three. `cre/` is an optional alternative, a
+Chainlink Runtime Environment (CRE) workflow that makes the same calls on a schedule. The steps are
+in `cre/README.md`; in short:
+
+- A workflow reaches a contract only through a receiver. Deploy `BullsKeeperReceiver` for the game
+  with Chainlink's forwarder address for the chain. On Base Sepolia the simulator and the deployed
+  network use different forwarders, and the owner moves the receiver between them with
+  `setForwarder`. The receiver holds no funds, and the game treats it as any other caller.
+- Chainlink's forwarder (from release 1.3.0 of its contracts) delivers only to a receiver that
+  declares itself through ERC-165, which `BullsKeeperReceiver` does. `test/Forwarder.t.sol` runs
+  the receiver behind that forwarder and the older 1.2.0 one.
+- Each run, the workflow reads `nextAction()` on the receiver and sends at most one report: settle
+  (naming the feed round it found), carry the settlement on, or credit up to 100 tickets.
+- Once a workflow is deployed, and before it runs unattended, pin it with
+  `setExpectedWorkflowId` (and, if wanted, `setExpectedWorkflowOwner`): with both unset, any
+  workflow on the shared forwarder can send reports to the receiver. A workflow's ID changes
+  whenever its code or config changes, so set the pin again after every redeploy, or the receiver
+  refuses the new workflow's reports. Leave both unset while
+  simulating: the simulator's forwarder sends no workflow metadata.
+- Simulating needs a CRE account. Deploying a workflow needs Chainlink's approval for the
+  organisation (`cre account access`).
+- `cre/script/FastSeason.s.sol` runs the Base Sepolia demo on a clock 24 times faster (a draw every
+  3 hours, six draws) with a mintable test token, to try the workflow on a real feed in a day.
+- If the workflow stops, the keeper script or any address makes the same calls, and the 14-day stall
+  rule applies as before (KNOWN_ISSUES 23).
 
 ## Watching a season
 

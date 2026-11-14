@@ -73,9 +73,12 @@ contract StallTest is Base {
         vm.warp(slot + 14 days - 1);
         vm.expectRevert(BullsTF.StillSettleable.selector);
         g.closeStalledGame();
+        assertEq(g.stalledEpoch(), 0, "zero until a stall close");
         vm.warp(slot + 14 days);
+        uint256 open = g.currentEpoch();
         g.closeStalledGame();
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED));
+        assertEq(g.stalledEpoch(), open, "the epoch the close refunded");
     }
 
     /// @dev A sequencer that never comes back cannot hold the money: settlement stays refused,
@@ -316,6 +319,34 @@ contract StallTest is Base {
         vm.prank(_wallet(900));
         vm.expectRevert(BullsTF.GameStalled.selector);
         g.buyTicket(300_000);
+    }
+
+    /// @dev KNOWN_ISSUES 16. A rerun that filled before the sales stop still settles at its slot,
+    ///      and sales reopen: reaching the stop does not end the game by itself.
+    function test_aRerunFilledBeforeTheSalesStopStillSettlesAndSalesReopen() public {
+        _start();
+        for (uint256 i; i < 100; i++) _buy(i, 299_950 + i);
+        _settleAt(P0);
+        uint256 t0 = vm.getBlockTimestamp();
+        for (uint256 i; i < 10; i++) _buy(i, 299_950 + i);
+        vm.warp(_slot() + 1 days + 1);
+        g.settleDraw(0);                                    // cancelled more than a day late
+        assertEq(_slot(), t0 + 9 days, "the rerun's slot is nine days after draw one");
+        for (uint256 i; i < 100; i++) _buy(i, 299_950 + i);
+
+        vm.warp(t0 + 7 days + 1);
+        address late = _wallet(500);
+        _fund(late, 100e6);
+        vm.prank(late);
+        vm.expectRevert(BullsTF.GameStalled.selector);
+        g.buyTicket(300_000);
+
+        _settleAt(P0);
+        assertEq(g.currentDraw(), 3, "the rerun resolved after the sales stop");
+        vm.prank(late);
+        g.buyTicket(300_000);
+        assertEq(uint8(g.phase()), uint8(BullsTF.Phase.OPEN));
+        _assertBooks();
     }
 
     function test_beforeTheFirstDrawBuyingNeverHalts() public {

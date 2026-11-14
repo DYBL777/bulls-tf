@@ -17,11 +17,17 @@ worth sending.
 | Owner | start the game once; withdraw released treasury; transfer ownership in two steps | set a prize, pick a winner, change a feed or a setting, pause, stop a settlement, move the pot or a player's credit, renounce |
 | Anyone | settle, carry a settlement on, credit tickets, close a stalled game, send the beneficiary its residue | choose the settlement price: within one phase of the feed's proxy, only the first round at or after the slot is accepted (KNOWN_ISSUES 6 has the exception) |
 | Chainlink | publish the price and the sequencer status the game reads; replace the aggregator behind a feed's proxy (KNOWN_ISSUES 6 and 7) | be swapped for another feed: both feed addresses are fixed at deploy |
+| CRE receiver (optional, `cre/`) | pass a workflow's reports on as calls to the game's open functions: settle, carry on, credit | hold funds, set a prize, pick a winner, change a setting, or accept a report from anyone but its forwarder (KNOWN_ISSUES 23) |
 | Circle | freeze or seize USDC | (KNOWN_ISSUES 8) |
 | Beneficiary | receive what rounding leaves, what a stall close's per-ticket share leaves over, and anything sent to the contract uninvited, once the game has ended | anything else |
 
 The owner's key is needed only to start the game and to withdraw released treasury. If it is lost,
-the released treasury stays in the contract; every other call goes on without it.
+the released treasury stays in the contract; every other call goes on without it. If it is stolen,
+the holder can withdraw the released treasury not yet withdrawn to any address and, before the
+season, start it at a time of their choosing; no owner call reaches the pot, a prize or credited
+money. The receiver's owner can change its forwarder and workflow pins, so a stolen receiver key can
+stop the CRE keeper; the calls go on by hand or from any address. OPERATIONS.md "Keys" covers
+moving both to a multisig before a live season.
 
 External calls: USDC (`safeTransfer`, `safeTransferFrom`, `balanceOf`), the price feed, the
 aggregator behind it and the sequencer feed (read only, inside `try` or by `staticcall` with the
@@ -41,7 +47,12 @@ Each claim in the README, and the test that checks it.
 | The game hands SeasonArc what it claims, and a scaled last prize that rounds to zero is not read as the opening draw | `test/Season.t.sol` (`test_aScaledAnchorThatFloorsToZeroIsNotReadAsTheOpeningDraw`) |
 | The walk puts every ticket in the same tier as a brute-force ranking | `test/Ranking.t.sol` (`testFuzz_theWalkAgreesWithTheReference`, `testFuzz_theWalkAgreesWithTheReferenceOnDollarSteps`) |
 | Ties: the earlier ticket ranks first; an exact tie across the price goes below | `test/Ranking.t.sol` (`test_withinABucketTheFirstBuyerRanksFirst`, `test_anExactTieAcrossThePriceGoesBelow`) |
-| Only the first round at or after the slot settles, and the price agrees with BullsEthCRE's read | `test/Pinned.t.sol` (`test_onlyTheFirstRoundAtOrAfterTheSlotSettles`, `testFuzz_samePriceAsBullsEthCre`) |
+| Only the first round at or after the slot settles, and the price agrees with BullsEthCRE's read except where an older phase's round came after the next phase began | `test/Pinned.t.sol` (`test_onlyTheFirstRoundAtOrAfterTheSlotSettles`, `testFuzz_samePriceAsBullsEthCre`) |
+| An old aggregator still publishing after a feed upgrade offers no second round, outside the cases of KNOWN_ISSUES 6 | `test/Boundaries.t.sol` (`test_anOldAggregatorStillPublishingIsNotRead`, `test_anAggregatorRetiredBeforeTheSeasonIsNeverRead`, `test_aSwitchAfterTheSlotSettlesOnTheOldAggregatorsRound`) |
+| The deploy script accepts only SeasonArc's shipping instructions, before sending and on the deployed copy, whatever the metadata trailer | `test/Scripts.t.sol` (`test_theDeployAcceptsTheShippingBuildOfSeasonArcAndRefusesAnother`, `test_thePinIgnoresTheMetadataTrailerButNotOneInstruction`, `test_theRecordedSeasonArcCarriesThePinnedInstructions`, `test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne`) |
+| A settle report the game refuses credits earlier winners instead | `test/Receiver.t.sol` (`test_aRefusedSettleCreditsEarlierWinnersInstead`) |
+| A settle that fails with no reason (out of gas, say) is not taken for a refusal and credits nothing | `test/Receiver.t.sol` (`test_aSettleThatFailsWithNoReasonStandsAndCreditsNothing`) |
+| While the workflow cannot name a round, it credits earlier winners instead when any are due, inside CRE's 15 reads | `test/Receiver.t.sol` (`test_creditDueSaysWhetherACreditReportWouldMoveTheCursor`), `cre/workflow/workflow.test.ts` |
 | The feed's answer bounds are read through its proxy | `test/Pinned.t.sol` (`test_throughAProxyTheAggregatorsMinimumIsRefused`, `test_throughAProxyTheAggregatorsMaximumIsRefused`) |
 | A down sequencer stops settlement | `test/Game.t.sol` (`test_aDownSequencerStopsSettlement`, `test_theSequencerGraceIsAFullHour`) |
 | The treasury is paid only for draws that run; a small draw is refunded and reopens | `test/Game.t.sol` (`test_escrowIsReleasedOnlyWhenTheDrawResolves`, `test_anUnderfilledDrawIsRefundedAndReopensAsTheSameDraw`) |
@@ -55,30 +66,38 @@ Each claim in the README, and the test that checks it.
 | At 35%, a 5% shrink a draw has no draw sized below the one before | `test/Opening.t.sol` (`test_theShippedOpeningCarriesAFivePercentShrink`, `test_theHighestOpeningAShrinkingCrowdAllows`) |
 | The constructor refuses a token, feed or library link with no code | `test/Constructor.t.sol` (`test_everyCalledAddressMustHoldCode`) |
 | The deploy script ships the right settings on each chain and refuses a wrong feed | `test/Scripts.t.sol` (`test_deployOnBaseShipsBullsETHtf`, `test_deployOnArbitrumShipsBullsBTCtf`, `test_deployOnBaseSepoliaShipsTheDemo`, `test_deployRefusesTheWrongFeedAndOtherChains`) |
-| Breaking the contract one rule at a time, 93 ways, is caught by the suite | `tools/mutate.py` (result in SECURITY.md) |
+| The CRE receiver accepts reports only from its forwarder, for its own chain and the three jobs, and can pin a workflow's owner and ID | `test/Receiver.t.sol` (`test_onlyTheForwarderMaySend`, `test_aReportForAnotherChainIsRefused`, `test_anUnknownActionOrAnOversizeRoundIsRefused`, `test_theWorkflowPinChecksTheIdAndTheOwnerFromTheMetadata`) |
+| A whole 30-draw season runs on receiver reports alone, crediting exactly the winners, and no report unbalances the books | `test/Receiver.t.sol` (`test_aWholeSeasonRunsOnReportsAlone`, `testFuzz_anyReportInAnyStateLeavesTheBooksBalanced`) |
+| Behind Chainlink's own forwarder (1.3.0, which checks ERC-165, and 1.2.0) the receiver is delivered to, reads the workflow's ID and owner where the forwarder puts them, and runs a draw to the end; the worst credit report fits CRE's gas limit | `test/Forwarder.t.sol` (`test_aDrawRunsToTheEndThroughChainlinksForwarder`, `test_theWorkflowPinsReadTheRealMetadata`, `test_theOlderForwarderDeliversToo`, `test_theWorstCreditReportFitsThroughTheForwarder`) |
+| The workflow names the first round at or after the slot within CRE's 15 reads per run | `cre/workflow/workflow.test.ts`, against a brute-force search |
+| Breaking the contract one rule at a time, 95 ways, is caught by the suite | `tools/mutate.py` (result in SECURITY.md) |
 | It runs against the real feeds and USDC on each chain | `test/fork/Fork.t.sol` (needs RPC access; not yet run) |
 
 ## What the suite holds the contract to
 
 | Suite | Tests | What it checks |
 |---|---:|---|
-| `Ranking.t.sol` | 10 | the walk against a brute-force ranking of every ticket, on random fields full of ties and on random one-sided fields (the price above or below every prediction), on one-cent and on one-dollar steps; BullsEthCRE's cutoff rule on every ticket not tied at a cutoff; fields at the floor, at the ceiling, and a price above it |
-| `Boundaries.t.sol` | 8 | ranking across the 256- and 65,536-bucket edges of the bitmaps, half-step ties, walks spanning calls; the first-slot stall rule; the feed-upgrade cases of KNOWN_ISSUES 6 |
-| `Pinned.t.sol` | 19 | BullsEthCRE's `_readPinnedPrice`, copied with the slot passed in, beside BullsTF's on 2,000 random feed histories (phase changes, stale rounds, bounds, missing rounds): with the copy's `answeredInRound` check off, the same answer every time, and with it on, a difference only where `answeredInRound` is behind the round id; `answeredInRound` behind its id or zero settling; the rule's unit cases; the answer bounds read through a proxy from its aggregator, each fallback (no aggregator, one with no code, an empty or out-of-range return), and a full draw at a bound running on to the stall close |
+| `Ranking.t.sol` | 11 | the walk against a brute-force ranking of every ticket, on random fields full of ties and on random one-sided fields (the price above or below every prediction), on one-cent and on one-dollar steps; BullsEthCRE's cutoff rule on every ticket not tied at a cutoff; fields at the floor, at the ceiling, tickets at the ceiling ranked from a price just below it, and a price above it |
+| `Boundaries.t.sol` | 13 | ranking across the 256- and 65,536-bucket edges of the bitmaps, half-step ties, walks spanning calls; the first-slot stall rule; an old aggregator still publishing not read (once, and across eight draws after a switch before the season), a switch after the slot settling on the old round, and the four cases of KNOWN_ISSUES 6 |
+| `Pinned.t.sol` | 22 | BullsEthCRE's `_readPinnedPrice`, copied with the slot passed in, beside BullsTF's on 2,000 random feed histories (phase changes, stale rounds, bounds, missing rounds): with the copy's `answeredInRound` check off, the same answer every time except where BullsTF refuses an older phase's round published once the next phase began; an older phase's round counting up to the second before the next phase's first round, and the rule doing nothing with no next phase; and with it on, a difference only where `answeredInRound` is behind the round id; `answeredInRound` behind its id or zero settling; a round the feed does not echo refused; the rule's unit cases; the answer bounds read through a proxy from its aggregator, each fallback (no aggregator, one with no code, an empty or out-of-range return), and a full draw at a bound running on to the stall close |
 | `Season.t.sol` | 6 | four seasons against `sim/bulls.py` (one closed by the stall hatch), every figure to the unit including the SeasonArc rule each draw was sized by, then every claim made and the contract emptied; a scaled last prize that floors to zero, sized by the arc and not as an opening draw; a draw sized to nothing, refunded and rerun |
 | `Opening.t.sol` | 8 | the shipped 35% opening run through the linked library the way the contract calls it: the lowest opening keeping draw one's tier-three prize above the ticket at 10,000 wallets, a steady crowd's climb, the highest opening each steady shrink allows (both sides), the prize per ticket when players only leave (fuzzed, any allowed opening) and when the crowd grows (with the late price), and the two ways winner-count rounding moves a tier's prize per winner |
-| `Game.t.sol` | 47 | schedule, buying, standing predictions, escrow, sizing worked by hand, the closing draw, the late-entry price on both of its lines, cancelled draws, claims, treasury, ownership, sequencer (down, recovering, unreadable, no start time, a start time ahead), wrong rounds, phase guards before, during and after a season, the demo settings running a draw |
-| `Stall.t.sol` | 18 | the stall close, the guard for a full draw before and after its slot, the events of a close and a refund, a late cancellation reaching the sales stop, a sequencer that never recovers, the sweep, the residue (including a short one, and a shortfall beyond the beneficiary's share, which pays nothing), a pot smaller than the resolved tickets going whole to the beneficiary, the sales stop |
+| `Game.t.sol` | 48 | schedule, buying, standing predictions, escrow, sizing worked by hand, the closing draw, the late-entry price on both of its lines, cancelled draws, claims, treasury, ownership, sequencer (down, recovering, unreadable, no start time, a start time ahead), wrong rounds, phase guards before, during and after a season, the demo settings running a draw, a first slot exactly 30 days ahead, a second prize claim refused |
+| `Stall.t.sol` | 19 | the stall close, the guard for a full draw before and after its slot, the events of a close and a refund, a late cancellation reaching the sales stop, a rerun filled before the stop still settling and sales reopening, a sequencer that never recovers, the sweep, the residue (including a short one, and a shortfall beyond the beneficiary's share, which pays nothing), a pot smaller than the resolved tickets going whole to the beneficiary, the sales stop, `stalledEpoch` set by the close |
 | `Constructor.t.sol` | 6 | every bound one step past its edge, every edge accepted, every shipped setting including the demo; a token, feed, sequencer feed or SeasonArc link with no code refused |
-| `Scripts.t.sol` | 10 | the deploy script on each chain id, its feed, decimals and sequencer checks and its SeasonArc link check; the keeper finding the round, settling with a hand-picked round across a feed upgrade, crediting only what is due, and doing nothing before the start or after the end |
+| `Scripts.t.sol` | 13 | the deploy script on each chain id, its feed, decimals and sequencer checks, its SeasonArc instruction pin (the shipping build accepted under the shipping settings, the test profile's build refused, one changed instruction refused, a different metadata trailer accepted), and its SeasonArc link check; the keeper finding the round, settling with a hand-picked round across a feed upgrade, crediting only what is due, and doing nothing before the start or after the end |
+| `Receiver.t.sol` | 24 | the CRE receiver with a pretend forwarder: who may send, the chain and action checks, the workflow pin and who may set it, what is due (a settle due at the slot, a round needed from the minimum field, a credit due while a settle waits), a refused settle crediting earlier winners instead, a failure with no reason standing, a settlement over several calls, a cancelled draw refunded, the credit cursor stopping at an open draw, a stranger crediting first, a whole 30-draw season on reports, the worst credit report's gas, and random reports against the books |
+| `Forwarder.t.sol` | 7 | the receiver behind Chainlink's KeystoneForwarder with signed reports: a whole draw, the 64 bytes of metadata it hands over, the workflow pins against them, a receiver without ERC-165 refused, a report not delivered twice, the older 1.2.0 forwarder, and the worst credit report's gas with storage cold |
+| `FastSeason.t.sol` | 11 | the fast settings against the constructor (every season length the script allows), a six-draw season on the three-hour clock run by reports, the stall close at 14 hours, and the deploy, start and play steps |
 | `Invariants.t.sol` | 2 | a random campaign of 9,600 calls, weighted so that silence and the stall close are one call in forty each, and 24 structured seasons, with the properties below after every step and any arithmetic panic a failure |
 | `fork/Fork.t.sol` | 3 | the shipped addresses, the pinned read and the aggregator's real bounds against Base, Arbitrum One and Base Sepolia (needs RPC; not run) |
 | `gas/` | 11 | GAS.md's figures, under their own profiles; at the field cap, every ticket's tier read back against the winner counts, and the books |
 
-The deploy script has also been run with `--broadcast` against a local chain started as Base (8453)
-and as Base Sepolia (84532), with stand-in contracts at the shipped feed, token and sequencer
-addresses: forge placed SeasonArc through the CREATE2 deployer, the script's link check passed, and
-the game deployed linked to it. That checks the script and the link, not the real feeds
+The deploy script (0.3.8) has also been run with `--broadcast` against a local chain started as
+Base (8453) and as Base Sepolia (84532), with stand-in contracts at the shipped feed, token and
+sequencer addresses: forge placed SeasonArc through the CREATE2 deployer, its code on chain carried
+the pinned instructions, the script's build and link checks passed, and the game deployed linked
+to it. That checks the script and the link, not the real feeds
 (KNOWN_ISSUES 2).
 
 The full list of what each test asserts is in its file; every test name says what it checks. The
@@ -101,15 +120,18 @@ with the shipping settings.
 
 ### Mutation
 
-`tools/mutate.py` makes 93 copies of the contract, each with one rule broken (a comparison
+`tools/mutate.py` makes 95 copies of the contract, each with one rule broken (a comparison
 flipped, a bound moved by one, a line removed), and runs the suite on each. Only a failing test
 counts as a kill. A mutant the suite passes is a gap in the tests or a change that does not alter
 behaviour. A mutant that runs out of time, whose run ends in an error without a failing test, or
 that does not compile, is reported as such and not counted as killed, and so is one whose only
 failures are in a fixture's `setUp`.
 
-Result: all 93 killed by a failing test, in one run. Earlier runs showed where the tests had been
-loose, and each gap was closed with a test:
+Result for 0.3.6, whose game contract 0.3.7 keeps unchanged: all 95 killed by a failing test. A
+first run with two workers ran short of memory and 74 mutants ended in an error, which is not
+counted; those were run again one at a time, and mutant 26, which needed 41 minutes, with a
+longer limit. Earlier runs showed where the tests had been loose, and each gap was closed with a
+test:
 
 - the late-price start and threshold, moved by one, cannot land on a draw at 30 draws: both lines
   are also tested on a 10-draw deployment where they do;

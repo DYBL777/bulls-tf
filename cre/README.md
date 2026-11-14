@@ -1,0 +1,132 @@
+# Running a season with Chainlink CRE
+
+BullsTF needs no keeper contract and no Automation upkeep: settling a draw, carrying a settlement
+on and crediting winners are open to any address. This folder is an optional way to have a
+[Chainlink Runtime Environment](https://docs.chain.link/cre) (CRE) workflow make those calls on a
+schedule, and a fast Base Sepolia season to try it with.
+
+Status: the receiver, the workflow and the fast season are tested against mocks (Foundry, and
+`bun test` on the CRE SDK's test runtime), and the receiver behind Chainlink's own forwarder
+contract with test signers. The workflow has not been run in the CRE simulator or
+deployed to a CRE network, and nothing here has been audited.
+
+## How it fits
+
+    CRE cron  ->  workflow reads nextAction()  ->  signed report  ->  Chainlink forwarder
+                                                                          |
+                    BullsTF  <-  settleDraw / continueSettle / settleTickets  <-  BullsKeeperReceiver
+
+A workflow cannot call a contract's functions directly. It sends a signed report to Chainlink's
+forwarder, which hands it to a receiver contract's `onReport`. `BullsKeeperReceiver` is that
+receiver for one game. It holds no funds and has no say in a prize, a winner or a setting; it
+makes calls any address could make.
+
+- **The receiver decides what is due** (`nextAction`), so the workflow holds no game rules beyond
+  finding a feed round. Settling and carrying a settlement on come first, then crediting.
+- **The workflow finds the round.** The game settles only on the first round at or after the
+  draw's slot. The workflow starts at the feed's latest round, doubles its way back to one that
+  predates the slot, and bisects: 14 chain reads at most, inside CRE's 15 per run
+  ([Service Quotas](https://docs.chain.link/cre/service-quotas)). It reaches a round up to 31
+  back. A slot further back than that (a keeper that was down for hours) is settled by hand with
+  `script/Settle.s.sol`. While the workflow cannot name a round (the feed has not published since
+  the slot, or the slot is out of reach), it sends a credit report instead when earlier winners
+  are due (`creditDue`).
+- **A refused settle credits instead.** A draw whose round the game refuses (a round at the
+  feed's bounds, the sequencer down) can stay unsettleable until the stall close. The receiver
+  then uses the report to credit earlier winners, and logs `SettleRefused`; with nothing to
+  credit, the report reverts. The workflow's own log still says it sent a settle. A failure
+  with no reason (out of gas, say) is not taken for a refusal: the report reverts, and the next
+  run tries again. While a refused draw has nothing left to credit, every run's settle report
+  fails until the stall close: at a three-minute schedule, about 20 failed transactions an hour,
+  some 6,700 over the shipped 14 days. Pause the workflow meanwhile and settle by hand if the
+  draw becomes settleable.
+- **One job per run.** Each cron run sends at most one report. At a three-minute schedule a
+  small field settles and credits within minutes. Crediting looks at 100 tickets per report, so
+  a field near the 111,111 cap needs about 1,100 credit reports a draw: shorten the schedule (CRE
+  allows 30 seconds) or credit in batches yourself (`script/Settle.s.sol credit`). A CRE
+  transaction may use 10 million gas ([Service Quotas](https://docs.chain.link/cre/service-quotas)); the workflow sends 8 million for
+  a settle or a carry-on and 6 million for a credit. A run may take up to five minutes, so two
+  runs can overlap; the later report is then out of turn, reverts, and shows only as an error in
+  the workflow log.
+
+## Files
+
+    contracts/BullsKeeperReceiver.sol   the receiver
+    contracts/TestUSDC.sol              a six-decimal test token anyone can mint (test networks only)
+    script/FastSeason.s.sol             deploy, start and play a fast season on Base Sepolia
+    workflow/                           the CRE workflow (TypeScript) and its tests
+    project.yaml, env.example           CRE project settings and the key file to copy to .env
+
+Tests: `test/Receiver.t.sol` (the receiver against a real game and a pretend forwarder, including
+a whole 30-draw season on reports alone), `test/FastSeason.t.sol` (the fast settings and the
+three script steps), `test/Forwarder.t.sol` (the receiver behind Chainlink's KeystoneForwarder:
+signed reports, the real metadata, the ERC-165 check it makes, and the worst credit report at
+4.3 million gas with storage cold, inside the workflow's 6 million credit limit) and
+`workflow/workflow.test.ts`.
+
+## Test it in stages
+
+1. **Foundry.** `FOUNDRY_PROFILE=test forge test --match-path "test/{Receiver,FastSeason}.t.sol"`.
+   No account, no network.
+2. **CRE simulator, dry run.** Needs a CRE account and `cre login`; no deploy approval. From this
+   folder, after `cd workflow && bun install` and copying `env.example` to `.env`:
+   `cre workflow simulate workflow --target staging-settings`. A cron trigger runs once, at
+   once, against the chain in `project.yaml`; writes are not sent.
+3. **CRE simulator, real transactions.** The same command with `--broadcast`. Reports go through
+   Chainlink's mock forwarder, and the account needs Base Sepolia ETH. One run does one job, so
+   something has to run it every few minutes.
+4. **Deployed workflow.** `cre workflow deploy workflow --target staging-settings` runs the
+   workflow on Chainlink's network on its own schedule. Deploying needs approval for your
+   organisation (`cre account access`); simulating does not. The settings use the private
+   registry, which needs no wallet or gas. Before the workflow runs unattended, call
+   `setExpectedWorkflowId` on the receiver with the deployed workflow's ID: Chainlink strongly
+   recommends a workflow ID check in production, and with both pins unset any workflow on the
+   shared forwarder can send reports to the receiver. The ID changes whenever the workflow's code
+   or config changes, so set it again after every redeploy.
+
+Chainlink's simulator and its deployed network use different forwarder addresses on Base Sepolia
+(the [Forwarder Directory](https://docs.chain.link/cre/guides/workflow/using-evm-client/forwarder-directory-go)
+lists both). Deploy the receiver with the simulator's forwarder for stages 2 and 3, then move it
+to the deployed one with `setForwarder`. The simulator's forwarder sends no workflow metadata, so
+leave `setExpectedWorkflowOwner` and `setExpectedWorkflowId` unset until stage 4.
+
+## A fast season on Base Sepolia
+
+`script/FastSeason.s.sol` runs the demo on a clock 24 times faster than the shipped one: a draw
+every 3 hours, picks closing an hour before, six draws (about 18 hours; set `TOTAL_DRAWS` for
+another length, 4 to 156). The ticket is 1 test USDC, the smallest field is 34 and one wallet may
+hold 34 tickets, so one wallet can fill a draw. Circle's test USDC is limited to 20 per address
+every two hours, so the script deploys its own mintable token.
+
+    # 1. Deploy the token, the game and the receiver (set BENEFICIARY and FORWARDER first)
+    forge script cre/script/FastSeason.s.sol:FastSeason --sig "deploy()" \
+        --rpc-url $BASE_SEPOLIA_RPC_URL --account <keystore> --broadcast
+
+    # 2. Open the first draw, 3 hours ahead (GAME is the address deploy printed)
+    GAME=0x... forge script cre/script/FastSeason.s.sol:FastSeason --sig "start()" \
+        --rpc-url $BASE_SEPOLIA_RPC_URL --account <keystore> --broadcast
+
+    # 3. Each draw, buy the field: run this again after every draw
+    GAME=0x... TEST_USDC=0x... forge script cre/script/FastSeason.s.sol:FastSeason --sig "play()" \
+        --rpc-url $BASE_SEPOLIA_RPC_URL --account <keystore> --broadcast
+
+`play()` tops up to `TICKETS` (default 34) and does nothing once picks have closed, so it is safe
+to run on a timer. To play it yourself, open `play/index.html`, choose Play on Base Sepolia, and
+paste the game's address and the test token's (`TEST_USDC`). Picks are open from a draw's settlement until an hour before the next slot.
+
+The ETH/USD feed on Base Sepolia updates when it chooses to, not on a clock. The game settles on
+the first round at or after a slot, so a feed that updates rarely makes a 3-hour draw settle
+late. Read the feed's round times before relying on the 3-hour clock.
+
+## Trust
+
+- Only `forwarder` may call `onReport`. The owner can change it, never to zero, and can pin the
+  workflow's owner and ID once deployed (set the ID before the workflow runs unattended);
+  ownership moves in two steps and cannot be renounced.
+- A report carries the chain id and is refused on another chain. There is no replay guard: a
+  repeated report, including one that failed and is sent again later, repeats a call that anyone
+  could make, and the game refuses it out of turn.
+- A credit the cursor has not reached can still be credited by anyone through `settleTickets`.
+- The receiver and workflow add a dependency on Chainlink's forwarder and on the workflow's
+  availability. If either stops, the same calls can be made by hand or by any address, and a game
+  nobody settles can be closed after its stall timeout, as before.

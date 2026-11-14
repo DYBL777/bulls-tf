@@ -34,29 +34,41 @@ are on Chainlink's [price feed addresses page](https://docs.chain.link/data-feed
 not restated here. Every player faces the same rule, and outside a feed upgrade around the slot (6)
 the round is fixed by the slot, not chosen by whoever settles.
 
-**6. Across a feed upgrade, the settled round may not be unique, or may not exist.** A Chainlink
-proxy packs a phase number into its round ids, and the contract proves a round is the first after
-the slot by reading the round before it. For the first round of a new phase that lookup fails,
-and the contract accepts the round only if it was published within an hour of the slot. This is
-BullsEthCRE's firstness rule, ported unchanged, and it has two consequences, both shown in
-`test/Boundaries.t.sol`:
+**6. Around a feed upgrade, the settled round may not be unique, or may not exist.** A Chainlink
+proxy packs a phase number into its round ids and keeps answering for every aggregator it has had,
+and an old aggregator may go on publishing after the switch. The contract proves a round is the
+first after the slot by reading the round before it, and accepts an older phase's round only if it
+was published before the next phase's first round; so two aggregators publishing at once offer one
+round per slot, not one each. For the first round of a phase the lookup of the round before
+fails, and the contract accepts it only if it was published within an hour of the slot. That
+leaves four cases, all in `test/Boundaries.t.sol`, each needing a feed upgrade around a slot:
 
-- If the old aggregator keeps publishing after the switch, its first round after the slot and the
-  new phase's first round after the slot can both be accepted, and whoever settles chooses
-  between two prices.
-- If the old aggregator's last round is before the slot and the new phase's first round comes
-  more than an hour after the slot, no round is accepted. The draw cannot settle, and 14 days
-  after its slot anyone may close the game, which ends the season.
+- The ordinary upgrade, where the new aggregator runs beside the old one before the proxy
+  switches, with the switch between a slot and its settlement: settled before the switch, the
+  draw takes the old aggregator's round; settled after it, that round was published after the
+  new phase began and is refused, and the draw takes the new aggregator's round. One round is
+  acceptable at any moment, but which one depends on when the draw is settled. With a keeper, the
+  gap between a slot and its settlement is minutes.
+- The new aggregator's first round lands within an hour after the slot and the old one published
+  in between: both rounds are accepted, and whoever settles chooses between two prices.
+- The old aggregator's last round is before the slot and the new phase's first round comes more
+  than an hour after it: no round is accepted.
+- The old aggregator is silent across the slot for over an hour, the new phase's first round comes
+  more than an hour after the slot, and the old one's next round comes after that: the old round
+  is superseded and the new one is outside the hour, so no round is accepted.
 
-Both need a feed upgrade around a slot. Proving firstness across the boundary by reading the
-previous phase's aggregator would close both; it changes the ported rule and is not made here.
+A draw no round settles waits for the stall close, 14 days after its slot, which ends the season.
+Proving firstness across the boundary by finding the previous phase's last round would close these;
+that takes a search the contract does not make. BullsEthCRE, which this rule comes from, accepts
+every phase's rounds, so there an old aggregator still publishing offers a second round at every
+slot, whenever the upgrade happened.
 
 **7. The answer bounds come from the aggregator behind the proxy, and may not bind.** The contract
 refuses an answer at or beyond the `minAnswer` or `maxAnswer` of the aggregator the feed's proxy
 points at, read through the proxy's `aggregator()`. BullsEthCRE reads them from the proxy itself,
-which does not expose them, so there the check is skipped. This is one of two changes to its
-pinned read; the other is that a round's `answeredInRound`, which Chainlink marks deprecated, is not
-read. The bounds are read by low-level call: a bound that cannot be read, or comes back malformed,
+which does not expose them, so there the check is skipped. This is one of three changes to its
+pinned read; the others are that a round's `answeredInRound`, which Chainlink marks deprecated, is
+not read, and the overlap rule of KNOWN_ISSUES 6. The bounds are read by low-level call: a bound that cannot be read, or comes back malformed,
 is skipped, and a `maxAnswer` of zero or below means no ceiling.
 Three consequences:
 
@@ -153,8 +165,9 @@ sit below it and the game would still settle.
 **16. Cancelled draws do not move the clocks.** A draw under `MIN_FIELD` tickets is refunded and
 reruns, but the stall clock and the 7-day sales stop both count from the last draw that completed.
 After a completed draw, two prompt cancellations in a row, or one cancelled more than a day late,
-reach the sales stop, and the game then runs out to a stall close. An under-subscribed season ends
-that way. A draw before the last that SeasonArc sizes to nothing is cancelled the same way; with at
+reach the sales stop. Past it nothing is sold until a draw completes: a rerun that already holds
+`MIN_FIELD` tickets still settles at its slot and sales reopen (`test/Stall.t.sol`), and one that
+does not runs out to a stall close. An under-subscribed season ends that way. A draw before the last that SeasonArc sizes to nothing is cancelled the same way; with at
 least `MIN_FIELD` tickets' money in the pot that is not expected, and `test/Season.t.sol` forces it
 to show the refund.
 
@@ -174,8 +187,8 @@ in the contract: no call sends it on.
 **19. A mistake at deploy is permanent.** Every setting, both feeds and the beneficiary are fixed at
 deploy, and no call changes them. The constructor refuses settings outside its bounds, and a token,
 feed, sequencer feed or SeasonArc link with no code at its address. The deploy script checks the
-feed's description and decimals and the sequencer's answer before deploying, and the SeasonArc link
-after. Anyone can check a deployment against this repository (OPERATIONS.md, "Checking a
+feed's description and decimals, the sequencer's answer and SeasonArc's instructions before
+deploying, and the SeasonArc link and instructions after. Anyone can check a deployment against this repository (OPERATIONS.md, "Checking a
 deployment").
 
 **20. Rounding goes to the beneficiary.** Per-winner prizes are rounded down, what is left stays in
@@ -195,3 +208,19 @@ Base Sepolia.
 feed addresses page for Base also listed a Shared SVR proxy for ETH/USD, as the primary address.
 Check that page before deploying. The fork suite checks the standard proxy's description and
 decimals.
+
+**23. The optional CRE keeper has limits.** `cre/` makes the settle, carry-on and credit calls from a
+Chainlink CRE workflow, through a receiver contract. It sends one report a run, and a credit report
+looks at 100 tickets, so a field near the 111,111 cap needs about 1,100 credit reports a draw: use
+a shorter schedule or send batches with `script/Settle.s.sol`. Its round search reaches a round 31
+back from the feed's latest, within the feed's current phase; a slot further back, or before a
+feed upgrade, is settled with the keeper script. A draw the game will not settle (KNOWN_ISSUES 6
+and 7) is tried again every run until the stall close; each refused settle report credits earlier
+winners instead, while any are due, and once none are, each run's report fails (about 20 an hour
+at a three-minute schedule) until the workflow is paused by hand. While the workflow cannot name a
+round (the feed has not published since the slot, or the slot is out of its reach), it credits
+earlier winners instead when any are due, and otherwise sends nothing. The receiver and the workflow are tested against mocks, and
+the receiver behind Chainlink's forwarder contract with test signers (`test/Forwarder.t.sol`); they
+have not been run in the CRE simulator or on a CRE network, which forwarder version a network runs
+has not been checked, and deploying a workflow needs Chainlink's approval. The game does not depend
+on any of this: if the workflow stops, anyone makes the same calls (`cre/README.md`).

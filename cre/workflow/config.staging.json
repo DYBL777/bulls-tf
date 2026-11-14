@@ -1,0 +1,12 @@
+{
+  "schedule": "0 */3 * * * *",
+  "chainSelectorName": "ethereum-testnet-sepolia-base-1",
+  "isTestnet": true,
+  "chainId": 84532,
+  "receiverAddress": "0x0000000000000000000000000000000000000000",
+  "gasLimit": {
+    "settle": "8000000",
+    "continue": "8000000",
+    "credit": "6000000"
+  }
+}

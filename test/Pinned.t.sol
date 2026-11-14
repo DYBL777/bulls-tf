@@ -4,7 +4,7 @@ pragma solidity 0.8.24;
 import {Base} from "./Base.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
-import {MockProxy, RawBounds} from "./Mocks.sol";
+import {MockFeed, MockProxy, RawBounds} from "./Mocks.sol";
 import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
 interface AggregatorMinMax {
@@ -119,12 +119,54 @@ contract PinnedTest is Base {
             : ids[_r(seed, 64) % ids.length];
         int256 want = be.readPinned(address(feed), pick, slot, false);
         uint256 got = h.readPinned(pick, slot);
-        assertEq(got, uint256(want > 0 ? want : int256(0)));
+        uint256 expect = uint256(want > 0 ? want : int256(0));
+        // BullsTF also refuses an older phase's round published once the next phase had begun.
+        if (expect != 0 && _publishedAfterTheNextPhaseBegan(pick)) expect = 0;
+        assertEq(got, expect);
         int256 original = be.readPinned(address(feed), pick, slot, true);
         if (original != want) {
             (, , , , uint80 answeredInRound) = feed.getRoundData(pick);
             assertLt(answeredInRound, pick, "the reads differ only on answeredInRound");
         }
+    }
+
+    function _publishedAfterTheNextPhaseBegan(uint80 id) internal view returns (bool) {
+        uint16 next = uint16(uint256(id) >> 64) + 1;
+        (, , , uint256 at, ) = feed.getRoundData(id);
+        try feed.getRoundData(feed.idFor(next, 1)) returns (uint80, int256, uint256, uint256 nextAt, uint80) {
+            return nextAt != 0 && at >= nextAt;
+        } catch {
+            return false;
+        }
+    }
+
+    function test_anOlderPhaseCountsOnlyUntilTheNextPhaseBegins() public {
+        uint256 slot = vm.getBlockTimestamp() + 100;
+        feed.push(2_990e8, slot - 10);
+        uint80 old1 = feed.push(3_000e8, slot + 5);
+        feed.newPhase();
+        uint80 new1 = feed.push(3_100e8, slot + 50);
+        vm.warp(slot + 60);
+        assertEq(h.readPinned(old1, slot), 3_000e8, "published before the next phase began");
+        // The old aggregator republishes the same round id later than the new phase's start.
+        feed.setRaw(old1, 3_000e8, slot + 50, old1);
+        assertEq(h.readPinned(old1, slot), 0, "at the next phase's first round: superseded");
+        feed.setRaw(old1, 3_000e8, slot + 49, old1);
+        assertEq(h.readPinned(old1, slot), 3_000e8, "one second before it");
+        // The new phase's first round cannot be proven not first, so it counts inside the hour:
+        // the residual of KNOWN_ISSUES 6.
+        assertEq(h.readPinned(new1, slot), 3_100e8);
+    }
+
+    function test_withNoNextPhaseTheOverlapRuleDoesNothing() public {
+        uint256 slot = vm.getBlockTimestamp() + 100;
+        feed.push(2_990e8, slot - 10);
+        uint80 first = feed.push(3_000e8, slot);
+        vm.warp(slot + 1);
+        feed.setMissingReturnsZeros(true);
+        assertEq(h.readPinned(first, slot), 3_000e8, "missing rounds read as zeros");
+        feed.setMissingReturnsZeros(false);
+        assertEq(h.readPinned(first, slot), 3_000e8, "missing rounds revert");
     }
 
     function test_onlyTheFirstRoundAtOrAfterTheSlotSettles() public {
@@ -136,6 +178,22 @@ contract PinnedTest is Base {
         assertEq(h.readPinned(before, slot), 0, "before the slot");
         assertEq(h.readPinned(first, slot), 3_000e8);
         assertEq(h.readPinned(second, slot), 0, "not the first");
+    }
+
+    /// @dev A feed answering for another round than the one asked for is refused.
+    function test_aRoundTheFeedDoesNotEchoIsRefused() public {
+        uint256 slot = vm.getBlockTimestamp() + 100;
+        feed.push(2_990e8, slot - 1);
+        uint80 first = feed.push(3_000e8, slot);
+        vm.warp(slot + 60);
+        assertEq(h.readPinned(first, slot), 3_000e8);
+        vm.mockCall(
+            address(feed),
+            abi.encodeWithSelector(MockFeed.getRoundData.selector, first),
+            abi.encode(first + 1, int256(3_000e8), slot, slot, first + 1)
+        );
+        assertEq(h.readPinned(first, slot), 0, "answered for another round");
+        vm.clearMockedCalls();
     }
 
     function test_acrossAPhaseChangeAOneHourWindowApplies() public {

@@ -1,0 +1,489 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bulls Season Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the dials on the left, the season they produce on the right, as in Lettery's Lab; stacks on phones.
+   Gold, silver and bronze are the three prize tiers; the steel accent is everything else. */
+:root{
+  --bg:#f1f3f6; --panel:#ffffff; --ink:#131c2b; --muted:#566377; --line:#d6dce5;
+  --accent:#2c5aa0; --accent-soft:rgba(44,90,160,.13);
+  --gold:#a77a12; --silver:#5f6f86; --bronze:#9a5a2c; --good:#2d7a4c; --warn:#a8442c;
+  --display:"Sora","Segoe UI",Roboto,Arial,sans-serif; --body:"Inter","Segoe UI",Roboto,Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d131c; --panel:#151d29; --ink:#e3e9f1; --muted:#97a4b6; --line:#28323f;
+  --accent:#7aa6e6; --accent-soft:rgba(122,166,230,.17);
+  --gold:#e0b44a; --silver:#a9b6c8; --bronze:#d48f5c; --good:#6cc28f; --warn:#e8876c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d131c; --panel:#151d29; --ink:#e3e9f1; --muted:#97a4b6; --line:#28323f;
+  --accent:#7aa6e6; --accent-soft:rgba(122,166,230,.17);
+  --gold:#e0b44a; --silver:#a9b6c8; --bronze:#d48f5c; --good:#6cc28f; --warn:#e8876c; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body)}
+.wrap{max-width:1200px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header h1{font:700 clamp(26px,4vw,38px)/1.15 var(--display);letter-spacing:-.01em;margin:0;text-wrap:balance}
+header p{margin:6px 0 0;color:var(--muted);max-width:70ch}
+.grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;margin-top:24px;align-items:start}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+.controls{display:flex;flex-direction:column;gap:15px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);overflow-y:auto}
+@media (max-width:880px){.controls{position:static;max-height:none}}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-weight:500;font-size:14px}
+.ctl output{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--accent);white-space:nowrap}
+.ctl small{color:var(--muted);font-size:12.5px;line-height:1.4}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 12.5px var(--body);padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.chip:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sect{font:600 11.5px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:4px 0 -6px}
+.reset{align-self:flex-start}
+.results{display:flex;flex-direction:column;gap:20px;min-width:0}
+.context{font:13px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.refused{border:1px solid var(--warn);color:var(--warn);background:var(--panel);border-radius:10px;padding:12px 14px;font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font:600 23px/1.2 var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tile .s{font:12px var(--mono);color:var(--muted)}
+.v.gold{color:var(--gold)} .v.silver{color:var(--silver)} .v.bronze{color:var(--bronze)} .v.good{color:var(--good)} .v.warn{color:var(--warn)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chartbox{position:relative;margin-top:12px}
+svg.chart{width:100%;height:auto;display:block}
+.chart text{font:11px var(--mono);fill:var(--muted)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px var(--mono);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.12);color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.5px}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+th:first-child,td:first-child{text-align:left}
+td .r{display:block;color:var(--muted);font-size:11.5px}
+td.cx{color:var(--muted)}
+h2{font:600 18px var(--display);margin:0 0 10px}
+.note{color:var(--muted);font-size:13px;max-width:76ch}
+.note p{margin:0 0 8px}
+.busy{opacity:.55;transition:opacity .15s}
+@media (prefers-reduced-motion:reduce){.busy{transition:none}}
+code{font-family:var(--mono);font-size:.92em}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Bulls Season Lab</h1>
+  <p>Move the dials and watch a whole BullsTF season re-run: what a top, middle and bottom winner is paid each draw, how much each draw pays out and how big the pot gets, from the first draw to the closing one. Winners are exactly the nearest tenth of the field, so a prize depends on how many play, not on luck: these are the exact figures for a crowd of that size, to the cent.</p>
+</header>
+<div class="grid">
+  <aside class="panel controls" aria-label="Season settings">
+    <div class="sect">Sizing</div>
+    <div class="ctl"><label for="opening">Opening share <output id="o-opening"></output></label>
+      <input type="range" id="opening" min="10" max="50" step="1" value="35">
+      <small>Share of the pot the first draw pays. The contract accepts 10% to 50%; shipped 35%.</small></div>
+    <div class="ctl"><label for="draws">Season length <output id="o-draws"></output></label>
+      <input type="range" id="draws" min="4" max="156" step="1" value="30">
+      <small>Draws, every 72 hours as shipped. The contract allows 4 to 156.</small></div>
+    <div class="sect">Crowd</div>
+    <div class="ctl"><label for="players">Players a draw <output id="o-players"></output></label>
+      <input type="range" id="players" min="0" max="1000" step="1" value="0">
+      <div class="chips" id="playerChips"></div>
+      <small>One ticket each, the shipped limit. The field holds at most 111,111.</small></div>
+    <div class="ctl"><label for="growth">Crowd change per draw <output id="o-growth"></output></label>
+      <input type="range" id="growth" min="-3" max="3" step="0.25" value="0">
+      <small>A growing crowd brings new wallets; from draw 21 those with 10 or fewer draws played pay the 2.25x late price, as the contract charges.</small></div>
+    <div class="ctl"><label for="minField">Minimum field <output id="o-minField"></output></label>
+      <input type="range" id="minField" min="34" max="1000" step="1" value="100">
+      <small>A draw with fewer tickets is refunded and runs again. Shipped 100.</small></div>
+    <div class="sect">Money</div>
+    <div class="ctl"><label for="ticket">Ticket price <output id="o-ticket"></output></label>
+      <input type="range" id="ticket" min="1" max="50" step="1" value="10"></div>
+    <div class="ctl"><label for="treasury">Pot / treasury split <output id="o-treasury"></output></label>
+      <input type="range" id="treasury" min="0" max="20" step="1" value="20">
+      <small>The treasury takes at most 20% of each ticket; shipped 80/20.</small></div>
+    <div class="ctl"><label for="reseed">Reseed <output id="o-reseed"></output></label>
+      <input type="range" id="reseed" min="0" max="40" step="1" value="10">
+      <small>Share of each draw but the last returned to the pot. Shipped 10%.</small></div>
+    <div class="sect">Prizes</div>
+    <div class="ctl"><label for="t1p">Top tier's share of a draw <output id="o-t1p"></output></label>
+      <input type="range" id="t1p" min="1" max="70" step="1" value="36"></div>
+    <div class="ctl"><label for="t2p">Middle tier's share <output id="o-t2p"></output></label>
+      <input type="range" id="t2p" min="1" max="70" step="1" value="32">
+      <small id="t3pNote"></small></div>
+    <div class="sect">Winners</div>
+    <div class="ctl"><label for="t1w">Top tier, nearest <output id="o-t1w"></output></label>
+      <input type="range" id="t1w" min="0.25" max="5" step="0.25" value="1"></div>
+    <div class="ctl"><label for="t2w">Middle tier, next <output id="o-t2w"></output></label>
+      <input type="range" id="t2w" min="0.25" max="5" step="0.25" value="3"></div>
+    <div class="ctl"><label for="t3w">Bottom tier, next <output id="o-t3w"></output></label>
+      <input type="range" id="t3w" min="0.25" max="8" step="0.25" value="6">
+      <small>Shares of the field. Together at most 10%; shipped 1%, 3% and 6%.</small></div>
+    <button class="chip reset" type="button" id="reset">Back to the shipped settings</button>
+  </aside>
+
+  <main class="results" id="results">
+    <div class="context" id="context"></div>
+    <div class="refused" id="refused" hidden></div>
+    <div class="tiles" id="tiles"></div>
+
+    <section class="panel">
+      <div class="tabs" id="viewTabs">
+        <button class="chip" type="button" data-view="t1" aria-pressed="false">Top tier</button>
+        <button class="chip" type="button" data-view="t2" aria-pressed="false">Middle tier</button>
+        <button class="chip" type="button" data-view="t3" aria-pressed="true">Bottom tier</button>
+        <button class="chip" type="button" data-view="amount" aria-pressed="false">Whole draw</button>
+        <button class="chip" type="button" data-view="pot" aria-pressed="false">Prize pot</button>
+      </div>
+      <div class="chartbox" id="chartbox"><svg class="chart" id="chart" viewBox="0 0 720 300" role="img" aria-label="Prize per winner by draw"></svg><div class="tip" id="tip" hidden></div></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Key draws</h2>
+      <div class="tablewrap"><table id="table"></table></div>
+      <p class="note" style="margin-top:8px">Prizes are what each winner in a tier is credited. Pot is what the game holds for prizes once the draw has paid, before the next draw's tickets. Sized by: the opening share on draw one, the arc (rising as steeply as the pot allows to the end), held level (the arc would empty the pot early, so the draw pays what can be kept up), or the whole pot on the closing draw.</p>
+    </section>
+
+    <section class="note">
+      <p><strong>What this is.</strong> The game's money, rule for rule: an exact port of <code>sim/bulls.py</code> and SeasonArc's model in <code>sim/seasonarc.py</code>, in whole USDC units with the contract's rounding. It was checked against <code>sim/bulls.py</code> to the unit at ten settings over 422 draws, and <code>sim/bulls.py</code> is itself held to the compiled contract by <code>test/Season.t.sol</code>.</p>
+      <p><strong>What it leaves out.</strong> Who wins: that depends on the price and the predictions, never on how much a tier is paid. The crowd here is the same wallets every draw (plus newcomers when it grows), each with one ticket; real crowds come and go. A model of the contract's rules, not the contract and not a season that has run.</p>
+    </section>
+  </main>
+</div>
+</div>
+<script>
+"use strict";
+// ═══ BullsTF money model: an exact port of sim/bulls.py and sim/seasonarc.py ═══
+// BigInt throughout, floor division where the contract divides. Units: USDC base units (1e6 = $1).
+const BPS = 10000n, U = 1000000n;
+const ARC_GMIN = 10000n, ARC_GMAX = 1000000n, ARC_ITERS = 48;
+const BIND = ["opening", "arc", "sustained", "pot", "closing"];
+
+function arcLeftover(pot, last, dl, inc, ret, g){
+  let p = pot, pay = last;
+  for(let k = 0n; k < dl; k++){
+    if(k > 0n) p += inc;
+    pay = pay * g / BPS;
+    if(pay >= p) return 0n;
+    p -= pay;
+    if(k + 1n < dl) p += pay * ret / BPS;
+  }
+  return p;
+}
+function arcSolve(pot, last, dl, inc, ret){
+  let lo = ARC_GMIN, hi = ARC_GMAX;
+  for(let i = 0; i < ARC_ITERS; i++){
+    const mid = (lo + hi) / 2n;
+    if(arcLeftover(pot, last, dl, inc, ret, mid) > 0n) lo = mid; else hi = mid;
+    if(hi - lo <= 1n) break;
+  }
+  return lo;
+}
+function arcMaxSustainable(pot, dl, inc, ret){
+  const spend = BPS - ret;
+  const first = (BPS * pot - 1n) / BPS;
+  const last = (BPS * (pot + (dl - 1n) * inc) - 1n) / (BPS + (dl - 1n) * spend);
+  const cand = first < last ? first : last;
+  if(cand === 0n) return 0n;
+  if(arcLeftover(pot, cand, dl, inc, ret, ARC_GMIN) > 0n) return cand;
+  let lo = cand > dl + 2n ? cand - dl - 2n : 0n, hi = cand;
+  while(hi - lo > 1n){
+    const mid = (lo + hi) / 2n;
+    if(mid > 0n && arcLeftover(pot, mid, dl, inc, ret, ARC_GMIN) > 0n) lo = mid; else hi = mid;
+  }
+  if(lo === 0n) return 0n;
+  return arcLeftover(pot, lo, dl, inc, ret, ARC_GMIN) > 0n ? lo : 0n;
+}
+// SeasonArc.size: returns [amount, bind index]
+function arcSize(pot, last, dl, inc, ret, open){
+  if(dl === 0n) return [0n, 3];
+  if(dl === 1n) return [pot, 4];
+  if(pot === 0n) return [0n, 3];
+  if(last === 0n) return [pot * open / BPS, 0];
+  const g = arcSolve(pot, last, dl, inc, ret);
+  const amount = last * g / BPS;
+  if(g === ARC_GMIN){
+    if(arcLeftover(pot, last, dl, inc, ret, ARC_GMIN) > 0n) return [amount, 1];
+    return [arcMaxSustainable(pot, dl, inc, ret), 2];
+  }
+  return [amount, 1];
+}
+
+// The shipped settings (script/BullsSettings.sol, BullsETHtf on Base).
+const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 3500n, minField: 100n, treasuryBps: 2000n,
+  reseedBps: 1000n, t1PrizeBps: 3600n, t2PrizeBps: 3200n, t1WinBps: 100n, t2WinBps: 300n, t3WinBps: 600n,
+  lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+
+function ceilDiv(a, b){ return (a + b - 1n) / b; }
+function winnerCounts(s, n){
+  const k1 = ceilDiv(n * s.t1WinBps, BPS);
+  const k2 = ceilDiv(n * (s.t1WinBps + s.t2WinBps), BPS);
+  const k3 = ceilDiv(n * (s.t1WinBps + s.t2WinBps + s.t3WinBps), BPS);
+  return [k1, k2 - k1, k3 - k2];
+}
+
+// What the constructor would refuse, in plain words; null if it would deploy.
+function refusal(s){
+  if(s.draws < 4n || s.draws > 156n) return "The season must be 4 to 156 draws.";
+  if(s.openingBps < 1000n || s.openingBps > 5000n) return "The opening share must be 10% to 50%.";
+  if(s.ticket === 0n) return "The ticket needs a price.";
+  if(s.treasuryBps > 2000n) return "The treasury share can be at most 20%.";
+  if(s.reseedBps > 4000n) return "The reseed can be at most 40%.";
+  if(s.t1PrizeBps === 0n || s.t2PrizeBps === 0n) return "The top and middle tiers each need a prize share.";
+  if(s.t1PrizeBps + s.t2PrizeBps + s.reseedBps >= BPS) return "Top tier, middle tier and reseed together must leave something for the bottom tier.";
+  if(s.t1WinBps === 0n || s.t2WinBps === 0n || s.t3WinBps === 0n) return "Every tier needs a share of the field.";
+  if(s.t1WinBps + s.t2WinBps + s.t3WinBps > 1000n) return "Winners can be at most 10% of the field.";
+  if(s.minField * s.t2WinBps < BPS || s.minField * s.t3WinBps < BPS) return "At the minimum field, the middle and bottom tiers must each have at least one winner.";
+  const firstLate = (s.draws * s.lateFromPct + 99n) / 100n;
+  if(s.lateBelowBps * s.draws > (firstLate - 1n) * BPS) return "With this season length, a wallet that played every draw could pay the late price.";
+  return null;
+}
+
+class BullsGame {
+  constructor(s){
+    this.s = s; this.draw = 1n; this.pot = 0n; this.escrow = 0n; this.openPaid = 0n; this.treasury = 0n;
+    this.prizesOwed = 0n; this.refundsOwed = 0n; this.beneficiaryOwed = 0n; this.lastPaid = 0n; this.lastField = 0n;
+    this.sold = 0n; this.played = new Map(); this.open = []; this.ended = false; this.sweepRate = 0n; this.sweepPool = 0n;
+  }
+  priceFor(w){
+    const s = this.s, played = BigInt(this.played.get(w) || 0);
+    if(this.draw * 100n >= s.draws * s.lateFromPct && played * BPS < s.draws * s.lateBelowBps) return s.ticket * s.lateMultBps / BPS;
+    return s.ticket;
+  }
+  buy(w){
+    const price = this.priceFor(w), slice = price * this.s.treasuryBps / BPS;
+    this.escrow += slice; this.pot += price - slice; this.openPaid += price; this.open.push(w);
+    return price;
+  }
+  _refundOpen(){
+    const paid = this.openPaid;
+    this.pot -= paid - this.escrow; this.escrow = 0n; this.openPaid = 0n; this.refundsOwed += paid;
+    const who = this.open; this.open = []; this.openCount = 0;
+    return [paid, who];
+  }
+  settle(){
+    // openCount stands in for the wallet list when tickets were bought in bulk.
+    const s = this.s, n = BigInt(this.openCount || this.open.length);
+    if(n < s.minField){ const [refunded, who] = this._refundOpen(); return { status: "cancelled", n, refunded, who, draw: this.draw }; }
+    const income = n * s.ticket * (BPS - s.treasuryBps) / BPS;
+    let anchor = this.lastPaid;
+    if(anchor > 0n && this.lastField > 0n){ anchor = anchor * n / this.lastField; if(anchor === 0n) anchor = 1n; }
+    const closing = this.draw >= s.draws;
+    const [amount, bind] = arcSize(this.pot, anchor, s.draws - this.draw + 1n, income, s.reseedBps, s.openingBps);
+    if(amount === 0n && !closing){ const [refunded, who] = this._refundOpen(); return { status: "cancelled", n, refunded, who, draw: this.draw }; }
+    this.lastPaid = amount; this.lastField = n;
+    const base = closing ? BPS - s.reseedBps : BPS;
+    const reseed = closing ? 0n : amount * s.reseedBps / BPS;
+    const pools = [amount * s.t1PrizeBps / base, amount * s.t2PrizeBps / base];
+    pools.push(amount - reseed - pools[0] - pools[1]);
+    const counts = winnerCounts(s, n);
+    const heads = [0, 1, 2].map(i => pools[i] / counts[i]);
+    const owed = heads[0] * counts[0] + heads[1] * counts[1] + heads[2] * counts[2];
+    const potBefore = this.pot;
+    this.pot -= owed; this.prizesOwed += owed;
+    const released = this.escrow; this.treasury += released; this.escrow = 0n; this.openPaid = 0n;
+    this.sold += n;
+    for(const w of this.open) this.played.set(w, (this.played.get(w) || 0) + 1);
+    const who = this.open; this.open = []; this.openCount = 0;
+    const row = { status: "resolved", n, draw: this.draw, amount, bind, heads, counts, owed, potBefore, potAfter: this.pot, released, reseed, who };
+    if(closing){ this.beneficiaryOwed += this.pot; row.dust = this.pot; this.pot = 0n; this.ended = true; }
+    else this.draw += 1n;
+    return row;
+  }
+}
+
+// A season where draw d seats wallets 0 .. fields[d]-1 (sim/bulls.py run()).
+function runSeason(fields, s){
+  const g = new BullsGame(s), rows = [];
+  for(const n of fields){
+    if(g.ended) break;
+    let paid = 0n;
+    for(let w = 0; w < n; w++) paid += g.buy(w);
+    const row = g.settle(); row.paid = paid; delete row.who; rows.push(row);
+  }
+  return { g, rows };
+}
+
+// The same season, buying in bulk: every on-time ticket costs the same and so does every late
+// one, so their treasury slices are equal too and can be added up at once. Same result as
+// runSeason to the unit (checked), fast enough for 111,111 players over 156 draws.
+function runSeasonFast(fields, s){
+  const g = new BullsGame(s), rows = [];
+  const maxN = fields.reduce((a, b) => Math.max(a, b), 0);
+  const played = new Uint16Array(maxN);
+  const late = s.ticket * s.lateMultBps / BPS, sliceT = s.ticket * s.treasuryBps / BPS, sliceL = late * s.treasuryBps / BPS;
+  const lateCut = Number(s.draws * s.lateBelowBps);   // played * BPS < this is late
+  for(const n of fields){
+    if(g.ended) break;
+    const lateDraw = g.draw * 100n >= s.draws * s.lateFromPct;
+    let nl = 0;
+    if(lateDraw) for(let w = 0; w < n; w++) if(played[w] * 10000 < lateCut) nl++;
+    const nt = BigInt(n - nl), nlB = BigInt(nl);
+    const paid = nt * s.ticket + nlB * late;
+    g.escrow += nt * sliceT + nlB * sliceL; g.pot += nt * (s.ticket - sliceT) + nlB * (late - sliceL); g.openPaid += paid;
+    g.openCount = n;
+    const row = g.settle(); delete row.who; row.paid = paid; row.late = nl;
+    if(row.status === "resolved") for(let w = 0; w < n; w++) played[w]++;
+    rows.push(row);
+  }
+  return { g, rows };
+}
+
+
+// ═══ The page ═══
+const $ = id => document.getElementById(id);
+const PMIN = 34, PMAX = 111111;
+const toPlayers = v => Math.round(PMIN * Math.pow(PMAX / PMIN, v / 1000));
+const fromPlayers = p => Math.round(1000 * Math.log(p / PMIN) / Math.log(PMAX / PMIN));
+const SHIP = { opening: 35, draws: 30, growth: 0, minField: 100, ticket: 10, treasury: 20, reseed: 10, t1p: 36, t2p: 32, t1w: 1, t2w: 3, t3w: 6 };
+let exactPlayers = 10000, view = "t3", last = null, timer = null;
+const nf = n => Math.round(n).toLocaleString("en-GB");
+const usd = b => Number(b) / 1e6;
+function money(v){ if(!isFinite(v)) return "n/a"; if(Math.abs(v) < 1000) return "$" + v.toFixed(2); return "$" + nf(v); }
+function axisMoney(v){ if(v >= 1e6) return "$" + (+(v / 1e6).toFixed(2)) + "M"; if(v >= 1e4) return "$" + (+(v / 1e3).toFixed(1)) + "k"; return "$" + (+v.toFixed(2)); }
+function mult(v, t){ if(!isFinite(v)) return "n/a"; const m = v / t; return (m < 10 ? m.toFixed(1) : nf(m)) + "x"; }
+const SIZED = ["opening share", "the arc", "held level", "whole pot", "closing draw"];
+
+function settings(){
+  const v = id => +$(id).value;
+  return {
+    ticket: BigInt(v("ticket")) * U, draws: BigInt(v("draws")), openingBps: BigInt(v("opening") * 100),
+    minField: BigInt(v("minField")), treasuryBps: BigInt(v("treasury") * 100), reseedBps: BigInt(v("reseed") * 100),
+    t1PrizeBps: BigInt(v("t1p") * 100), t2PrizeBps: BigInt(v("t2p") * 100),
+    t1WinBps: BigInt(Math.round(v("t1w") * 100)), t2WinBps: BigInt(Math.round(v("t2w") * 100)), t3WinBps: BigInt(Math.round(v("t3w") * 100)),
+    lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+}
+function fields(draws){
+  const g = +$("growth").value / 100, out = [];
+  for(let d = 0; d < draws; d++) out.push(Math.min(PMAX, Math.max(1, Math.round(exactPlayers * Math.pow(1 + g, d)))));
+  return out;
+}
+function labels(){
+  const v = id => +$(id).value;
+  $("o-opening").textContent = v("opening") + "%"; $("o-draws").textContent = v("draws");
+  $("o-players").textContent = nf(exactPlayers);
+  const g = v("growth"); $("o-growth").textContent = (g > 0 ? "+" : "") + g + "%";
+  $("o-minField").textContent = nf(v("minField")); $("o-ticket").textContent = "$" + v("ticket");
+  $("o-treasury").textContent = (100 - v("treasury")) + "/" + v("treasury"); $("o-reseed").textContent = v("reseed") + "%";
+  $("o-t1p").textContent = v("t1p") + "%"; $("o-t2p").textContent = v("t2p") + "%";
+  const t3 = 100 - v("reseed") - v("t1p") - v("t2p");
+  $("t3pNote").textContent = t3 > 0 ? `The bottom tier gets the rest: ${t3}% of a draw, after the ${v("reseed")}% reseed. On the closing draw there is no reseed and the three keep the same proportions.` : "Nothing is left for the bottom tier.";
+  for(const k of ["t1w", "t2w", "t3w"]) $("o-" + k).textContent = (+v(k)).toFixed(2).replace(/\.?0+$/, "") + "%";
+  document.querySelectorAll("[data-players]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.players === exactPlayers)));
+}
+function schedule(){ labels(); $("results").classList.add("busy"); clearTimeout(timer); timer = setTimeout(() => requestAnimationFrame(run), 90); }
+function run(){
+  const s = settings(), why = refusal(s);
+  $("refused").hidden = !why;
+  if(why){ $("refused").textContent = "The contract would refuse these settings. " + why; $("results").classList.remove("busy"); last = null; clearOut(); return; }
+  const f = fields(Number(s.draws));
+  const { g, rows } = runSeasonFast(f, s);
+  last = { s, f, g, rows };
+  render(); $("results").classList.remove("busy");
+}
+function clearOut(){ $("tiles").innerHTML = ""; $("table").innerHTML = ""; $("chart").innerHTML = ""; $("legend").innerHTML = ""; $("context").textContent = ""; }
+
+function series(){
+  // One entry per draw number that resolved; a cancelled draw runs again under the same number.
+  const out = [];
+  for(const r of last.rows){
+    if(r.status !== "resolved") continue;
+    out.push({ d: Number(r.draw), n: Number(r.n), amount: usd(r.amount), pot: usd(r.potAfter), potBefore: usd(r.potBefore),
+      t1: usd(r.heads[0]), t2: usd(r.heads[1]), t3: usd(r.heads[2]), c: r.counts.map(Number), bind: r.bind });
+  }
+  return out;
+}
+function render(){
+  if(!last) return;
+  const { s, f, g, rows } = last, t = Number(s.ticket) / 1e6, S = series();
+  const paid = rows.reduce((a, r) => a + r.paid, 0n), cancelled = rows.filter(r => r.status === "cancelled").length;
+  const back = paid ? Number(g.prizesOwed + g.refundsOwed) / Number(paid) : NaN;
+  const growth = +$("growth").value;
+  $("context").textContent = `${nf(exactPlayers)} players a draw${growth ? " at the start" : ""} · ${money(exactPlayers * t)} of tickets a draw · ${money(usd(paid))} a season · treasury ${money(usd(g.treasury))} a season`
+    + (cancelled ? ` · ${cancelled} draw${cancelled > 1 ? "s" : ""} refunded under the minimum field` : "");
+  if(!S.length){ $("tiles").innerHTML = `<div class="tile"><span class="k">No draw ran</span><span class="v warn">0</span><span class="s">every draw was under the minimum field</span></div>`; $("table").innerHTML = ""; $("chart").innerHTML = ""; $("legend").innerHTML = ""; return; }
+  const d1 = S[0], dn = S[S.length - 1], ended = g.ended;
+  const firstOk = S.findIndex(x => x.t3 >= t);
+  const allOk = S.every(x => x.t3 >= t);
+  const tiles = [
+    ["Bottom tier, draw 1", money(d1.t3), mult(d1.t3, t) + " the ticket", "bronze"],
+    [ended ? "Bottom tier, closing draw" : "Bottom tier, last draw run", money(dn.t3), mult(dn.t3, t) + " the ticket", "bronze"],
+    [ended ? "Top tier, closing draw" : "Top tier, last draw run", money(dn.t1), mult(dn.t1, t) + " the ticket", "gold"],
+    ["Climb, closing ÷ draw 1", isFinite(dn.t3 / d1.t3) ? (dn.t3 / d1.t3).toFixed(1) + "x" : "n/a", "bottom tier, per winner", ""],
+    ["Bottom tier gets the ticket back", allOk ? "Every draw" : (firstOk < 0 ? "No draw" : "From draw " + S[firstOk].d), allOk ? "at least $" + t + " to each winner" : "before that, less than the ticket", allOk ? "good" : (firstOk < 0 ? "warn" : "")],
+    ["Players get back over the season", isFinite(back) ? (back * 100).toFixed(1) + "%" : "n/a", "prizes and refunds, of tickets bought", ""]
+  ];
+  $("tiles").innerHTML = tiles.map(([k, v, sub, c]) => `<div class="tile"><span class="k">${k}</span><span class="v ${c}">${v}</span><span class="s">${sub}</span></div>`).join("");
+  chart(S, t, Number(s.draws)); table(S, t, Number(s.draws));
+}
+const VIEW = { t1: ["Top tier, per winner", "var(--gold)"], t2: ["Middle tier, per winner", "var(--silver)"], t3: ["Bottom tier, per winner", "var(--bronze)"],
+  amount: ["Whole draw, paid out", "var(--accent)"], pot: ["Prize pot after the draw", "var(--accent)"] };
+function chart(S, t, n){
+  const svg = $("chart"), W = Math.max(340, Math.round($("chartbox").clientWidth || 720)), H = W < 520 ? 250 : 300, L = 62, R = 14, T = 14, B = 34;
+  const key = view, vals = S.map(x => x[key]);
+  let ymax = Math.max(...vals, key === "t3" ? t : 0) * 1.08 || 1;
+  const nice = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), q = v / e; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * e; };
+  const step = nice(ymax / 5); ymax = Math.ceil(ymax / step) * step;
+  const X = d => L + (d - 1) / Math.max(1, n - 1) * (W - L - R), Y = v => T + (1 - v / ymax) * (H - T - B);
+  let s = "";
+  for(let v = 0; v <= ymax + 1e-9; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${axisMoney(v)}</text>`;
+  const ticks = [...new Set([1, Math.round(n / 4), Math.round(n / 2), Math.round(3 * n / 4), n])].filter(d => d >= 1);
+  ticks.forEach(d => s += `<text x="${X(d)}" y="${H - 14}" text-anchor="middle">${d}</text>`);
+  s += `<text x="${(L + W - R) / 2}" y="${H - 1}" text-anchor="middle">draw</text>`;
+  if(key === "t3") s += `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--warn)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  const col = VIEW[key][1];
+  let area = `M${X(S[0].d)},${Y(0)} `, path = "";
+  S.forEach((x, i) => { path += (i ? "L" : "M") + X(x.d) + "," + Y(x[key]); area += `L${X(x.d)},${Y(x[key])} `; });
+  area += `L${X(S[S.length - 1].d)},${Y(0)} Z`;
+  s += `<path d="${area}" fill="${col}" fill-opacity=".1" stroke="none"/>`;
+  s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round"/>`;
+  const e = S[S.length - 1]; s += `<circle cx="${X(e.d)}" cy="${Y(e[key])}" r="4" fill="${col}"/>`;
+  s += `<line id="guide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = s; svg._geo = { X, L, R, W, n, S };
+  $("legend").innerHTML = `<span><i style="background:${col}"></i>${VIEW[key][0]}</span>` + (key === "t3" ? `<span><i style="background:var(--warn)"></i>the ticket price</span>` : "");
+}
+function keyDraws(S){ const ds = S.map(x => x.d), n = ds[ds.length - 1]; return [...new Set([1, 2, 5, 10, 15, 20, 21, 25, 30, 40, 52, 78, 104, n - 1, n])].filter(d => ds.includes(d)).sort((a, b) => a - b); }
+function table(S, t, n){
+  const byD = new Map(S.map(x => [x.d, x]));
+  const rows = keyDraws(S).map(d => { const x = byD.get(d);
+    return `<tr><td>${d}${d === n ? " (closing)" : ""}</td><td>${nf(x.n)}</td><td>${money(x.amount)}</td>`
+      + `<td>${money(x.t1)}<span class="r">${nf(x.c[0])} winner${x.c[0] > 1 ? "s" : ""}</span></td>`
+      + `<td>${money(x.t2)}<span class="r">${nf(x.c[1])} winners</span></td>`
+      + `<td>${money(x.t3)}<span class="r">${nf(x.c[2])} · ${mult(x.t3, t)}</span></td>`
+      + `<td>${money(x.pot)}</td><td class="cx">${SIZED[x.bind]}</td></tr>`; }).join("");
+  $("table").innerHTML = `<thead><tr><th>Draw</th><th>Field</th><th>Whole draw</th><th>Top tier</th><th>Middle tier</th><th>Bottom tier</th><th>Pot after</th><th>Sized by</th></tr></thead><tbody>${rows}</tbody>`;
+}
+$("chart").addEventListener("mousemove", ev => {
+  const svg = $("chart"), g = svg._geo; if(!g) return;
+  const rect = svg.getBoundingClientRect(), x = (ev.clientX - rect.left) / rect.width * g.W;
+  const want = Math.round((x - g.L) / (g.W - g.L - g.R) * (g.n - 1)) + 1;
+  let best = g.S[0]; for(const p of g.S) if(Math.abs(p.d - want) < Math.abs(best.d - want)) best = p;
+  const gl = document.getElementById("guide"); if(gl){ gl.setAttribute("x1", g.X(best.d)); gl.setAttribute("x2", g.X(best.d)); gl.setAttribute("visibility", "visible"); }
+  const tip = $("tip"); tip.hidden = false;
+  const t = Number(last.s.ticket) / 1e6, v = best[view];
+  tip.textContent = `Draw ${best.d}: ${money(v)}` + (["t1", "t2", "t3"].includes(view) ? ` (${mult(v, t)})` : "") + ` · field ${nf(best.n)}`;
+  const px = g.X(best.d) / g.W * rect.width; tip.style.left = Math.min(rect.width - 220, Math.max(0, px + 8)) + "px"; tip.style.top = "8px";
+});
+$("chart").addEventListener("mouseleave", () => { $("tip").hidden = true; const gl = document.getElementById("guide"); if(gl) gl.setAttribute("visibility", "hidden"); });
+$("playerChips").innerHTML = [100, 1000, 10000, 50000, 111111].map(v => `<button class="chip" type="button" data-players="${v}">${nf(v)}</button>`).join("");
+document.querySelectorAll("[data-players]").forEach(b => b.addEventListener("click", () => { exactPlayers = +b.dataset.players; $("players").value = fromPlayers(exactPlayers); schedule(); }));
+$("players").addEventListener("input", () => { exactPlayers = toPlayers(+$("players").value); schedule(); });
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; document.querySelectorAll("[data-view]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); render(); }));
+["opening", "draws", "growth", "minField", "ticket", "treasury", "reseed", "t1p", "t2p", "t1w", "t2w", "t3w"].forEach(id => $(id).addEventListener("input", schedule));
+$("reset").addEventListener("click", () => { for(const [k, v] of Object.entries(SHIP)) $(k).value = v; exactPlayers = 10000; $("players").value = fromPlayers(exactPlayers); schedule(); });
+$("players").value = fromPlayers(exactPlayers); labels(); run();
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+</script>
+</body>
+</html>

@@ -3,6 +3,87 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.8
+
+The game contract and the CRE receiver are unchanged; the deploy script and its tests changed.
+
+- **The deploy pinned SeasonArc's address, which moves with the build's metadata.** PROBLEM: the
+  address follows from the whole code, metadata trailer included, and the trailer records file
+  paths and remappings that can differ between machines and forge versions with the same
+  instructions. SOLUTION: `script/Deploy.s.sol` pins the hash of SeasonArc's instructions without
+  the trailer (`SEASON_ARC_INSTRUCTIONS`), before sending and again on the deployed copy.
+- **A pin test failed under the shipping settings.** PROBLEM: it assumed the suite's own SeasonArc
+  build was never the shipping one, so `forge test` failed it. SOLUTION: the tests check the pin
+  against a recorded copy of the shipping build (`test/data/season-arc-runtime.txt`), refuse one
+  changed instruction, accept a different trailer, and expect the shipping build accepted under
+  the shipping settings and the test profile's build refused.
+- **Five boundaries had no test of their own.** PROBLEM: a first slot exactly 30 days ahead, the
+  reseed cap on its own, `stalledEpoch`, a feed answering for another round and a second prize
+  claim were each untested directly, so breaking the rule passed the suite. SOLUTION: a test for
+  each, each seen to fail with its rule broken. A test shows KNOWN_ISSUES 6's ordinary upgrade.
+
+## 0.3.7
+
+The game contract is unchanged (18,930 runtime bytes); the CRE receiver and workflow changed.
+
+- **Winners waited while a settle could not be sent.** PROBLEM: once a slot passed, the workflow
+  was told to settle first, and while it could not name a round (the feed not yet published, or
+  the slot beyond its search) it sent nothing, so earlier winners went uncredited until someone
+  settled by hand. SOLUTION: the receiver's `creditDue()` says whether a credit is due, and the
+  workflow sends a credit report meanwhile (one more chain read, 11 at most on that path).
+- **A settle short of gas could be logged as a refusal.** PROBLEM: the receiver caught every
+  failure of `settleDraw`, so one with no reason (out of gas, say) could credit instead and be
+  logged as `SettleRefused`. SOLUTION: a failure with no reason stands, as the game's own
+  refusals all carry an error.
+
+## 0.3.6
+
+The contract is 18,930 runtime bytes (18,726 before).
+
+- **An old aggregator still publishing let the settler choose the price.** PROBLEM: a Chainlink
+  proxy answers for every aggregator it has had, so while a retired one kept publishing, every
+  slot had a provably first round in each phase, and whoever settled chose between two prices,
+  whenever the upgrade happened. SOLUTION: an older phase's round counts only if published before
+  the next phase's first round (one more feed read per settle, about 10,000 gas); what remains
+  needs an upgrade around a slot (KNOWN_ISSUES 6).
+- **The deploy could link a SeasonArc no explorer could verify.** PROBLEM: solc's output for the
+  library depends on what else is compiled, and after `forge build` or `forge test` the deploy
+  script could reuse a 1,464-byte build at another address in place of the 1,310-byte one the source
+  reproduces. SOLUTION: `script/Deploy.s.sol` refuses, before sending anything, unless SeasonArc
+  lands at the clean build's address; OPERATIONS deploys after `forge clean`.
+- **The CRE keeper credited nobody while a draw could not settle.** PROBLEM: `nextAction` puts
+  settling first, so for up to 14 days every report was a refused settle. SOLUTION: a refused
+  settle report credits earlier winners instead, logging `SettleRefused`.
+- **The mutation check could not run, and could miss a failing test.** PROBLEM: `tools/mutate.py`
+  did not copy `cre/`, which the tests import, and relied on `--fail-fast`, which on forge 1.8.1
+  was seen to report success with a test failing; three workers ran out of memory, and its
+  30-minute limit was shorter than one mutant needed. SOLUTION: it copies `cre/`, builds each
+  mutant with `--force`, reads the verdict from the test results, runs one worker by default and
+  allows an hour per run. Tests added for the receiver's
+  workflow pins, a settle due at the slot, tickets at the prediction ceiling, and a rerun after
+  the sales stop.
+- **The fast season accepted a start the game then refused.** PROBLEM: `START_IN_HOURS=2` is the
+  game's own minimum on the fast clock, which a transaction mined a block later misses. SOLUTION:
+  the minimum is 3.
+
+## 0.3.5
+
+The contract is unchanged (18,726 runtime bytes); `cre/` was added.
+
+- **A CRE workflow could not reach the game.** PROBLEM: Chainlink's CRE sends signed reports to a
+  receiver contract and not calls to a function, and BullsTF has no receiver, so Chainlink's
+  replacement for Automation could not run a season. SOLUTION: `cre/contracts/BullsKeeperReceiver.sol`
+  accepts reports only from the forwarder and makes the game's three open calls (settle, carry
+  on, credit winners and refunds in ticket order); `cre/workflow` is a cron workflow that reads
+  what is due, finds the feed round and sends one report a run; `test/Receiver.t.sol` runs a
+  whole 30-draw season on reports alone, and `test/Forwarder.t.sol` runs a draw behind
+  Chainlink's own forwarder contract (ten of its files vendored under `test/vendor/`).
+- **No way to run a whole season in hours.** PROBLEM: the shipped clock is 72 hours a draw, and
+  the demo's $10 ticket and 50-ticket minimum cannot be funded from Circle's test USDC (20 per
+  address every two hours). SOLUTION: `cre/script/FastSeason.s.sol` deploys the game on a clock 24
+  times faster with a 1-token ticket, a 34-ticket minimum and a mintable test token;
+  `test/FastSeason.t.sol` runs it to the end on the three-hour clock.
+
 ## 0.3.4
 
 The contract is unchanged (18,726 runtime bytes); a test suite was added and the vendored
@@ -198,6 +279,30 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.8: OPERATIONS and GAS.md describe the instruction pin and say a full build can give another
+  SeasonArc copy, as measured, not that it does; "Checking a deployment" gives the instruction
+  hash, with the address and whole-code hash as our builds' values; KNOWN_ISSUES 6 adds the
+  ordinary upgrade (the price can depend on when the draw is settled); OPERATIONS says to use
+  `--force` on forge 1.8.1 after editing `src/`, what a refusal after `forge clean` means, and
+  that a workflow's ID changes with its code or config; the CRE workflow files carry an SPDX
+  licence line. Two pages added: `play/index.html` (a practice season against a simulated crowd
+  and price, and wallet play on Base Sepolia with a leaderboard and the crowd's middle prediction
+  after each draw) and `sim/season-lab/index.html` (the settings as dials, a season's prizes by
+  draw). Both run an exact port of `sim/bulls.py`, checked against it to the unit.
+- 0.3.7: the CRE docs make pinning the deployed workflow's ID a required step before it runs
+  unattended (receiver NatSpec, `cre/README.md`, OPERATIONS); note that a failed report sent again
+  later only repeats an open call; KNOWN_ISSUES 23 states when crediting carries on and that a
+  refused draw with nothing to credit fails every run until the workflow is paused; the CRE
+  quotas (10 million gas, 15 reads) link to Chainlink's Service Quotas page; overlapping runs noted.
+- 0.3.6: KNOWN_ISSUES 6 rewritten for the overlap rule, 16 (a rerun filled before the sales stop
+  still runs) and 23 (the refused-settle credit, the search staying in the current phase);
+  README's fuzz claim states the runs made; OPERATIONS deploys from a clean build and lists
+  SeasonArc's address and code hash; GAS.md explains 1,310 against 1,464; the contract's notices
+  describe the overlap rule.
+- 0.3.5: README, OPERATIONS, SECURITY and KNOWN_ISSUES 23 describe `cre/`; the keeper script's
+  notice points to it; the licence lists `cre/` as MIT. OPERATIONS adds "Keys" (a hardware wallet
+  to deploy, ownership of the game and receiver moved to a multisig before a live season) and
+  SECURITY what a stolen owner key reaches.
 - 0.3.4: README states what a shrinking crowd does to the prize per ticket and why the opening is
   35%; KNOWN_ISSUES 12 adds how rounded-up winner counts move a tier's prize per winner.
   README then cut to a shorter layout: the opening says what the contract decides for players,

@@ -1,0 +1,9 @@
+# CRE workflow settings. `private` is Chainlink's registry for testing: no wallet, no gas.
+staging-settings:
+  user-workflow:
+    workflow-name: "bulls-keeper-staging"
+    deployment-registry: "private"
+  workflow-artifacts:
+    workflow-path: "./main.ts"
+    config-path: "./config.staging.json"
+    secrets-path: ""

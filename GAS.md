@@ -12,8 +12,12 @@ the stated standard deviation, or every ticket on its own cent.
 
 | Contract | Runtime bytes | Under the 24,576 limit |
 |---|---:|---:|
-| BullsTF | 18,726 | 5,850 |
+| BullsTF | 18,930 | 5,646 |
 | SeasonArc (linked library) | 1,310 | 23,266 |
+
+SeasonArc's 1,310 is the build the deploy script accepts and deploys. One earlier build of the
+whole tree reported 1,464 for the same source, as solc's output can depend on what else is in the
+compile; a full build from a wiped tree gives 1,310 (OPERATIONS "Deploy").
 
 ## Buying and claiming
 
@@ -39,17 +43,17 @@ read takes the extra hop and the bounds come from a second contract.
 
 | Field | Crowd | Calls | Heaviest call |
 |---:|---|---:|---:|
-| 100 | sd $50 | 1 | 569,924 |
-| 100 | sd $50, through a proxy | 1 | 578,315 |
-| 1,000 | sd $50 | 1 | 985,633 |
-| 10,000 | sd $50 | 2 | 3,455,018 |
-| 111,111 | sd $50 | 3 | 3,419,970 |
-| 111,111 | sd $200 | 8 | 3,415,546 |
-| 111,111 | every ticket on its own cent | 19 | 3,373,636 |
-| 100 | 95 tickets parked at the ceiling | 2 | 6,790,753 |
+| 100 | sd $50 | 1 | 579,881 |
+| 100 | sd $50, through a proxy | 1 | 588,951 |
+| 1,000 | sd $50 | 1 | 995,590 |
+| 10,000 | sd $50 | 2 | 3,464,975 |
+| 111,111 | sd $50 | 3 | 3,429,927 |
+| 111,111 | sd $200 | 8 | 3,425,503 |
+| 111,111 | every ticket on its own cent | 19 | 3,383,593 |
+| 100 | 95 tickets parked at the ceiling | 2 | 6,800,710 |
 
-The 10,000-ticket case measured both ways, isolated and cold-marked, gives 3,455,018 and
-3,421,083 for the heaviest call, so the field-cap figures from the cold-marked method stand
+The 10,000-ticket case measured both ways, isolated and cold-marked, gives 3,464,975 and
+3,431,040 for the heaviest call, so the field-cap figures from the cold-marked method stand
 within about 1% of what separate transactions would show. After each field-cap settlement the test
 also reads every ticket's tier back against the winner counts and checks the books, outside the
 measured calls.

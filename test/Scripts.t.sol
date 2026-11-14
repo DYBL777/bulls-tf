@@ -8,12 +8,15 @@ import {Deploy} from "../script/Deploy.s.sol";
 import {Settle} from "../script/Settle.s.sol";
 import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
-/// @notice The deploy script without its link check. In a test, forge links the library at an
-///         address of its own choosing rather than where a broadcast places it, so the check is
-///         tested on its own below.
+/// @notice The deploy script without its build and link checks. In a test, forge links the
+///         library at an address of its own choosing rather than where a broadcast places it, and
+///         the test build is not the clean build the script requires, so both checks are tested
+///         on their own below.
 contract DeployUnlinked is Deploy {
     function _checkLink(address) internal view override {}
+    function _checkBuild() internal view override {}
     function checkLink(address game) external view { super._checkLink(game); }
+    function checkBuild() external view { super._checkBuild(); }
 }
 
 /// @notice The deploy script deploys the shipped settings and checks the feed it is given; the
@@ -108,7 +111,43 @@ contract ScriptsTest is Base {
         d.run();
     }
 
-    function test_theLinkCheckFindsALinkAndRefusesAMissingOne() public {
+    // ── SeasonArc's pin ──────────────────────────────────────────────────────
+
+    /// @dev SeasonArc's runtime code from a build with the shipping settings, recorded once.
+    function _shippedArc() internal view returns (bytes memory) {
+        return vm.parseBytes(vm.readLine("./test/data/season-arc-runtime.txt"));
+    }
+
+    function _flip(bytes memory code, uint256 i) internal pure returns (bytes memory c) {
+        c = bytes.concat(code);
+        c[i] = bytes1(uint8(c[i]) ^ 0x01);
+    }
+
+    function test_theRecordedSeasonArcCarriesThePinnedInstructions() public {
+        DeployUnlinked d = new DeployUnlinked();
+        bytes memory code = _shippedArc();
+        assertEq(code.length, 1_310);
+        assertEq(d.instructionHash(code), d.SEASON_ARC_INSTRUCTIONS());
+        // The whole code's hash, metadata included, as OPERATIONS gives it for this tree.
+        assertEq(keccak256(code), 0x30734e4004d3439279f9d6a9c88587c1f3c5cf58f8696ea996798ed31d188354);
+    }
+
+    function test_thePinIgnoresTheMetadataTrailerButNotOneInstruction() public {
+        DeployUnlinked d = new DeployUnlinked();
+        bytes memory code = _shippedArc();
+        uint256 n = code.length;
+        // A byte inside the trailer (it holds the source's metadata hash): same instructions.
+        bytes memory otherTrailer = _flip(code, n - 10);
+        assertTrue(keccak256(otherTrailer) != keccak256(code));
+        assertEq(d.instructionHash(otherTrailer), d.SEASON_ARC_INSTRUCTIONS());
+        // One instruction byte: refused.
+        assertTrue(d.instructionHash(_flip(code, 100)) != d.SEASON_ARC_INSTRUCTIONS());
+        // Code too short to carry a length, or whose length field does not fit, hashes whole.
+        assertEq(d.instructionHash(hex"00"), keccak256(hex"00"));
+        assertEq(d.instructionHash(hex"00ff"), keccak256(hex"00ff"));
+    }
+
+    function test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne() public {
         DeployUnlinked d = new DeployUnlinked();
         address a = address(0x1234567890AbcdEF1234567890aBcdef12345678);
         bytes memory code = abi.encodePacked(hex"6080", a, hex"00");
@@ -119,18 +158,50 @@ contract ScriptsTest is Base {
         // so the test sets the address up itself for each case.
         address arc = d.seasonArcAddress();
         address game = address(0x6A3E);
+        bytes memory shipped = _shippedArc();
 
         vm.etch(arc, "");
         vm.expectRevert("Deploy: SeasonArc is not where this build places it");
         d.checkLink(game);
 
-        vm.etch(arc, hex"00");
+        vm.etch(arc, _flip(shipped, 100));
+        vm.expectRevert("Deploy: SeasonArc's code is not the shipping build");
+        d.checkLink(game);
+
+        vm.etch(arc, shipped);
         vm.etch(game, hex"6080");
         vm.expectRevert("Deploy: the game is not linked to this build's SeasonArc");
         d.checkLink(game);
 
         vm.etch(game, abi.encodePacked(hex"6080", arc, hex"00"));
         d.checkLink(game);
+        // A copy that differs only in its metadata trailer passes.
+        vm.etch(arc, _flip(shipped, shipped.length - 10));
+        d.checkLink(game);
+    }
+
+    /// @dev Under the shipping settings the build carries the pin, and deploying it puts the same
+    ///      code on chain; under the test profile (optimizer off) the build differs and the script
+    ///      refuses it before sending anything. Other profiles change the compiler settings for
+    ///      their own purposes and skip.
+    function test_theDeployAcceptsTheShippingBuildOfSeasonArcAndRefusesAnother() public {
+        DeployUnlinked d = new DeployUnlinked();
+        string memory profile = vm.envOr("FOUNDRY_PROFILE", string("default"));
+        if (keccak256(bytes(profile)) == keccak256("default")) {
+            assertEq(d.seasonArcInstructions(), d.SEASON_ARC_INSTRUCTIONS());
+            d.checkBuild();
+            bytes memory init = vm.getCode("SeasonArc.sol:SeasonArc");
+            address placed;
+            assembly ("memory-safe") { placed := create(0, add(init, 32), mload(init)) }
+            assertEq(placed.code, vm.getDeployedCode("SeasonArc.sol:SeasonArc"), "on chain as compiled");
+            assertEq(d.instructionHash(placed.code), d.SEASON_ARC_INSTRUCTIONS());
+        } else if (keccak256(bytes(profile)) == keccak256("test")) {
+            assertTrue(d.seasonArcInstructions() != d.SEASON_ARC_INSTRUCTIONS(), "optimizer off");
+            vm.expectRevert("Deploy: SeasonArc is not the shipping build; run forge clean");
+            d.checkBuild();
+        } else {
+            vm.skip(true);
+        }
     }
 
     /// @dev A feed upgrade between slot and settlement: the search finds the new phase's first

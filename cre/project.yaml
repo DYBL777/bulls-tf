@@ -1,0 +1,6 @@
+# CRE project settings. Each target names the chains the simulator and the CLI reach.
+# Replace the RPC URL with your own if the public one is slow or rate-limited.
+staging-settings:
+  rpcs:
+    - chain-name: ethereum-testnet-sepolia-base-1
+      url: https://sepolia.base.org

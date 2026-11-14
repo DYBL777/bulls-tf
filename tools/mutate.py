@@ -5,8 +5,14 @@ fail on it. A mutant the suite survives is either a gap in the tests or a change
 alter behaviour (an equivalent mutant); each survivor is printed with its number.
 
 Run from the repository root: python3 tools/mutate.py [workers] [mutant numbers...]
-Needs forge on PATH. Each mutant is built and tested in its own copy of the tree. Survivors of
-the fast suites are run again against the invariant campaign.
+Needs forge on PATH. Each mutant is built and tested in its own copy of the tree, from scratch
+(--force). The verdict is read from the test results, not forge's exit code: on forge 1.8.1,
+--fail-fast was seen to report success with a test failing, so it is not used. Survivors of the
+fast suites are run again against the invariant campaign.
+
+The compiler can use about 3 GB per run, so the default is one worker; two at once were stopped
+for lack of memory on an 8 GB machine, and such a run is reported as an error, not a kill. In our
+runs a mutant took several minutes to build and test; the slowest took about 41 minutes.
 """
 import os
 import shutil
@@ -117,6 +123,8 @@ M = [
     ("pinned: a short bounds return decoded", "if (!ok || ret.length < 32) return (false, 0);\n        int256 v", "if (!ok) return (false, 0);\n        int256 v"),
     ("pinned: a bound outside int192 accepted", "if (v != int256(int192(v))) return (false, 0);", ""),
     ("pinned: a max of zero is a ceiling", "if (ok && bound > 0 && answer >= bound)", "if (ok && answer >= bound)"),
+    ("pinned: an old phase's round read after the next phase began", "if (nextStart != 0 && updatedAt >= nextStart) return 0;", ""),
+    ("pinned: an old phase's round at the next phase's start accepted", "updatedAt >= nextStart) return 0;", "updatedAt > nextStart) return 0;"),
     ("pinned: min bound exclusive", "if (ok && answer <= bound) return 0;", "if (ok && answer < bound) return 0;"),
     ("pinned: max bound exclusive", "bound > 0 && answer >= bound) return 0;", "bound > 0 && answer > bound) return 0;"),
     ("scaled anchor of zero passed on", "            if (anchor == 0) anchor = 1;\n", "\n"),
@@ -142,7 +150,7 @@ SLOW = ["--match-contract", "InvariantsTest"]
 
 def run(tree, args, timeout):
     env = dict(os.environ, FOUNDRY_PROFILE="test")
-    cmd = ["forge", "test", "--offline", "--fail-fast"] + args
+    cmd = ["forge", "test", "--offline", "--force"] + args
     solc = os.environ.get("SOLC_PATH")
     if solc:
         cmd += ["--use", solc]
@@ -153,14 +161,16 @@ def run(tree, args, timeout):
     out = r.stdout + r.stderr
     if "Compiler run failed" in out or "Error (" in out:
         return "stillborn"
-    if r.returncode == 0:
+    fails = [line for line in out.splitlines() if "[FAIL" in line]
+    passed = "Suite result: ok" in out and " 0 failed" in out
+    if not fails and passed and r.returncode == 0:
         return "survived"
     # Only a failing test kills. A build or run that dies for another reason (the compiler out of
     # memory, say) is reported and not counted. A mutant whose only failures are in a fixture's
     # setUp broke the fixture rather than failing a check, so it is reported and not counted.
-    fails = [line for line in out.splitlines() if "[FAIL" in line]
     if not fails:
-        return "error"
+        last = [line for line in out.splitlines() if line.strip()][-1:] or [""]
+        return "error (" + last[0].strip()[:60] + ")"
     if all("setUp()" in line for line in fails):
         return "setup only"
     return "killed"
@@ -168,7 +178,7 @@ def run(tree, args, timeout):
 
 def make_tree(base):
     tree = tempfile.mkdtemp(prefix="mut-", dir=base)
-    for name in ("src", "test", "script", "sim"):
+    for name in ("src", "test", "script", "sim", "cre"):
         shutil.copytree(os.path.join(ROOT, name), os.path.join(tree, name))
     for name in ("lib", "node_modules"):
         os.symlink(os.path.join(ROOT, name), os.path.join(tree, name))
@@ -184,7 +194,7 @@ def one(i, base):
     tree = make_tree(base)
     with open(os.path.join(tree, "src", "BullsTF.sol"), "w") as f:
         f.write(src.replace(old, new))
-    verdict = run(tree, FAST, 1800)
+    verdict = run(tree, FAST, 3600)
     if verdict == "survived":
         verdict = run(tree, SLOW, 3600)
         verdict = verdict + " (invariants)" if verdict != "survived" else "survived"
@@ -193,14 +203,14 @@ def one(i, base):
 
 
 def main():
-    workers = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+    workers = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     # Optional mutant numbers after the worker count run only those, for rechecking survivors.
     chosen = [int(x) - 1 for x in sys.argv[2:]] or list(range(len(M)))
     base = tempfile.mkdtemp(prefix="bulls-mutation-")
     # The unbroken contract must pass first: a test that fails anyway would count every mutant
     # as caught.
     tree = make_tree(base)
-    for args, limit in ((FAST, 1800), (SLOW, 3600)):
+    for args, limit in ((FAST, 3600), (SLOW, 3600)):
         verdict = run(tree, args, limit)
         if verdict != "survived":
             shutil.rmtree(base, ignore_errors=True)

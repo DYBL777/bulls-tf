@@ -18,12 +18,27 @@ import {BullsSettings} from "./BullsSettings.sol";
  *         startGame with the first slot once the deployment is checked. The deploying key is
  *         the owner; hand ownership on with transferOwnership and acceptOwnership.
  *
- * @dev    THE LINK IS CHECKED after deploying: SeasonArc must be where this build places it
+ * @dev    THE BUILD IS CHECKED before anything is sent. The same SeasonArc source can compile to
+ *         different code depending on what else forge compiled with it, and a copy whose
+ *         instructions differ from the library's own build could not be verified against its
+ *         source. SEASON_ARC_INSTRUCTIONS is the hash of the instructions of the library built
+ *         with the shipping settings, without the compiler's metadata trailer; any other build is
+ *         refused. The trailer is left out because it records file paths and remappings, which
+ *         differ between machines and forge versions while the instructions do not. Deploy from
+ *         a clean build (`forge clean` first) all the same.
+ *
+ *         THE LINK IS CHECKED after deploying: SeasonArc must be where this build places it
  *         (forge places an unlinked library through the deterministic CREATE2 deployer with a
- *         zero salt) and the game must be linked to that address. Forge simulates the whole
- *         script before it sends anything, so a failed check stops the deployment first.
+ *         zero salt), its code there must carry the pinned instructions, and the game must be
+ *         linked to that address. Forge simulates the whole script before it sends anything, so a
+ *         failed check stops the deployment first.
  */
 contract Deploy is Script {
+    /// @notice keccak256 of SeasonArc's runtime code built with the shipping settings (paris,
+    ///         via-IR, optimizer at 1 run), the metadata trailer left off: 1,257 of its 1,310
+    ///         bytes. A SeasonArc release that changes only comments or tests keeps it.
+    bytes32 public constant SEASON_ARC_INSTRUCTIONS =
+        0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb;
 
     function run() external returns (BullsTF g) {
         address beneficiary = vm.envAddress("BENEFICIARY");
@@ -50,6 +65,7 @@ contract Deploy is Script {
             require(up == 0, "Deploy: sequencer reports down");
         }
 
+        _checkBuild();
         vm.startBroadcast();
         g = BullsSettings.deploy(p);
         vm.stopBroadcast();
@@ -63,10 +79,42 @@ contract Deploy is Script {
         );
     }
 
-    /// @notice Reverts unless SeasonArc is where this build places it and `game` is linked to it.
+    /// @notice The instruction hash of this build's SeasonArc.
+    function seasonArcInstructions() public view returns (bytes32) {
+        return instructionHash(vm.getDeployedCode("SeasonArc.sol:SeasonArc"));
+    }
+
+    /// @notice keccak256 of `code` with the compiler's metadata trailer left off. Solidity ends
+    ///         runtime code with a CBOR block and, in the last two bytes, that block's length.
+    /// @dev    Code too short to carry the length, or whose length field does not fit, hashes
+    ///         whole, so it fails the pin rather than being trimmed by a guess.
+    function instructionHash(bytes memory code) public pure returns (bytes32 h) {
+        uint256 n = code.length;
+        uint256 len = n;
+        if (n >= 2) {
+            uint256 tail = ((uint256(uint8(code[n - 2])) << 8) | uint256(uint8(code[n - 1]))) + 2;
+            if (tail <= n) len = n - tail;
+        }
+        assembly ("memory-safe") { h := keccak256(add(code, 32), len) }
+    }
+
+    /// @notice Reverts unless this build's SeasonArc carries the pinned instructions.
+    function _checkBuild() internal view virtual {
+        require(
+            seasonArcInstructions() == SEASON_ARC_INSTRUCTIONS,
+            "Deploy: SeasonArc is not the shipping build; run forge clean"
+        );
+    }
+
+    /// @notice Reverts unless SeasonArc is where this build places it, carries the pinned
+    ///         instructions there, and `game` is linked to it.
     function _checkLink(address game) internal view virtual {
         address arc = seasonArcAddress();
         require(arc.code.length > 0, "Deploy: SeasonArc is not where this build places it");
+        require(
+            instructionHash(arc.code) == SEASON_ARC_INSTRUCTIONS,
+            "Deploy: SeasonArc's code is not the shipping build"
+        );
         require(links(game.code, arc), "Deploy: the game is not linked to this build's SeasonArc");
     }
 

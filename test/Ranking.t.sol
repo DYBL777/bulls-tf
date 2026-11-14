@@ -187,6 +187,29 @@ contract RankingTest is Base {
         _check(ts, uint256(P0));
     }
 
+    /// @dev A price one step under the ceiling with the nearest tickets exactly at it: the walk's
+    ///      upward scan must read the ceiling's own bucket.
+    function test_ticketsAtTheCeilingAreRankedFromJustBelowIt() public {
+        _start();
+        uint256 max = g.MAX_PREDICTION();
+        T[] memory ts = new T[](100);
+        for (uint256 i; i < 100; i++) {
+            uint256 pred = i < 10 ? max : 300_000 + i;
+            ts[i].id = _buy(i, pred);
+            ts[i].bucket = pred;
+            ts[i].pos = i < 10 ? i + 1 : 1;                 // the ten at the ceiling, in buying order
+        }
+        uint256 price = (max - 1) * g.PRICE_STEP();
+        uint256 slot = _slot();
+        vm.warp(slot);
+        uint80 rid = feed.push(int256(price), vm.getBlockTimestamp());
+        g.settleDraw(rid);
+        _finishWalk();
+        _check(ts, price);
+        (uint256 tier, ) = g.tierOf(ts[0].id);
+        assertEq(tier, 0, "a ticket at the ceiling is nearest and wins tier one");
+    }
+
     /// @dev A price above the ceiling: nothing above it is occupied, and the walk starts at the
     ///      ceiling rather than scanning down from the price.
     function test_aPriceAboveTheCeilingSettles() public {

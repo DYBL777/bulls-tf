@@ -19,7 +19,8 @@ import {BullsTF} from "../src/BullsTF.sol";
  *         CREDIT. Credits the winning tickets and refunds among a range of ticket ids, skipping
  *         losing tickets, whose crediting would pay nothing.
  *
- *         Reads GAME from the environment.
+ *         Reads GAME from the environment. cre/ holds a Chainlink CRE workflow that makes the same
+ *         calls on a schedule.
  */
 contract Settle is Script {
     // Tickets credited per transaction: about 3.4 million gas at 200 (GAS.md has 100 at 1.7

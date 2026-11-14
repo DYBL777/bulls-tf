@@ -41,8 +41,9 @@ $80,000 after the treasury share, $3,000,000 across the season.
   last draw at the whole pot, $199,226: about 7.1 times the first.
 - **When players leave, what each ticket can win holds up.** A draw's prize can fall as the field
   shrinks, but it is shared by fewer. In our runs, at every opening the contract accepts, no draw's
-  prize per ticket was below the one before when players only left: 10,000 fuzzed seasons, from a
-  trickle of leavers to most of the field leaving at once. In a small field, rounded-up winner
+  prize per ticket was below the one before when players only left: 256 fuzzed seasons in every
+  run of the suite and 10,000 in a longer run (`--fuzz-runs 10000`), from a trickle of leavers to
+  most of the field leaving at once. In a small field, rounded-up winner
   counts can still dip one tier's prize per winner (KNOWN_ISSUES 12).
 - **Exact winner counts.** About the closest 1% win tier one, the next 3% tier two, the next 6%
   tier three. Ties do not stretch a tier: on the same number, the earlier ticket ranks first.
@@ -117,7 +118,10 @@ SeasonArc needs no oracle, which keeps outside data out of the sizing. The game 
 price feed for the price each draw settles on (ETH/USD on Base, BTC/USD on Arbitrum One), checking
 the feed's own answer bounds, and Chainlink's L2 sequencer uptime feed stops a settlement starting
 while the network is down or has only just come back. There is no VRF and no Automation dependency:
-every call a season needs is open to anyone, and `script/Settle.s.sol` is an optional keeper.
+every call a season needs is open to anyone. `script/Settle.s.sol` is an optional keeper, and
+[`cre/`](cre/README.md) is another: a Chainlink Runtime Environment workflow that makes those
+calls on a schedule, with a fast Base Sepolia season to try it on. It is tested against mocks and
+has not yet run on a CRE network.
 
 ## How the code was checked
 
@@ -125,14 +129,15 @@ The design and the mechanisms are the author's. AI was the researcher, the econo
 the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
 before the next began. So the tests are the evidence:
 
-- 134 tests across 14 suites, zero failures, on forge 1.5.1 and 1.8.1.
+- 190 tests across 17 suites, zero failures, on forge 1.5.1 and 1.8.1, and 17 more for the CRE
+  workflow (`bun test`).
 - The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
   its own model through every draw of them.
 - The ranking held to a brute-force ranking of every ticket, on random fields full of ties.
 - Invariant campaigns that drive random calls and 24 structured seasons, and check the money after
   every step.
-- 93 deliberate breaks to the contract, each caught by the suite (SECURITY.md).
-- Gas on the shipping settings: the heaviest call measured is 6,790,753 (GAS.md).
+- 95 deliberate breaks to the contract, each caught by the suite (SECURITY.md).
+- Gas on the shipping settings: the heaviest call measured is 6,800,710 (GAS.md).
 - A fork suite against the real feeds and USDC on each chain, written but not yet run.
 
 Each claim in this README, and the test behind it, is listed in SECURITY.md, "Claims and the tests
@@ -144,10 +149,10 @@ behind them".
     forge install foundry-rs/forge-std@v1.16.2
     FOUNDRY_PROFILE=test forge test
     python3 sim/economics.py --check
-    python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol
+    python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
 
 `lib/` (apart from `lib/dybl-primitives`) and `node_modules/` are not in the tree, hence the first
-two lines. The contract is 18,726 runtime bytes, 5,850 under the EIP-170 limit, with SeasonArc
+two lines. The contract is 18,930 runtime bytes, 5,646 under the EIP-170 limit, with SeasonArc
 deployed separately. Profiles, gas, the fork suite and the mutation check are in OPERATIONS.md,
 "Build".
 
@@ -156,7 +161,10 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
     src/BullsTF.sol            the game
     lib/dybl-primitives/...    SeasonArc 1.1.6, the sizing library it links
     script/                    the shipped settings, the deploy script and an optional keeper
+    cre/                       an optional Chainlink CRE keeper, and a fast Base Sepolia season
     test/  sim/  tools/        the suite, the model behind ECONOMICS.md, the mutation check
+    play/index.html            the play page: a practice season, or the game on Base Sepolia with a wallet
+    sim/season-lab/index.html  the Season Lab: move the settings, see a season's prizes to the cent
     KNOWN_ISSUES.md            carried risks and known limits: read first
     ECONOMICS.md               how money moves across a season, and the late-draw raid
     OPERATIONS.md, GAS.md      settings, rules in full, deploying and running it, what each call costs
@@ -164,16 +172,18 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
 
 ## Status
 
-NOT DEPLOYED, NOT AUDITED. No mainnet or testnet address, no front end, no season run against a
-live feed, and nobody outside has reviewed the code. The licence does not grant production use
+NOT DEPLOYED, NOT AUDITED. No mainnet or testnet address yet, no season run against a live feed,
+and nobody outside has reviewed the code. The play page has been run against the game on a local
+chain only. The licence does not grant production use
 before 1 February 2030, so this is published to be read, audited and run against a test network.
 Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Licence
 
 Business Source License 1.1, licensor DYBL Foundation, on `src/BullsTF.sol` and
-`script/Deploy.s.sol`, becoming MIT on 1 February 2030. The tests, the other scripts and the
-Python under `sim/` and `tools/` are MIT already; SeasonArc, under `lib/`, carries its own licence.
+`script/Deploy.s.sol`, becoming MIT on 1 February 2030. The tests, the other scripts, `cre/`, the
+pages under `play/` and `sim/` and the Python under `sim/` and `tools/` are MIT already; SeasonArc, under `lib/`, carries its own licence,
+and `test/vendor/` holds ten unmodified Chainlink files under Chainlink's MIT licence.
 Reading, auditing, testing, forking for study and building privately are all granted; a live
 deployment that takes other people's money needs a separate licence. The date is there to protect
 the work while it is young and unaudited, not to keep builders out. If you want to build on this,

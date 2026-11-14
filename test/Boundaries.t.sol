@@ -192,23 +192,128 @@ contract BoundariesTest is Base {
         for (uint256 i; i < 100; i++) _buy(i, 299_950 + (i * 7) % 100);
     }
 
-    /// @dev KNOWN_ISSUES 6. The old aggregator still publishing after the proxy switched: the
-    ///      old phase's first round after the slot and the new phase's first round after the
-    ///      slot are both provably "first", neither within an hour of the slot. The settler
-    ///      chooses.
-    function test_knownIssue6_aFeedUpgradeCanOfferTwoRounds() public {
+    /// @dev The old aggregator still publishing after the proxy switched, both phases with a
+    ///      provably first round after the slot. Once the new phase has published, the old
+    ///      phase's later rounds do not count: the settler has one round, not two.
+    function test_anOldAggregatorStillPublishingIsNotRead() public {
         _start();
         _fill100();
         uint256 slot = _slot();
         feed.push(3_000e8, slot - 300);                     // phase 1, before the slot
         feed.push(3_000e8, slot - 100);                     // phase 1, last before the slot
-        // phase 1, first after the slot
-        uint80 oldFirst = feed.push(3_050e8, slot + 2 hours);
+        uint80 oldFirst = feed.push(3_050e8, slot + 2 hours); // phase 1, first after the slot
         feed.newPhase();
-        feed.push(2_990e8, slot - 250);  // phase 2, before the slot (new aggregator, in parallel)
-        // phase 2, first after the slot
-        uint80 newFirst = feed.push(2_950e8, slot + 3 hours);
+        feed.push(2_990e8, slot - 250);  // phase 2 began before the slot, in parallel
+        uint80 newFirst = feed.push(2_950e8, slot + 3 hours); // phase 2, first after the slot
         vm.warp(slot + 4 hours);
+
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(oldFirst);
+        g.settleDraw(newFirst);
+        _finishWalk();
+        (, , , , uint256 price, ) = g.epochInfo(1);
+        assertEq(price, 2_950e8);
+    }
+
+    /// @dev The case an audit raised: the feed switched aggregators before the season began and
+    ///      the retired one kept publishing either side of every slot. Over eight draws only the
+    ///      current aggregator's round settles.
+    function test_anAggregatorRetiredBeforeTheSeasonIsNeverRead() public {
+        feed.newPhase();
+        feed.push(P0, vm.getBlockTimestamp());
+        _start();
+        uint64 oldAgg = 1;
+        for (uint256 d = 1; d <= 8; d++) {
+            _fill100();
+            uint256 slot = _slot();
+            uint80 oldBefore = feed.idFor(1, ++oldAgg);
+            feed.setRaw(oldBefore, 3_000_10000000, slot - 60, oldBefore);
+            uint80 oldFirst = feed.idFor(1, ++oldAgg);
+            feed.setRaw(oldFirst, 3_000_37000000, slot + 20, oldFirst);
+            feed.push(3_000_02000000, slot - 30);
+            uint80 newFirst = feed.push(2_999_94000000, slot + 45);
+            vm.warp(slot + 60);
+            uint256 epoch = g.currentEpoch();
+            vm.expectRevert(BullsTF.BadRound.selector);
+            g.settleDraw(oldFirst);
+            g.settleDraw(newFirst);
+            _finishWalk();
+            (, , , , uint256 price, ) = g.epochInfo(epoch);
+            assertEq(price, 2_999_94000000);
+        }
+        assertEq(g.currentDraw(), 9);
+        _assertBooks();
+    }
+
+    /// @dev A switch after the slot: the old aggregator's first round after the slot came before
+    ///      the new phase began, so it settles, and the new phase's first round (unprovable, more
+    ///      than an hour on) does not.
+    function test_aSwitchAfterTheSlotSettlesOnTheOldAggregatorsRound() public {
+        _start();
+        _fill100();
+        uint256 slot = _slot();
+        feed.push(3_000e8, slot - 100);
+        uint80 oldFirst = feed.push(3_010e8, slot + 30);
+        feed.newPhase();
+        uint80 newOne = feed.push(3_020e8, slot + 2 hours);
+        vm.warp(slot + 3 hours);
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(newOne);
+        g.settleDraw(oldFirst);
+        _finishWalk();
+        (, , , , uint256 price, ) = g.epochInfo(1);
+        assertEq(price, 3_010e8);
+    }
+
+    /// @dev KNOWN_ISSUES 6, the ordinary upgrade. The new aggregator runs beside the old one before
+    ///      the proxy switches, so its first round predates the slot. Settled before the switch,
+    ///      the draw takes the old aggregator's round; settled after it, that round was published
+    ///      after the new phase began and is refused, and the new aggregator's round settles. At
+    ///      any moment one round is acceptable, but which one depends on when the draw is settled.
+    function test_knownIssue6_anUpgradeBetweenTheSlotAndItsSettlementChangesThePrice() public {
+        _start();
+        _fill100();
+        uint256 slot = _slot();
+        feed.push(3_000e8, slot - 100);
+        uint80 oldFirst = feed.push(300_037_000_000, slot + 60);
+        uint80 newFirst = feed.idFor(2, 2);
+        vm.warp(slot + 5 minutes);
+
+        uint256 snap = vm.snapshotState();
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(newFirst);                       // the proxy has no phase 2 yet
+        g.settleDraw(oldFirst);
+        _finishWalk();
+        (, , , , uint256 before, ) = g.epochInfo(1);
+        vm.revertToState(snap);
+
+        // The switch: phase 2's rounds were published by the new aggregator before it.
+        feed.newPhase();
+        feed.setRaw(feed.idFor(2, 1), 2_999e8, slot - 1 hours, feed.idFor(2, 1));
+        feed.setRaw(newFirst, 299_994_000_000, slot + 90, newFirst);
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(oldFirst);
+        g.settleDraw(newFirst);
+        _finishWalk();
+        (, , , , uint256 afterSwitch, ) = g.epochInfo(1);
+
+        assertEq(before, 300_037_000_000, "settled before the switch: $3,000.37");
+        assertEq(afterSwitch, 299_994_000_000, "settled after it: $2,999.94");
+    }
+
+    /// @dev KNOWN_ISSUES 6, what is left. A new aggregator whose first round lands within an hour
+    ///      after the slot, with the old one publishing in between: the old round is first and
+    ///      published before the new phase began, and the new phase's first round cannot be
+    ///      proven not first, so it counts inside the hour. The settler chooses.
+    function test_knownIssue6_aSwitchWithinAnHourOfASlotCanOfferTwoRounds() public {
+        _start();
+        _fill100();
+        uint256 slot = _slot();
+        feed.push(3_000e8, slot - 100);
+        uint80 oldFirst = feed.push(3_050e8, slot + 10 minutes);
+        feed.newPhase();
+        uint80 newFirst = feed.push(2_950e8, slot + 30 minutes);
+        vm.warp(slot + 2 hours);
 
         uint256 snap = vm.snapshotState();
         g.settleDraw(oldFirst);
@@ -246,6 +351,26 @@ contract BoundariesTest is Base {
         g.closeStalledGame();
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED));
         assertEq(g.currentDraw(), 2, "a 30-draw season ended at draw 2");
+    }
+
+    /// @dev KNOWN_ISSUES 6, a case the overlap rule adds. The old aggregator is silent across the
+    ///      slot for over an hour, the new one starts more than an hour after the slot, and the old
+    ///      one's first round after the slot comes after that. The old round is superseded and the
+    ///      new phase's first round is outside the hour, so no round settles; before the rule, the
+    ///      old round would have.
+    function test_knownIssue6_aQuietFeedAcrossASwitchCanLeaveADrawUnsettleable() public {
+        _start();
+        _fill100();
+        uint256 slot = _slot();
+        uint80 oldFirst = feed.push(3_000e8, slot - 100) + 1; // the old aggregator's next round
+        feed.newPhase();
+        uint80 new1 = feed.push(3_000e8, slot + 61 minutes);
+        feed.setRaw(oldFirst, 3_000e8, slot + 70 minutes, oldFirst);
+        vm.warp(slot + 3 hours);
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(oldFirst);
+        vm.expectRevert(BullsTF.BadRound.selector);
+        g.settleDraw(new1);
     }
 
     function _fillAndResolveDrawOne() internal {

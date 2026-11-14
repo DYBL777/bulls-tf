@@ -37,8 +37,9 @@ interface IAggregatorProxy {
  *
  *         SETTLEMENT. Anyone may settle a draw once its slot has passed, by naming the first
  *         feed round published at or after the slot. Within one phase of the feed's proxy only
- *         one round satisfies that, so the settled price does not depend on who settles or when;
- *         a feed upgrade around the slot is the exception (KNOWN_ISSUES 6).
+ *         one round satisfies that, and an older phase's rounds count only until the next phase
+ *         has published, so the settled price does not depend on who settles or when; a feed
+ *         upgrade around the slot is the exception (KNOWN_ISSUES 6).
  *         That round is refused if its answer is at or beyond the minAnswer or maxAnswer of the
  *         aggregator behind the proxy, and no later round of the same phase can stand in for it,
  *         so the draw then waits for the stall close. A walk needing more than WALK_BUDGET units
@@ -1061,9 +1062,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
 
     /// @notice The price of `roundId` if it is a valid round, the first at or after `slot`, and
     ///         inside the aggregator's bounds; zero otherwise. A round whose firstness cannot be
-    ///         proven counts only within PINNED_ROUND_TOLERANCE of the slot. The bounds are read
-    ///         from the aggregator behind the proxy (_boundsSource) by low-level call
-    ///         (_readInt192).
+    ///         proven counts only within PINNED_ROUND_TOLERANCE of the slot. A round from an
+    ///         older phase of the proxy counts only if it was published before the next phase's
+    ///         first round. The bounds are read from the aggregator behind the proxy
+    ///         (_boundsSource) by low-level call (_readInt192).
     /// @dev    The bounds are those of the proxy's current aggregator, which across a feed upgrade
     ///         may not be the one that published `roundId`.
     function _readPinnedPrice(uint80 roundId, uint256 slot) internal view returns (uint256) {
@@ -1072,6 +1074,12 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         ) {
             if (rid != roundId || answer <= 0 || updatedAt == 0) return 0;
             if (updatedAt > block.timestamp || updatedAt < slot) return 0;
+            // OVERLAP. The proxy answers for every aggregator it has had, and an old one may go on
+            // publishing after the switch. Once the next phase has published, an older phase's
+            // later rounds do not count, so two aggregators running at once offer one round per
+            // slot, not one each.
+            uint256 nextStart = _nextPhaseStart(roundId);
+            if (nextStart != 0 && updatedAt >= nextStart) return 0;
             // answeredInRound is not read. Chainlink marks it deprecated; an aggregator that
             // reported zero there would otherwise have every round refused for the life of the
             // game, and the slot and firstness checks already pin the round.
@@ -1097,6 +1105,20 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
             // limits the residual choice instead.
             if (!provedFirst && updatedAt > slot + PINNED_ROUND_TOLERANCE) return 0;
             return uint256(answer);
+        } catch {
+            return 0;
+        }
+    }
+
+    /// @notice When the phase after `roundId`'s published its first round, or zero if that
+    ///         phase has no first round to read.
+    function _nextPhaseStart(uint80 roundId) internal view returns (uint256) {
+        uint256 next = (uint256(roundId) >> 64) + 1;
+        if (next > type(uint16).max) return 0;
+        try PRICE_FEED.getRoundData(uint80((next << 64) | 1)) returns (
+            uint80, int256, uint256, uint256 at, uint80
+        ) {
+            return at;
         } catch {
             return 0;
         }

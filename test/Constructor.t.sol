@@ -94,6 +94,8 @@ contract ConstructorTest is Base {
         BullsSettings.Params memory p;
         p = _params(); p.e.treasuryBps = 2_001; _refused(p, E);
         p = _params(); p.e.reseedBps = 4_001; _refused(p, E);
+        // The reseed cap on its own: with small tier shares the sum check would pass.
+        p = _params(); p.e.t1PrizeBps = 1_000; p.e.t2PrizeBps = 1_000; p.e.reseedBps = 4_001; _refused(p, E);
         p = _params(); p.e.t1PrizeBps = 0; _refused(p, E);
         p = _params(); p.e.t2PrizeBps = 0; _refused(p, E);
         // tier one + tier two + reseed = BPS

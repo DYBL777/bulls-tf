@@ -1,0 +1,1063 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bulls Play</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: the Lettery demo's one-page shape. Your prediction on the left, the draw on the right, the season,
+   the leaderboard and your tickets underneath. One dark look, by choice: a night trading desk.
+   Gold, silver and bronze are the three prize tiers; steel blue is your pick; the price is ice white. */
+:root{
+  color-scheme:dark;
+  --bg:#0a0f18; --bg2:#101a29; --panel:rgba(20,30,46,.82); --panel-solid:#152033; --line:#263650;
+  --ink:#e8eef6; --muted:#93a3b8; --pick:#6ea8ff; --gold:#f0c35a; --silver:#c3cfdd; --bronze:#d9935f;
+  --up:#4cc38a; --down:#f07b67; --warn:#f0a35e;
+  --display:"Sora","Segoe UI",Roboto,Arial,sans-serif; --body:"Inter","Segoe UI",Roboto,Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;background:radial-gradient(1100px 560px at 85% -10%,#18304f 0%,transparent 60%),linear-gradient(165deg,var(--bg) 0%,var(--bg2) 55%,var(--bg) 100%);background-color:var(--bg);color:var(--ink);font:15px/1.5 var(--body)}
+.wrap{max-width:1200px;margin:0 auto;padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.brand h1{margin:0;font:800 clamp(34px,6vw,54px)/1 var(--display);letter-spacing:.01em;color:var(--gold)}
+.brand h1 small{font:600 14px var(--mono);color:var(--pick);letter-spacing:.08em;margin-left:10px;vertical-align:middle}
+.brand p{margin:8px 0 0;color:var(--muted);max-width:62ch}
+.modes{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:999px}
+.modes button{font:600 13.5px var(--body);color:var(--muted);background:transparent;border:0;padding:8px 14px;border-radius:999px;cursor:pointer}
+.modes button[aria-pressed="true"]{background:#2b4c7e;color:#fff}
+button{font-family:var(--body)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:20px;color:var(--muted);font-size:13.5px}
+.bar label{display:flex;gap:8px;align-items:center}
+select,input[type=text]{font:inherit;font-size:13.5px;color:var(--ink);background:var(--panel-solid);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+input[type=text]{font-family:var(--mono);width:100%;min-width:0}
+.btn{font:600 14px var(--body);border:1px solid var(--line);background:var(--panel-solid);color:var(--ink);padding:9px 14px;border-radius:10px;cursor:pointer}
+.btn:hover{border-color:var(--pick)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.go{background:linear-gradient(90deg,#2f6fd6,#3f86f0);border-color:transparent;color:#fff}
+.btn.draw{background:linear-gradient(90deg,#b8862a,#d9a23a);border-color:transparent;color:#151005}
+.btn.small{padding:6px 10px;font-size:12.5px;border-radius:8px}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:16px}
+@media (max-width:1000px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font:600 20px/1.25 var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tile .s{font:500 11.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.v.gold{color:var(--gold)} .v.pick{color:var(--pick)} .v.up{color:var(--up)} .v.down{color:var(--down)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+.card.ticket{border-color:rgba(110,168,255,.38)} .card.drawcard{border-color:rgba(240,195,90,.38)}
+.card h2{margin:0 0 4px;font:600 19px var(--display);text-align:center}
+.card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;text-align:center}
+.quote{display:flex;justify-content:center;align-items:baseline;gap:10px;margin:2px 0 12px;font:600 13px var(--mono);color:var(--muted)}
+.quote b{font:700 26px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.predict{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:10px}
+.predict .dollar{font:700 30px var(--mono);color:var(--pick)}
+.predict input{font:700 30px var(--mono);color:var(--pick);background:#0f1928;border:2px solid rgba(110,168,255,.55);border-radius:12px;padding:8px 12px;width:min(260px,100%);text-align:center;font-variant-numeric:tabular-nums}
+.nudge{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:12px}
+.nudge button{font:600 13px var(--mono);height:36px;border-radius:8px;border:1px solid var(--line);background:#152238;color:var(--ink);cursor:pointer}
+.nudge button:hover{border-color:var(--pick)}
+.hint{font:500 12.5px var(--mono);color:var(--muted);text-align:center;margin:-4px 0 12px;min-height:1.2em}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1 1 0}
+.check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-top:10px}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:13.5px;border:1px solid var(--line);background:#111b2b}
+.msg.ok{border-color:rgba(76,195,138,.5)} .msg.warn{border-color:rgba(240,163,94,.65)} .msg.win{border-color:var(--gold);background:rgba(240,195,90,.09)}
+.settled{display:flex;justify-content:center;align-items:baseline;gap:10px;margin:2px 0 6px}
+.settled .p{font:700 34px var(--mono);font-variant-numeric:tabular-nums}
+.settled .chg{font:600 14px var(--mono)}
+.result{text-align:center;margin:6px 0 12px}
+.result .big{font:800 32px var(--display)}
+.result .big.gold{color:var(--gold)} .result .big.silver{color:var(--silver)} .result .big.bronze{color:var(--bronze)}
+.crowd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+.crowd div{background:#111b2b;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.crowd .k{font-size:11.5px;color:var(--muted)} .crowd .v{font:600 15px var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media (max-width:420px){.crowd{grid-template-columns:minmax(0,1fr)}}
+.pill{display:inline-block;font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);margin-left:6px;vertical-align:middle}
+.pill.t1{border-color:var(--gold);color:var(--gold)} .pill.t2{border-color:var(--silver);color:var(--silver)} .pill.t3{border-color:var(--bronze);color:var(--bronze)} .pill.out{border-color:var(--line);color:var(--muted)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td.mono{font-family:var(--mono)}
+tr.mine td{color:var(--pick)}
+tr.win td{color:var(--gold)}
+.section{margin-top:16px}
+.section h3{margin:0 0 10px;font:600 16px var(--display)}
+.headrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.headrow h3{margin:0}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font:500 12.5px var(--body);padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:#2b4c7e;border-color:#2b4c7e;color:#fff}
+svg.chart{width:100%;height:auto;display:block}
+.chart text{font:11px var(--mono);fill:var(--muted)}
+.note{color:var(--muted);font-size:12.5px;max-width:82ch}
+.note p{margin:0 0 6px}
+.setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin-top:16px}
+@media (max-width:760px){.setup{grid-template-columns:minmax(0,1fr)}}
+.setup label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.status{margin-top:10px;font:500 12.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.log{font:500 12px var(--mono);color:var(--muted);max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+a{color:var(--pick)}
+.summary{border-color:var(--gold)}
+.summary .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:620px){.summary .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+footer{margin-top:28px;color:var(--muted);font-size:12px;text-align:center}
+code{font-family:var(--mono);font-size:.92em}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <h1>BULLS<small>TF</small></h1>
+    <p>Predict where ETH will be at the draw, to the cent. The nearest tenth of the field wins, a season of draws, and prizes that rise to the last one.</p>
+  </div>
+  <div class="modes" role="group" aria-label="Mode">
+    <button type="button" id="modePractice" aria-pressed="true">Practice season</button>
+    <button type="button" id="modeWallet" aria-pressed="false">Play on Base Sepolia</button>
+  </div>
+</header>
+
+<!-- ───────────────────────── PRACTICE ───────────────────────── -->
+<section id="practice">
+  <div class="bar">
+    <label for="pCrowd">Other players a draw
+      <select id="pCrowd"><option value="100">100</option><option value="1000" selected>1,000</option><option value="10000">10,000</option></select></label>
+    <button class="btn small" type="button" id="pNew">New season</button>
+    <span>Practice money and a simulated ETH price; the game's real money rules, no wallet needed.</span>
+  </div>
+
+  <div class="tiles" id="pTiles"></div>
+
+  <div class="grid">
+    <div class="card ticket">
+      <h2>Your prediction</h2>
+      <p class="sub" id="pTicketSub">Where will ETH be at the draw? Picks close a day before it.</p>
+      <div class="quote"><span>ETH now</span><b id="pNow">$0.00</b><span id="pNowChg"></span></div>
+      <div class="predict"><span class="dollar">$</span><input type="text" id="pGuess" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your prediction in dollars"></div>
+      <div class="nudge" id="pNudge"></div>
+      <div class="hint" id="pHint"></div>
+      <div class="row">
+        <button class="btn" type="button" id="pAtNow">Use the price now</button>
+        <button class="btn go" type="button" id="pBuy">Buy ticket</button>
+      </div>
+      <label class="check" for="pFromWin"><input type="checkbox" id="pFromWin"> Pay from my winnings when they cover it</label>
+      <div class="msg" id="pMsg" hidden></div>
+    </div>
+
+    <div class="card drawcard">
+      <h2 id="pDrawTitle">Draw 1</h2>
+      <p class="sub" id="pDrawSub">The price at the draw is read once you run it.</p>
+      <div class="settled"><span class="p" id="pSettled">?</span><span class="chg" id="pSettledChg"></span></div>
+      <div class="result" id="pResult" hidden></div>
+      <div class="crowd" id="pCrowdBox" hidden></div>
+      <div class="row">
+        <button class="btn draw" type="button" id="pRun">Run the draw</button>
+        <button class="btn" type="button" id="pAuto">Play to the end</button>
+      </div>
+      <div class="section tablewrap" id="pPrizes" hidden></div>
+    </div>
+  </div>
+
+  <div class="card section summary" id="pSummary" hidden></div>
+
+  <div class="card section">
+    <h3>The season so far</h3>
+    <svg class="chart" id="pChart" viewBox="0 0 720 220" role="img" aria-label="What each draw paid"></svg>
+    <p class="note" id="pChartNote"></p>
+  </div>
+
+  <div class="card section">
+    <div class="headrow"><h3>Leaderboard</h3>
+      <div class="tabs"><button class="chip" type="button" data-pboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-pboard="acc" aria-pressed="false">Accuracy</button>
+      <label class="note" for="pMinDraws" style="display:flex;gap:6px;align-items:center;margin-left:6px">ranked from <select id="pMinDraws"><option value="1">1 draw</option><option value="5" selected>5 draws</option><option value="10">10 draws</option></select></label></div></div>
+    <div class="tablewrap"><table id="pBoard"></table></div>
+    <p class="note" id="pBoardNote" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card section">
+    <h3>Your tickets</h3>
+    <div class="tablewrap" style="max-height:440px;overflow-y:auto"><table id="pHistory"></table></div>
+  </div>
+
+  <div class="note section">
+    <p><strong>How practice works.</strong> You play a 30-draw season against a crowd that predicts every draw. ETH's price moves at random between draws, about 3% a day, the size of its usual moves; picks close a day before each draw, so everyone predicts from the price then. Each player in the crowd has their own steadiness, so some are better than others. Tickets are ranked by distance from the price at the draw: the nearest 1% share the top tier, the next 3% the middle and the next 6% the bottom, an exact tie going to the ticket below the price, then to the earlier ticket. The pot, each draw's size, the tier prizes, the late-entry price and the closing draw follow BullsTF's money rules exactly, at its shipped settings ($10 ticket, 20% treasury, 35% opening, 10% reseed). The price and the crowd are made up, so this is a model of the contract, not the contract.</p>
+  </div>
+</section>
+
+<!-- ───────────────────────── WALLET ───────────────────────── -->
+<section id="wallet" hidden>
+  <div class="setup">
+    <label for="wGame">BullsTF contract on Base Sepolia<input type="text" id="wGame" placeholder="0x... (the address the deploy printed)" spellcheck="false" autocomplete="off"></label>
+    <label for="wUsdc">USDC the game takes<input type="text" id="wUsdc" value="0x036CbD53842c5426634e7929541eC2318f3dCF7e" spellcheck="false" autocomplete="off"></label>
+    <button class="btn go" type="button" id="wConnect">Connect wallet</button>
+  </div>
+  <div class="status" id="wStatus">Not connected.</div>
+
+  <div class="tiles" id="wTiles"></div>
+
+  <div class="grid">
+    <div class="card ticket">
+      <h2>Your prediction</h2>
+      <p class="sub" id="wTicketSub">Where will ETH be at the draw?</p>
+      <div class="quote"><span>ETH, latest feed price</span><b id="wNow">-</b></div>
+      <div class="predict"><span class="dollar">$</span><input type="text" id="wGuess" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your prediction in dollars"></div>
+      <div class="nudge" id="wNudge"></div>
+      <div class="hint" id="wHint"></div>
+      <div class="row">
+        <button class="btn" type="button" id="wAtNow">Use the latest price</button>
+        <button class="btn go" type="button" id="wBuy" disabled>Buy ticket</button>
+      </div>
+      <label class="check" for="wFromWin"><input type="checkbox" id="wFromWin"> Pay from my winnings when they cover it</label>
+      <div class="msg" id="wMsg" hidden></div>
+    </div>
+
+    <div class="card drawcard">
+      <h2 id="wDrawTitle">The draw</h2>
+      <p class="sub" id="wDrawSub">Connect to see the game.</p>
+      <div class="settled"><span class="p" id="wSettled">?</span></div>
+      <div class="crowd" id="wCrowdBox" hidden></div>
+      <div class="row">
+        <button class="btn draw" type="button" id="wStep" disabled>Help run the draw</button>
+        <button class="btn" type="button" id="wCredit" disabled>Credit my tickets</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" type="button" id="wClaim" disabled>Take out winnings</button>
+        <button class="btn" type="button" id="wStall" hidden>Close the stalled game</button>
+        <button class="btn" type="button" id="wSweep" hidden>Claim my share of the pot</button>
+      </div>
+      <p class="note" style="margin-top:10px">Every step of a draw can be run by anyone. On a test network with no keeper running, the button moves the draw on one step at a time and your wallet pays the gas. Crediting moves a ticket's prize or refund into your winnings, ready to take out.</p>
+    </div>
+  </div>
+
+  <div class="card section">
+    <h3>Draws</h3>
+    <div class="tablewrap"><table id="wDraws"></table></div>
+    <p class="note" style="margin-top:8px">The crowd's middle prediction shows once a draw has settled.</p>
+  </div>
+
+  <div class="card section">
+    <div class="headrow"><h3>Leaderboard</h3>
+      <div class="tabs"><button class="chip" type="button" data-wboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-wboard="acc" aria-pressed="false">Accuracy</button>
+      <label class="note" for="wMinDraws" style="display:flex;gap:6px;align-items:center;margin-left:6px">ranked from <select id="wMinDraws"><option value="1" selected>1 draw</option><option value="3">3 draws</option><option value="5">5 draws</option><option value="10">10 draws</option></select></label></div></div>
+    <div class="tablewrap"><table id="wBoard"></table></div>
+    <p class="note" id="wBoardNote" style="margin-top:8px">Read from the game's own records once connected.</p>
+  </div>
+
+  <div class="card section">
+    <h3>Your tickets</h3>
+    <div class="tablewrap" style="max-height:440px;overflow-y:auto"><table id="wMine"></table></div>
+  </div>
+
+  <div class="card section">
+    <h3>Activity</h3>
+    <div class="log" id="wLog">Nothing yet.</div>
+  </div>
+
+  <div class="note section">
+    <p><strong>To play on the test network</strong> you need a wallet such as MetaMask set to Base Sepolia, a little test ETH for gas (the <a href="https://docs.base.org/base-chain/tools/network-faucets" target="_blank" rel="noopener">Base faucets</a>) and the test USDC the game takes: Circle's (<a href="https://faucet.circle.com" target="_blank" rel="noopener">Circle's faucet</a>), or the mintable token a fast-season deployment prints. Each buy takes two confirmations: one lets the game take exactly that ticket's price and no more, the second buys.</p>
+    <p>The wallet needs a normal browser page. In a preview window it won't appear: save this file and open it in the browser with your wallet, or use a hosted copy.</p>
+  </div>
+</section>
+
+<footer>BullsTF, a DYBL Foundation game. Test networks only. Not deployed on mainnet, not audited.</footer>
+</div>
+
+<script>
+"use strict";
+// ═══ BullsTF money model: an exact port of sim/bulls.py and sim/seasonarc.py ═══
+// BigInt throughout, floor division where the contract divides. Units: USDC base units (1e6 = $1).
+const BPS = 10000n, U = 1000000n;
+const ARC_GMIN = 10000n, ARC_GMAX = 1000000n, ARC_ITERS = 48;
+const BIND = ["opening", "arc", "sustained", "pot", "closing"];
+
+function arcLeftover(pot, last, dl, inc, ret, g){
+  let p = pot, pay = last;
+  for(let k = 0n; k < dl; k++){
+    if(k > 0n) p += inc;
+    pay = pay * g / BPS;
+    if(pay >= p) return 0n;
+    p -= pay;
+    if(k + 1n < dl) p += pay * ret / BPS;
+  }
+  return p;
+}
+function arcSolve(pot, last, dl, inc, ret){
+  let lo = ARC_GMIN, hi = ARC_GMAX;
+  for(let i = 0; i < ARC_ITERS; i++){
+    const mid = (lo + hi) / 2n;
+    if(arcLeftover(pot, last, dl, inc, ret, mid) > 0n) lo = mid; else hi = mid;
+    if(hi - lo <= 1n) break;
+  }
+  return lo;
+}
+function arcMaxSustainable(pot, dl, inc, ret){
+  const spend = BPS - ret;
+  const first = (BPS * pot - 1n) / BPS;
+  const last = (BPS * (pot + (dl - 1n) * inc) - 1n) / (BPS + (dl - 1n) * spend);
+  const cand = first < last ? first : last;
+  if(cand === 0n) return 0n;
+  if(arcLeftover(pot, cand, dl, inc, ret, ARC_GMIN) > 0n) return cand;
+  let lo = cand > dl + 2n ? cand - dl - 2n : 0n, hi = cand;
+  while(hi - lo > 1n){
+    const mid = (lo + hi) / 2n;
+    if(mid > 0n && arcLeftover(pot, mid, dl, inc, ret, ARC_GMIN) > 0n) lo = mid; else hi = mid;
+  }
+  if(lo === 0n) return 0n;
+  return arcLeftover(pot, lo, dl, inc, ret, ARC_GMIN) > 0n ? lo : 0n;
+}
+// SeasonArc.size: returns [amount, bind index]
+function arcSize(pot, last, dl, inc, ret, open){
+  if(dl === 0n) return [0n, 3];
+  if(dl === 1n) return [pot, 4];
+  if(pot === 0n) return [0n, 3];
+  if(last === 0n) return [pot * open / BPS, 0];
+  const g = arcSolve(pot, last, dl, inc, ret);
+  const amount = last * g / BPS;
+  if(g === ARC_GMIN){
+    if(arcLeftover(pot, last, dl, inc, ret, ARC_GMIN) > 0n) return [amount, 1];
+    return [arcMaxSustainable(pot, dl, inc, ret), 2];
+  }
+  return [amount, 1];
+}
+
+// The shipped settings (script/BullsSettings.sol, BullsETHtf on Base).
+const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 3500n, minField: 100n, treasuryBps: 2000n,
+  reseedBps: 1000n, t1PrizeBps: 3600n, t2PrizeBps: 3200n, t1WinBps: 100n, t2WinBps: 300n, t3WinBps: 600n,
+  lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+
+function ceilDiv(a, b){ return (a + b - 1n) / b; }
+function winnerCounts(s, n){
+  const k1 = ceilDiv(n * s.t1WinBps, BPS);
+  const k2 = ceilDiv(n * (s.t1WinBps + s.t2WinBps), BPS);
+  const k3 = ceilDiv(n * (s.t1WinBps + s.t2WinBps + s.t3WinBps), BPS);
+  return [k1, k2 - k1, k3 - k2];
+}
+
+// What the constructor would refuse, in plain words; null if it would deploy.
+function refusal(s){
+  if(s.draws < 4n || s.draws > 156n) return "The season must be 4 to 156 draws.";
+  if(s.openingBps < 1000n || s.openingBps > 5000n) return "The opening share must be 10% to 50%.";
+  if(s.ticket === 0n) return "The ticket needs a price.";
+  if(s.treasuryBps > 2000n) return "The treasury share can be at most 20%.";
+  if(s.reseedBps > 4000n) return "The reseed can be at most 40%.";
+  if(s.t1PrizeBps === 0n || s.t2PrizeBps === 0n) return "The top and middle tiers each need a prize share.";
+  if(s.t1PrizeBps + s.t2PrizeBps + s.reseedBps >= BPS) return "Top tier, middle tier and reseed together must leave something for the bottom tier.";
+  if(s.t1WinBps === 0n || s.t2WinBps === 0n || s.t3WinBps === 0n) return "Every tier needs a share of the field.";
+  if(s.t1WinBps + s.t2WinBps + s.t3WinBps > 1000n) return "Winners can be at most 10% of the field.";
+  if(s.minField * s.t2WinBps < BPS || s.minField * s.t3WinBps < BPS) return "At the minimum field, the middle and bottom tiers must each have at least one winner.";
+  const firstLate = (s.draws * s.lateFromPct + 99n) / 100n;
+  if(s.lateBelowBps * s.draws > (firstLate - 1n) * BPS) return "With this season length, a wallet that played every draw could pay the late price.";
+  return null;
+}
+
+class BullsGame {
+  constructor(s){
+    this.s = s; this.draw = 1n; this.pot = 0n; this.escrow = 0n; this.openPaid = 0n; this.treasury = 0n;
+    this.prizesOwed = 0n; this.refundsOwed = 0n; this.beneficiaryOwed = 0n; this.lastPaid = 0n; this.lastField = 0n;
+    this.sold = 0n; this.played = new Map(); this.open = []; this.ended = false; this.sweepRate = 0n; this.sweepPool = 0n;
+  }
+  priceFor(w){
+    const s = this.s, played = BigInt(this.played.get(w) || 0);
+    if(this.draw * 100n >= s.draws * s.lateFromPct && played * BPS < s.draws * s.lateBelowBps) return s.ticket * s.lateMultBps / BPS;
+    return s.ticket;
+  }
+  buy(w){
+    const price = this.priceFor(w), slice = price * this.s.treasuryBps / BPS;
+    this.escrow += slice; this.pot += price - slice; this.openPaid += price; this.open.push(w);
+    return price;
+  }
+  _refundOpen(){
+    const paid = this.openPaid;
+    this.pot -= paid - this.escrow; this.escrow = 0n; this.openPaid = 0n; this.refundsOwed += paid;
+    const who = this.open; this.open = []; this.openCount = 0;
+    return [paid, who];
+  }
+  settle(){
+    // openCount stands in for the wallet list when tickets were bought in bulk.
+    const s = this.s, n = BigInt(this.openCount || this.open.length);
+    if(n < s.minField){ const [refunded, who] = this._refundOpen(); return { status: "cancelled", n, refunded, who, draw: this.draw }; }
+    const income = n * s.ticket * (BPS - s.treasuryBps) / BPS;
+    let anchor = this.lastPaid;
+    if(anchor > 0n && this.lastField > 0n){ anchor = anchor * n / this.lastField; if(anchor === 0n) anchor = 1n; }
+    const closing = this.draw >= s.draws;
+    const [amount, bind] = arcSize(this.pot, anchor, s.draws - this.draw + 1n, income, s.reseedBps, s.openingBps);
+    if(amount === 0n && !closing){ const [refunded, who] = this._refundOpen(); return { status: "cancelled", n, refunded, who, draw: this.draw }; }
+    this.lastPaid = amount; this.lastField = n;
+    const base = closing ? BPS - s.reseedBps : BPS;
+    const reseed = closing ? 0n : amount * s.reseedBps / BPS;
+    const pools = [amount * s.t1PrizeBps / base, amount * s.t2PrizeBps / base];
+    pools.push(amount - reseed - pools[0] - pools[1]);
+    const counts = winnerCounts(s, n);
+    const heads = [0, 1, 2].map(i => pools[i] / counts[i]);
+    const owed = heads[0] * counts[0] + heads[1] * counts[1] + heads[2] * counts[2];
+    const potBefore = this.pot;
+    this.pot -= owed; this.prizesOwed += owed;
+    const released = this.escrow; this.treasury += released; this.escrow = 0n; this.openPaid = 0n;
+    this.sold += n;
+    for(const w of this.open) this.played.set(w, (this.played.get(w) || 0) + 1);
+    const who = this.open; this.open = []; this.openCount = 0;
+    const row = { status: "resolved", n, draw: this.draw, amount, bind, heads, counts, owed, potBefore, potAfter: this.pot, released, reseed, who };
+    if(closing){ this.beneficiaryOwed += this.pot; row.dust = this.pot; this.pot = 0n; this.ended = true; }
+    else this.draw += 1n;
+    return row;
+  }
+}
+
+// A season where draw d seats wallets 0 .. fields[d]-1 (sim/bulls.py run()).
+function runSeason(fields, s){
+  const g = new BullsGame(s), rows = [];
+  for(const n of fields){
+    if(g.ended) break;
+    let paid = 0n;
+    for(let w = 0; w < n; w++) paid += g.buy(w);
+    const row = g.settle(); row.paid = paid; delete row.who; rows.push(row);
+  }
+  return { g, rows };
+}
+
+// The same season, buying in bulk: every on-time ticket costs the same and so does every late
+// one, so their treasury slices are equal too and can be added up at once. Same result as
+// runSeason to the unit (checked), fast enough for 111,111 players over 156 draws.
+function runSeasonFast(fields, s){
+  const g = new BullsGame(s), rows = [];
+  const maxN = fields.reduce((a, b) => Math.max(a, b), 0);
+  const played = new Uint16Array(maxN);
+  const late = s.ticket * s.lateMultBps / BPS, sliceT = s.ticket * s.treasuryBps / BPS, sliceL = late * s.treasuryBps / BPS;
+  const lateCut = Number(s.draws * s.lateBelowBps);   // played * BPS < this is late
+  for(const n of fields){
+    if(g.ended) break;
+    const lateDraw = g.draw * 100n >= s.draws * s.lateFromPct;
+    let nl = 0;
+    if(lateDraw) for(let w = 0; w < n; w++) if(played[w] * 10000 < lateCut) nl++;
+    const nt = BigInt(n - nl), nlB = BigInt(nl);
+    const paid = nt * s.ticket + nlB * late;
+    g.escrow += nt * sliceT + nlB * sliceL; g.pot += nt * (s.ticket - sliceT) + nlB * (late - sliceL); g.openPaid += paid;
+    g.openCount = n;
+    const row = g.settle(); delete row.who; row.paid = paid; row.late = nl;
+    if(row.status === "resolved") for(let w = 0; w < n; w++) played[w]++;
+    rows.push(row);
+  }
+  return { g, rows };
+}
+
+
+// ═════════════════════ shared ═════════════════════
+const $ = id => document.getElementById(id);
+const nf = n => Math.round(n).toLocaleString("en-GB");
+function money(v){ if(!isFinite(v)) return "n/a"; if(Math.abs(v) < 1000) return "$" + v.toFixed(2); return "$" + nf(v); }
+function px(v){ return "$" + v.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function axisMoney(v){ if(v >= 1e6) return "$" + (+(v / 1e6).toFixed(2)) + "M"; if(v >= 1e4) return "$" + (+(v / 1e3).toFixed(1)) + "k"; return "$" + (+v.toFixed(2)); }
+function store(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function load(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function showMsg(el, text, kind){ el.hidden = false; el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text; }
+const TIERS = ["Top tier", "Middle tier", "Bottom tier"], TCLS = ["gold", "silver", "bronze"];
+function tierPill(t){ return t < 3 ? `<span class="pill t${t + 1}">${TIERS[t]}</span>` : `<span class="pill out">no prize</span>`; }
+function chg(a, b){ const c = (b - a) / a * 100; return `<span class="${c >= 0 ? "v up" : "v down"}" style="font:inherit">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</span>`; }
+function parseUsd(s){ const t = String(s).replace(/[$,\s]/g, ""); if(!/^\d+(\.\d{0,2})?$/.test(t)) return null; return Math.round(parseFloat(t) * 100); }  // cents
+function median(a){ if(!a.length) return NaN; const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function makeNudge(el, input, onChange){
+  [[-50, "-50"], [-10, "-10"], [-1, "-1"], [1, "+1"], [10, "+10"], [50, "+50"]].forEach(([d, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", (d > 0 ? "Raise" : "Lower") + " by $" + Math.abs(d));
+    b.addEventListener("click", () => { const c = parseUsd(input.value); input.value = ((c === null ? 0 : c) / 100 + d).toFixed(2); onChange(); });
+    el.appendChild(b);
+  });
+  input.addEventListener("input", onChange);
+}
+// Ties as the contract ranks them: nearer first; at equal distance the ticket below the price; then the earlier ticket.
+function rankOrder(preds, order, price){
+  const idx = Array.from(order);
+  idx.sort((a, b) => {
+    const da = Math.abs(preds[a] - price), db = Math.abs(preds[b] - price);
+    if(da !== db) return da - db;
+    const ba = preds[a] < price ? 0 : 1, bb = preds[b] < price ? 0 : 1;
+    if(ba !== bb) return ba - bb;
+    return 0;   // the sort is stable, and idx is in buying order
+  });
+  return idx;
+}
+
+// ═════════════════════ practice ═════════════════════
+const PS = SHIPPED;                       // the game's shipped money settings
+const TICKET = Number(PS.ticket) / 1e6;
+const DAY_VOL = 0.03;                     // ETH's typical daily move, as a fraction
+function gauss(){ const u = Math.random() || 1e-12, v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function walk(p, days){ return Math.max(1, Math.round(p * Math.exp(gauss() * DAY_VOL * Math.sqrt(days) - DAY_VOL * DAY_VOL * days / 2))); }
+
+let P = null;     // the practice season (not saved: a season holds a whole crowd)
+function newSeason(){
+  const crowd = +$("pCrowd").value, N = crowd + 1;
+  P = { crowd, d: 1, g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false,
+        skill: Float64Array.from({ length: N }, (_, i) => i === 0 ? 0 : 0.006 + Math.random() * 0.03),
+        won: new Float64Array(N), err: new Float64Array(N), plays: new Uint16Array(N),
+        log: [], paidAll: 0n, me: { tickets: 0, spent: 0, won: 0, refunds: 0, unclaimed: 0, out: 0 } };
+  $("pGuess").value = (P.close / 100).toFixed(2);
+  $("pMsg").hidden = true; $("pResult").hidden = true; $("pPrizes").hidden = true; $("pSummary").hidden = true; $("pCrowdBox").hidden = true;
+  $("pSettled").textContent = "?"; $("pSettledChg").innerHTML = "";
+  renderP();
+}
+function myPrice(){ return Number(P.g.priceFor(0)) / 1e6; }
+function buyP(cents){
+  if(P.done) return "The season is over. Start a new one.";
+  if(P.ticket !== null) return "You already have a ticket in this draw (one per wallet per draw).";
+  if(cents === null || cents <= 0) return "Enter a price in dollars and cents, such as 3012.45.";
+  if(cents > 100000000 * 1) return "That is above the highest prediction the game takes.";
+  const price = P.g.priceFor(0);
+  const fromWin = $("pFromWin").checked && P.me.unclaimed >= Number(price) / 1e6;
+  P.paidAll += P.g.buy(0);
+  if(fromWin) P.me.unclaimed -= Number(price) / 1e6; else P.me.spent += Number(price) / 1e6;
+  P.ticket = cents; P.paid = price; P.me.tickets++;
+  return null;
+}
+function runP(){
+  const crowd = P.crowd, N = crowd + 1;
+  const settle = walk(P.close, 1);                       // the day from picks closing to the draw
+  // The crowd predicts from the price at picks close, each with their own steadiness.
+  const preds = new Float64Array(N);
+  for(let i = 1; i < N; i++) preds[i] = Math.max(1, Math.round(P.close * Math.exp(gauss() * P.skill[i])));
+  const mine = P.ticket !== null;
+  if(mine) preds[0] = P.ticket;
+  // Buying order: the crowd in a random order, you somewhere among them.
+  const order = []; for(let i = 1; i < N; i++) order.push(i);
+  for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  if(mine) order.splice(Math.floor(Math.random() * (order.length + 1)), 0, 0);
+  for(let i = 1; i < N; i++) P.paidAll += P.g.buy(i);
+  const row = P.g.settle();
+  const rec = { d: Number(row.draw), close: P.close, settle, mine, ticket: P.ticket, paid: Number(P.paid) / 1e6, status: row.status, n: Number(row.n) };
+  if(row.status === "resolved"){
+    const ranked = rankOrder(preds, order, settle);
+    const c = row.counts.map(Number), heads = row.heads.map(h => Number(h) / 1e6);
+    const lines = [c[0], c[0] + c[1], c[0] + c[1] + c[2]];
+    const tierAt = r => r < lines[0] ? 0 : r < lines[1] ? 1 : r < lines[2] ? 2 : 3;
+    for(let r = 0; r < ranked.length; r++){
+      const w = ranked[r], t = tierAt(r);
+      if(t < 3) P.won[w] += heads[t];
+      P.err[w] += Math.abs(preds[w] - settle) / settle; P.plays[w]++;
+      if(w === 0){ rec.rank = r + 1; rec.tier = t; rec.prize = t < 3 ? heads[t] : 0; }
+    }
+    const allPreds = mine ? Array.from(preds) : Array.from(preds.subarray(1));
+    rec.median = Math.round(median(allPreds));
+    // Where the crowd's middle prediction would have ranked, against every ticket.
+    const md = Math.abs(rec.median - settle);
+    let better = 0; for(let i = mine ? 0 : 1; i < N; i++) if(Math.abs(preds[i] - settle) < md) better++;
+    rec.medianRank = better + 1; rec.medianTier = tierAt(better);
+    rec.amount = Number(row.amount) / 1e6; rec.heads = heads; rec.counts = c; rec.closing = row.dust !== undefined;
+    if(mine){ P.me.won += rec.prize; P.me.unclaimed += rec.prize; }
+  } else {
+    rec.refunded = true;
+    if(mine){ P.me.refunds += rec.paid; P.me.unclaimed += rec.paid; }
+  }
+  P.log.push(rec);
+  P.ticket = null; P.paid = 0n; P.prevSettle = settle;
+  P.done = P.g.ended;
+  if(!P.done) P.close = walk(settle, 2);                // two days on to the next picks close
+  P.d = Number(P.g.draw);
+  return rec;
+}
+
+function tilesHTML(list){ return list.map(([k, v, s, c]) => `<div class="tile"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`).join(""); }
+function boardRows(won, err, plays, mode, minDraws, meIdx, nameOf, limit){
+  const ids = [];
+  for(let i = 0; i < won.length; i++) if(plays[i] >= (mode === "acc" ? minDraws : 1)) ids.push(i);
+  if(mode === "won") ids.sort((a, b) => won[b] - won[a] || err[a] / plays[a] - err[b] / plays[b]);
+  else ids.sort((a, b) => err[a] / plays[a] - err[b] / plays[b] || won[b] - won[a]);
+  const myRank = ids.indexOf(meIdx);
+  const show = ids.slice(0, limit);
+  if(myRank >= limit) show.push(meIdx);
+  return { total: ids.length, myRank, rows: show.map(i => ({ i, rank: ids.indexOf(i) + 1, name: nameOf(i), won: won[i], acc: plays[i] ? err[i] / plays[i] * 100 : NaN, plays: plays[i] })) };
+}
+function boardHTML(b, mode, meIdx){
+  const head = `<thead><tr><th>Rank</th><th class="l">Player</th><th>${mode === "won" ? "Won" : "Average distance"}</th><th>${mode === "won" ? "Average distance" : "Won"}</th><th>Draws</th></tr></thead>`;
+  const body = b.rows.map(r => `<tr class="${r.i === meIdx ? "mine" : ""}"><td>${r.rank}</td><td class="mono l">${r.name}</td>`
+    + (mode === "won" ? `<td>${money(r.won)}</td><td>${r.acc.toFixed(2)}%</td>` : `<td>${r.acc.toFixed(2)}%</td><td>${money(r.won)}</td>`)
+    + `<td>${r.plays}</td></tr>`).join("");
+  return head + `<tbody>${body || `<tr><td colspan="5" style="text-align:left;color:var(--muted)">Nobody ranked yet.</td></tr>`}</tbody>`;
+}
+let pBoard = "won";
+function renderP(){
+  const me = P.me, price = myPrice(), late = price > TICKET, last = P.log[P.log.length - 1];
+  const drawNo = Math.min(P.d, Number(PS.draws));
+  const back = me.spent ? (me.won + me.refunds) / me.spent : 0;
+  $("pTiles").innerHTML = tilesHTML([
+    ["Draw", P.done ? "Season over" : `${drawNo} of ${PS.draws}`, P.done ? "30 draws played" : (drawNo === 30 ? "the closing draw" : `${30 - drawNo} after this`), "gold"],
+    ["Prize pot", money(Number(P.g.pot) / 1e6), "held for prizes", ""],
+    ["Paid last draw", last && last.amount ? money(last.amount) : "-", last && last.amount ? `bottom tier ${money(last.heads[2])} each` : "no draw run yet", ""],
+    ["Your ticket price", money(price), late ? "late-entry price (2.25x)" : "the ticket price", ""],
+    ["Your winnings", money(me.unclaimed), me.out ? `${money(me.out)} taken out` : "credited, ready to take out", "pick"],
+    ["Season so far", `${money(me.won + me.refunds)} back`, `${money(me.spent)} spent${me.spent ? ", " + Math.round(back * 100) + "%" : ""}`, ""]
+  ]);
+  $("pNow").textContent = px(P.close / 100);
+  $("pNowChg").innerHTML = P.prevSettle ? chg(P.prevSettle, P.close) + " since the last draw" : "";
+  $("pDrawTitle").textContent = P.done ? "Season over" : (drawNo === 30 ? `Draw ${drawNo}, the closing draw` : `Draw ${drawNo}`);
+  $("pDrawSub").innerHTML = P.done ? "Every draw has run." : (P.ticket !== null ? `Your prediction: <strong style="font-family:var(--mono)">${px(P.ticket / 100)}</strong>. Run the draw when you're ready.` : `Buy a ticket, or run the draw without one. Your price this draw: ${money(price)}.`);
+  $("pTicketSub").textContent = P.done ? "The season is over." : "Where will ETH be at the draw? Picks close a day before it.";
+  $("pBuy").textContent = P.ticket !== null ? "Ticket bought" : `Buy ticket (${money(price)})`;
+  $("pBuy").disabled = P.ticket !== null || P.done; $("pAtNow").disabled = P.done;
+  $("pRun").disabled = P.done; $("pAuto").disabled = P.done;
+  hintP(); renderChart(); renderHistory(); renderBoard(); renderSummary();
+}
+function hintP(){
+  const c = parseUsd($("pGuess").value);
+  $("pHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : `${chgText(P.close, c)} from the price now`;
+}
+function chgText(a, b){ const c = (b - a) / a * 100; return (c >= 0 ? "+" : "") + c.toFixed(2) + "%"; }
+function renderResult(rec){
+  $("pSettled").textContent = px(rec.settle / 100);
+  $("pSettledChg").innerHTML = chg(rec.close, rec.settle) + " since picks closed";
+  const r = $("pResult"); r.hidden = false;
+  const tag = rec.closing ? '<span class="pill">closing draw</span>' : "";
+  if(rec.refunded){ r.innerHTML = `<div class="note">Fewer than ${PS.minField} tickets: the draw was refunded and runs again.</div>`; $("pCrowdBox").hidden = true; $("pPrizes").hidden = true; return; }
+  if(!rec.mine) r.innerHTML = `<div class="note">No ticket this draw.${tag}</div>`;
+  else if(rec.tier < 3) r.innerHTML = `<div class="big ${TCLS[rec.tier]}">${money(rec.prize)}</div><div>${TIERS[rec.tier]}: ${nf(rec.rank)} of ${nf(rec.n)}, ${px(Math.abs(rec.ticket - rec.settle) / 100)} away. Credited to your winnings.${tag}</div>`;
+  else r.innerHTML = `<div class="big">${nf(rec.rank)} of ${nf(rec.n)}</div><div class="note">${px(Math.abs(rec.ticket - rec.settle) / 100)} away. The nearest ${nf(rec.counts[0] + rec.counts[1] + rec.counts[2])} won.${tag}</div>`;
+  const box = $("pCrowdBox"); box.hidden = false;
+  box.innerHTML = `<div><div class="k">The crowd's middle prediction</div><div class="v">${px(rec.median / 100)}</div></div>`
+    + `<div><div class="k">It was off by</div><div class="v">${px(Math.abs(rec.median - rec.settle) / 100)}</div></div>`
+    + `<div><div class="k">As a ticket it would rank</div><div class="v">${nf(rec.medianRank)} · ${rec.medianTier < 3 ? TIERS[rec.medianTier].toLowerCase() : "no prize"}</div></div>`;
+  const rows = [0, 1, 2].map(t => `<tr class="${rec.mine && rec.tier === t ? "win" : ""}"><td>${TIERS[t]}</td><td>${nf(rec.counts[t])}</td><td>${money(rec.heads[t])}</td></tr>`).join("");
+  $("pPrizes").hidden = false;
+  $("pPrizes").innerHTML = `<table><thead><tr><th>Tier</th><th>Winners</th><th>Each</th></tr></thead><tbody>${rows}</tbody></table><p class="note" style="margin-top:8px">This draw paid ${money(rec.amount)} across ${nf(rec.n)} tickets.</p>`;
+}
+function renderChart(){
+  const svg = $("pChart"), W = Math.max(300, Math.round(svg.parentElement.clientWidth - 36) || 720), H = W < 520 ? 180 : 220, L = 54, R = 10, T = 12, B = 30, n = 30, log = P.log.filter(r => !r.refunded);
+  const vals = log.map(r => r.amount);
+  let ymax = Math.max(1, ...vals) * 1.08;
+  const nice = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; };
+  const step = nice(ymax / 4); ymax = Math.ceil(ymax / step) * step;
+  const bw = (W - L - R) / n, X = d => L + (d - 1) * bw, Y = v => T + (1 - v / ymax) * (H - T - B);
+  let s = "";
+  for(let v = 0; v <= ymax + 1e-9; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${axisMoney(v)}</text>`;
+  log.forEach(r => { const fill = r.mine && r.tier < 3 ? `var(--${TCLS[r.tier]})` : "#2f5a96";
+    s += `<rect x="${X(r.d) + bw * .15}" y="${Y(r.amount)}" width="${Math.max(1, bw * .7)}" height="${Math.max(0, Y(0) - Y(r.amount))}" fill="${fill}"><title>Draw ${r.d}: ${money(r.amount)}</title></rect>`; });
+  [1, 8, 15, 23, 30].forEach(d => s += `<text x="${X(d) + bw / 2}" y="${H - 10}" text-anchor="middle">${d}</text>`);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = s;
+  $("pChartNote").textContent = log.length ? `What each draw paid out in all. A coloured bar is a draw you won in, in your tier's colour. ${log.length} of 30 draws run.` : "Each draw's payout appears here as the season runs.";
+}
+function renderHistory(){
+  const mine = P.log.filter(r => r.mine).slice().reverse();
+  $("pHistory").innerHTML = `<thead><tr><th>Draw</th><th>Your prediction</th><th>Price at the draw</th><th>Off by</th><th>Rank</th><th>Result</th><th>Paid</th><th>Won</th></tr></thead><tbody>${
+    mine.length ? mine.map(r => r.refunded ? `<tr><td>${r.d}</td><td class="mono">${px(r.ticket / 100)}</td><td class="mono">-</td><td>-</td><td>-</td><td>refunded</td><td>${money(r.paid)}</td><td>${money(r.paid)}</td></tr>`
+      : `<tr class="${r.tier < 3 ? "win" : ""}"><td>${r.d}</td><td class="mono">${px(r.ticket / 100)}</td><td class="mono">${px(r.settle / 100)}</td><td>${px(Math.abs(r.ticket - r.settle) / 100)}</td><td>${nf(r.rank)} of ${nf(r.n)}</td><td>${r.tier < 3 ? TIERS[r.tier] : "no prize"}</td><td>${money(r.paid)}</td><td>${r.prize ? money(r.prize) : "-"}</td></tr>`).join("")
+    : `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No tickets yet. Enter a price and buy, or tap Use the price now.</td></tr>`}</tbody>`;
+}
+function renderBoard(){
+  const minDraws = +$("pMinDraws").value;
+  const b = boardRows(P.won, P.err, P.plays, pBoard, minDraws, 0, i => i === 0 ? "You" : "Player " + String(i).padStart(5, "0"), 10);
+  $("pBoard").innerHTML = boardHTML(b, pBoard, 0);
+  const runs = P.log.filter(r => !r.refunded).length;
+  $("pBoardNote").textContent = !runs ? "The board fills once a draw has run." : (b.myRank < 0 ? (P.plays[0] ? `You need ${minDraws} draws played to be ranked on accuracy.` : "Buy a ticket to join the board.")
+    : `You are ${nf(b.myRank + 1)} of ${nf(b.total)} by ${pBoard === "won" ? "winnings" : "average distance from the price"}.`) + (runs ? " Average distance is how far a player's tickets were from the price at the draw, as a share of it." : "");
+}
+function renderSummary(){
+  const el = $("pSummary"); if(!P.done){ el.hidden = true; return; }
+  const me = P.me, back = me.spent ? (me.won + me.refunds) / me.spent : 0;
+  const bw = boardRows(P.won, P.err, P.plays, "won", 1, 0, String, 1), ba = boardRows(P.won, P.err, P.plays, "acc", 1, 0, String, 1);
+  el.hidden = false;
+  el.innerHTML = `<h3>Your season</h3><div class="tiles">${tilesHTML([
+    ["Tickets", nf(me.tickets), "of 30 draws", "gold"],
+    ["Spent", money(me.spent), "ticket money in", ""],
+    ["Prizes won", money(me.won), me.refunds ? `and ${money(me.refunds)} refunded` : "across the season", "pick"],
+    ["Rank", bw.myRank >= 0 ? `${nf(bw.myRank + 1)} · ${nf(ba.myRank + 1)}` : "-", "by winnings · by accuracy", ""]
+  ])}</div><p class="note" style="margin-top:10px">You got back ${Math.round(back * 100)}% of what you spent. Across everyone this season, prizes and refunds came to ${(Number(P.g.prizesOwed + P.g.refundsOwed) / Number(P.paidAll) * 100).toFixed(1)}% of ticket money: the treasury keeps 20% of each ticket, and the closing draw pays out what is left in the pot.</p><div class="row" style="margin-top:8px"><button class="btn small" type="button" id="pOut">Take out ${money(me.unclaimed)}</button><button class="btn small go" type="button" id="pAgain">Play another season</button></div>`;
+  $("pOut").onclick = () => { P.me.out += P.me.unclaimed; P.me.unclaimed = 0; renderP(); };
+  $("pAgain").onclick = newSeason;
+}
+makeNudge($("pNudge"), $("pGuess"), hintP);
+$("pAtNow").onclick = () => { $("pGuess").value = (P.close / 100).toFixed(2); hintP(); };
+$("pBuy").onclick = () => {
+  const err = buyP(parseUsd($("pGuess").value));
+  if(err){ showMsg($("pMsg"), err, "warn"); return; }
+  showMsg($("pMsg"), `Ticket bought: ${px(P.ticket / 100)} for ${money(Number(P.paid) / 1e6)}.`, "ok"); renderP();
+};
+$("pRun").onclick = () => { if(P.done) return; const rec = runP(); $("pMsg").hidden = true; renderResult(rec); $("pGuess").value = (P.close / 100).toFixed(2); renderP(); };
+$("pAuto").onclick = () => {
+  if(P.done) return; let last = null;
+  while(!P.done){ if(P.ticket === null) buyP(P.close); last = runP(); }
+  renderResult(last); renderP();
+  showMsg($("pMsg"), "Played every remaining draw, predicting the price at picks close each time.", "ok");
+};
+$("pNew").onclick = newSeason; $("pCrowd").onchange = newSeason;
+document.querySelectorAll("[data-pboard]").forEach(b => b.addEventListener("click", () => { pBoard = b.dataset.pboard; document.querySelectorAll("[data-pboard]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderBoard(); }));
+$("pMinDraws").onchange = renderBoard;
+newSeason();
+
+// ═════════════════════ mode switch ═════════════════════
+function setMode(m){
+  $("modePractice").setAttribute("aria-pressed", String(m === "practice")); $("modeWallet").setAttribute("aria-pressed", String(m === "wallet"));
+  $("practice").hidden = m !== "practice"; $("wallet").hidden = m !== "wallet";
+  store("bulls.mode", m);
+  if(m === "wallet" && !window.ethers) loadEthers().catch(() => {});
+}
+$("modePractice").onclick = () => setMode("practice");
+$("modeWallet").onclick = () => setMode("wallet");
+
+// ═════════════════════ wallet ═════════════════════
+const CHAIN_ID = 84532n, CHAIN_HEX = "0x14a34";
+const GAME_ABI = [
+  "function phase() view returns (uint8)", "function currentDraw() view returns (uint256)", "function currentEpoch() view returns (uint256)",
+  "function TOTAL_DRAWS() view returns (uint256)", "function TICKET_PRICE() view returns (uint256)", "function PRICE_STEP() view returns (uint256)",
+  "function MAX_PREDICTION() view returns (uint256)", "function MIN_FIELD() view returns (uint256)", "function MAX_FIELD() view returns (uint256)",
+  "function MAX_TICKETS_PER_WALLET() view returns (uint256)", "function PRICE_FEED() view returns (address)",
+  "function prizePot() view returns (uint256)", "function lastPaidAmount() view returns (uint256)", "function sweepRate() view returns (uint256)",
+  "function picksCloseAt() view returns (uint256)", "function quoteTicket(address who) view returns (uint256)",
+  "function epochInfo(uint256 id) view returns (uint256 draw, uint8 status, uint256 slot, uint256 ticketsSold, uint256 price, uint256[3] perHead)",
+  "function winnerCounts(uint256 n) view returns (uint256[3])",
+  "function players(address) view returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 tickets, uint64 lastBucket, bool sweepClaimed, uint256 unclaimed)",
+  "function tickets(uint256) view returns (address owner, uint32 epoch, uint32 pos, bool settled, uint64 bucket, uint64 paid)",
+  "function tierOf(uint256 ticketId) view returns (uint256 tier, uint256 prize)",
+  "function buyTicket(uint256 prediction) returns (uint256)", "function buyTicketWithWinnings(uint256 prediction) returns (uint256)",
+  "function settleDraw(uint80 roundId)", "function continueSettle()", "function settleTickets(uint256[] ids)", "function claimPrize()",
+  "function closeStalledGame()", "function claimSweep()",
+  "event TicketBought(uint256 indexed ticket, address indexed player, uint256 indexed epoch, uint256 prediction, uint256 price, bool fromWinnings)",
+  "error WrongPhase()", "error TooEarly()", "error PicksClosed()", "error GameStalled()", "error FieldFull()", "error WalletLimit()", "error BadPrediction()",
+  "error BadRound()", "error SequencerNotReady()", "error InsufficientBalance()", "error NothingToClaim()", "error AlreadyClaimed()",
+  "error DrawNotResolved()", "error StillSettleable()"
+];
+const FEED_ABI = ["function decimals() view returns (uint8)",
+  "function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)",
+  "function getRoundData(uint80 roundId) view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)"];
+const ERC20_ABI = ["function balanceOf(address) view returns (uint256)", "function allowance(address,address) view returns (uint256)", "function approve(address,uint256) returns (bool)"];
+const FRIENDLY = {
+  WrongPhase: "That isn't due now: the game is in another phase.", TooEarly: "Too early: that step isn't due yet.",
+  PicksClosed: "Picks have closed for this draw. They reopen once it has settled.",
+  GameStalled: "No draw has completed for a week, so ticket sales are paused.", FieldFull: "This draw is full.",
+  WalletLimit: "You already hold the most tickets one wallet may have in this draw.", BadPrediction: "That prediction is outside what the game takes.",
+  BadRound: "The game refused that price round: it isn't the first at or after the draw time.", SequencerNotReady: "Base's sequencer check isn't passing yet. Try again shortly.",
+  InsufficientBalance: "Your winnings don't cover a ticket.", NothingToClaim: "Nothing to take out yet.", AlreadyClaimed: "Already claimed.",
+  DrawNotResolved: "That draw hasn't settled yet.", StillSettleable: "The open draw can still be settled, so the game can't be closed yet."
+};
+const PHASE = ["Not started", "Open", "Settling", "Over"], STATUS = ["-", "open", "settled", "refunded"];
+const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed: null, k: null, st: null, timer: null, tick: null,
+  logs: [], logTo: -1, deploy: null, tierCache: new Map(), epochCache: new Map(), board: "won", running: null, again: false };
+makeNudge($("wNudge"), $("wGuess"), hintW);
+$("wGame").value = load("bulls.game") || "";
+const savedUsdc = load("bulls.usdc"); if(savedUsdc) $("wUsdc").value = savedUsdc;
+
+function loadEthers(){
+  return new Promise((res, rej) => {
+    if(window.ethers) return res();
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js";
+    s.onload = () => window.ethers ? res() : rej(new Error("no ethers"));
+    s.onerror = () => {
+      const t = document.createElement("script"); t.src = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js";
+      t.onload = () => window.ethers ? res() : rej(new Error("no ethers")); t.onerror = rej; document.head.appendChild(t);
+    };
+    document.head.appendChild(s);
+  });
+}
+function wlog(t){ const el = $("wLog"); const line = new Date().toLocaleTimeString("en-GB") + "  " + t; el.textContent = el.textContent === "Nothing yet." ? line : line + "\n" + el.textContent; }
+const usdcN = x => Number(x) / 1e6;
+function feedUsd(answer){ return Number(answer) / 10 ** W.k.dec; }
+function stepsUsd(steps){ return Number(BigInt(steps) * W.k.step) / 10 ** W.k.dec; }
+function why(e){
+  if(e && (e.code === "ACTION_REJECTED" || e.code === 4001)) return "You cancelled it in the wallet.";
+  const data = e && (e.data || (e.info && e.info.error && e.info.error.data) || (e.error && e.error.data));
+  if(data && W.game){ try{ const p = W.game.interface.parseError(data); if(p) return FRIENDLY[p.name] || p.name; }catch(_){} }
+  if(e && e.revert && e.revert.name) return FRIENDLY[e.revert.name] || e.revert.name;
+  return (e && (e.shortMessage || e.reason || e.message)) || "Something went wrong.";
+}
+async function safe(p, d){ try{ return await p; }catch(e){ return d; } }
+
+async function connect(){
+  const addr = $("wGame").value.trim(), usdcAddr = $("wUsdc").value.trim();
+  try{ await loadEthers(); }catch(e){ $("wStatus").textContent = "Couldn't load the wallet library. Check your connection and try again."; return; }
+  if(!window.ethereum){ $("wStatus").textContent = "No wallet found here. Open this page in a browser with MetaMask (save the file, or use a hosted copy). Practice works without one."; return; }
+  if(!ethers.isAddress(addr)){ $("wStatus").textContent = "Paste the BullsTF contract address first."; return; }
+  if(!ethers.isAddress(usdcAddr)){ $("wStatus").textContent = "That USDC address doesn't look right."; return; }
+  store("bulls.game", addr); store("bulls.usdc", usdcAddr);
+  try{
+    await window.ethereum.request({ method: "eth_requestAccounts" });
+    try{ await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] }); }
+    catch(e){ if(e && e.code === 4902) await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: CHAIN_HEX, chainName: "Base Sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://sepolia.base.org"], blockExplorerUrls: ["https://sepolia.basescan.org"] }] }); }
+    W.provider = new ethers.BrowserProvider(window.ethereum);
+    const net = await W.provider.getNetwork();
+    if(net.chainId !== CHAIN_ID){ $("wStatus").textContent = "Your wallet is on another network. Switch it to Base Sepolia and connect again."; return; }
+    W.signer = await W.provider.getSigner(); W.me = await W.signer.getAddress();
+    const code = await W.provider.getCode(addr);
+    if(code === "0x"){ $("wStatus").textContent = "No contract at that address on Base Sepolia."; return; }
+    W.game = new ethers.Contract(addr, GAME_ABI, W.signer); W.usdc = new ethers.Contract(usdcAddr, ERC20_ABI, W.signer);
+    const g = W.game;
+    const [feedAddr, total, ticket, step, maxPred, minField, maxField, perWallet] = await Promise.all([g.PRICE_FEED(), g.TOTAL_DRAWS(), g.TICKET_PRICE(), g.PRICE_STEP(), g.MAX_PREDICTION(), g.MIN_FIELD(), g.MAX_FIELD(), g.MAX_TICKETS_PER_WALLET()]);
+    W.feed = new ethers.Contract(feedAddr, FEED_ABI, W.provider);
+    const dec = Number(await W.feed.decimals());
+    W.k = { total, ticket, step, maxPred, minField, maxField, perWallet, dec };
+    W.logs = []; W.logTo = -1; W.tierCache.clear(); W.epochCache.clear();
+    W.deploy = null; const savedDeploy = load("bulls.deploy." + addr.toLowerCase()); if(savedDeploy) W.deploy = +savedDeploy;
+    $("wConnect").textContent = "Connected";
+    wlog("Connected " + W.me);
+    if(window.ethereum.on){ window.ethereum.on("accountsChanged", () => location.reload()); window.ethereum.on("chainChanged", () => location.reload()); }
+    await refresh();
+    clearInterval(W.timer); W.timer = setInterval(refresh, 15000);
+    clearInterval(W.tick); W.tick = setInterval(renderClock, 1000);
+  }catch(e){ $("wStatus").textContent = why(e); }
+}
+$("wConnect").onclick = connect;
+
+// The chain's clock, not the computer's: a draw is due by block time.
+function chainNow(){ return Math.floor(Date.now() / 1000) + (W.skew || 0); }
+
+// The block the game was deployed at, so its records can be read from there.
+async function deployBlock(){
+  if(W.deploy !== null) return W.deploy;
+  const addr = W.game.target, latest = await W.provider.getBlockNumber();
+  let lo = 0, hi = latest;
+  try{
+    while(hi - lo > 1){ const mid = Math.floor((lo + hi) / 2); const c = await W.provider.getCode(addr, mid); if(c && c !== "0x") hi = mid; else lo = mid; }
+    W.deploy = hi;
+  }catch(e){ W.deploy = Math.max(0, latest - 200000); }
+  store("bulls.deploy." + addr.toLowerCase(), String(W.deploy));
+  return W.deploy;
+}
+// Every ticket ever bought, read from the game's TicketBought records in chunks the node accepts.
+async function syncLogs(){
+  const latest = await W.provider.getBlockNumber();
+  let from = W.logTo >= 0 ? W.logTo + 1 : await deployBlock();
+  let span = 9000;
+  while(from <= latest){
+    const to = Math.min(latest, from + span - 1);
+    try{
+      const got = await W.game.queryFilter(W.game.filters.TicketBought(), from, to);
+      for(const l of got) W.logs.push({ id: l.args.ticket, player: l.args.player.toLowerCase(), epoch: Number(l.args.epoch), pred: l.args.prediction, price: l.args.price });
+      W.logTo = to; from = to + 1;
+    }catch(e){ if(span <= 500) throw e; span = Math.floor(span / 2); }
+  }
+}
+async function epoch(id, fresh){
+  if(!fresh && W.epochCache.has(id)) return W.epochCache.get(id);
+  const e = await W.game.epochInfo(id);
+  const v = { draw: Number(e.draw), status: Number(e.status), slot: Number(e.slot), sold: Number(e.ticketsSold), price: e.price, perHead: e.perHead.map(x => x) };
+  if(v.status >= 2) W.epochCache.set(id, v);
+  return v;
+}
+async function tierOf(id){
+  const k = String(id); if(W.tierCache.has(k)) return W.tierCache.get(k);
+  const [t, p] = await W.game.tierOf(id); const v = { tier: Number(t), prize: p }; W.tierCache.set(k, v); return v;
+}
+
+// The first feed round at or after the slot: the same search as the CRE workflow, without its read limit.
+async function roundTime(id){
+  try{ const r = await W.feed.getRoundData(id); return r.updatedAt === 0n ? null : Number(r.updatedAt); }catch(e){ return null; }
+}
+async function findRound(slot){
+  const latest = await W.feed.latestRoundData();
+  if(Number(latest.updatedAt) < slot) return { wait: "the price feed has not published since the draw time" };
+  const latestId = latest.roundId;
+  let hi = 0n, lo = -1n, step = 1n;
+  for(let i = 0; i < 40; i++){
+    const t = await roundTime(latestId - step);
+    if(t === null || t < slot){ lo = step; break; }
+    hi = step; step *= 2n;
+  }
+  if(lo < 0n) return { wait: "the draw time is too far back to search" };
+  while(lo - hi > 1n){ const mid = (lo + hi) / 2n; const t = await roundTime(latestId - mid); if(t === null || t < slot) lo = mid; else hi = mid; }
+  const id = latestId - hi;
+  const r = await W.feed.getRoundData(id);
+  return { round: id, answer: r.answer };
+}
+
+// A refresh asked for while one is running runs again once it ends, and the caller waits for that.
+function refresh(){
+  if(!W.game) return Promise.resolve();
+  if(W.running){ W.again = true; return W.running; }
+  W.running = (async () => { do{ W.again = false; await refreshOnce(); } while(W.again); W.running = null; })();
+  return W.running;
+}
+async function refreshOnce(){
+  try{
+    const g = W.game, me = W.me;
+    const [ph, draw, ep, pot, closeAt, sweep, pl, quote, bal, latest, blk] = await Promise.all([
+      g.phase(), g.currentDraw(), g.currentEpoch(), g.prizePot(), g.picksCloseAt(), g.sweepRate(), g.players(me), g.quoteTicket(me),
+      W.usdc.balanceOf(me), safe(W.feed.latestRoundData(), null), safe(W.provider.send("eth_getBlockByNumber", ["latest", false]), null)]);
+    // The chain's time from a fresh read of the latest block, not a cached one.
+    if(blk && blk.timestamp) W.skew = Number(blk.timestamp) - Math.floor(Date.now() / 1000);
+    const epNo = Number(ep), cur = epNo ? await epoch(epNo, true) : null;
+    await syncLogs();
+    W.st = { phase: Number(ph), draw: Number(draw), epoch: epNo, cur, pot, closeAt: Number(closeAt), sweep, pl, quote, bal, latest };
+    // Your tickets, with their results once their draw has finished.
+    const mine = W.logs.filter(l => l.player === me.toLowerCase());
+    W.mine = [];
+    for(const l of mine){
+      const e = await epoch(l.epoch, l.epoch === epNo);
+      const t = await W.game.tickets(l.id);
+      const row = { ...l, status: e.status, settled: t.settled, drawNo: e.draw, priceAt: e.price };
+      if(e.status === 2){ const r = await tierOf(l.id); row.tier = r.tier; row.prize = r.prize; }
+      W.mine.push(row);
+    }
+    // Can the game be closed for a stall, or a sweep share claimed? Ask the chain without sending.
+    W.st.canStall = W.st.phase === 1 ? await safe(g.closeStalledGame.staticCall().then(() => true), false) : false;
+    W.st.canSweep = W.st.phase === 3 && sweep > 0n && !pl.sweepClaimed ? await safe(g.claimSweep.staticCall().then(() => true), false) : false;
+    W.st.step = await nextStep();
+    renderW();
+    await renderDraws(); await renderBoardW();
+  }catch(e){ $("wStatus").textContent = "Couldn't read the game: " + why(e); }
+}
+async function nextStep(){
+  const st = W.st, now = chainNow();
+  if(st.phase === 0) return { label: "The game hasn't started", fn: null };
+  if(st.phase === 3) return { label: "The season is over", fn: null };
+  if(st.phase === 2) return { label: "Carry the settlement on", fn: () => W.game.continueSettle() };
+  const e = st.cur;
+  if(!e || now < e.slot) return { label: "Next draw not due yet", fn: null };
+  if(BigInt(e.sold) < W.k.minField) return { label: `Refund this draw (under ${W.k.minField} tickets)`, fn: () => W.game.settleDraw(0) };
+  const f = await findRound(e.slot);
+  if(f.wait) return { label: "Waiting: " + f.wait, fn: null };
+  return { label: `Settle the draw at ${px(feedUsd(f.answer))}`, fn: () => W.game.settleDraw(f.round) };
+}
+function renderClock(){
+  if(!W.st) return; const now = chainNow(), st = W.st;
+  const el = document.getElementById("wClock"); if(!el) return;
+  const fmt = s => { if(s <= 0) return "now"; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m " + (d ? "" : x + "s"); };
+  if(st.phase !== 1) el.textContent = "-";
+  else if(now < st.closeAt) el.textContent = fmt(st.closeAt - now);
+  else el.textContent = st.cur && now < st.cur.slot ? "closed · draw in " + fmt(st.cur.slot - now) : "closed";
+}
+function hintW(){
+  const c = parseUsd($("wGuess").value);
+  if(!W.st || !W.st.latest){ $("wHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : ""; return; }
+  const now = feedUsd(W.st.latest.answer);
+  $("wHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : `${chgText(now * 100, c)} from the latest price`;
+}
+function predSteps(cents){
+  // dollars and cents to the game's steps: steps = price * 10^decimals / PRICE_STEP
+  const units = BigInt(cents) * 10n ** BigInt(W.k.dec) / 100n;
+  if(units % W.k.step !== 0n) return null;
+  return units / W.k.step;
+}
+function renderW(){
+  const st = W.st, pl = st.pl, now = chainNow(), k = W.k, e = st.cur;
+  const open = st.phase === 1 && now < st.closeAt;
+  const inThis = pl && Number(pl.lastEpoch) === st.epoch ? Number(pl.epochTickets) : 0;
+  $("wTiles").innerHTML = tilesHTML([
+    ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets in` : ""), "gold"],
+    ["Prize pot", money(usdcN(st.pot)), "held for prizes", ""],
+    ["Picks close in", `<span id="wClock">-</span>`, e ? "draw at " + new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "", ""],
+    ["Your ticket price", money(usdcN(st.quote)), st.quote > k.ticket ? "late-entry price" : `${inThis} of ${k.perWallet} tickets this draw`, ""],
+    ["Your winnings", money(usdcN(pl.unclaimed)), "credited, ready to take out", "pick"],
+    ["Your USDC", money(usdcN(st.bal)), `${nf(Number(pl.drawsPlayed))} draw${Number(pl.drawsPlayed) === 1 ? "" : "s"} played`, ""]
+  ]);
+  renderClock();
+  $("wStatus").textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game ${W.game.target.slice(0, 8)}...`;
+  $("wNow").textContent = st.latest ? px(feedUsd(st.latest.answer)) : "-";
+  if(!$("wGuess").value && st.latest) $("wGuess").value = feedUsd(st.latest.answer).toFixed(2);
+  hintW();
+  const canBuy = open && inThis < Number(k.perWallet);
+  $("wBuy").disabled = !canBuy;
+  $("wBuy").textContent = `Buy ticket (${money(usdcN(st.quote))})`;
+  $("wTicketSub").textContent = st.phase === 0 ? "The game hasn't started." : st.phase === 3 ? "The season is over." : open ? "Where will ETH be at the draw? Picks close a day before it." : "Picks are closed for this draw.";
+  // The draw card: the last settled draw's price, or the open draw.
+  const lastSettled = W.lastSettled;
+  $("wDrawTitle").textContent = st.phase === 2 ? `Draw ${st.draw}, settling` : (lastSettled ? `Draw ${lastSettled.draw} settled` : "The draw");
+  $("wSettled").textContent = lastSettled ? px(feedUsd(lastSettled.price)) : "?";
+  $("wDrawSub").textContent = st.phase === 0 ? "The game hasn't started." : st.phase === 3 ? "The season is over. Credit and take out your winnings." : (lastSettled ? "The price at that draw." : "No draw has settled yet.");
+  $("wStep").disabled = !st.step.fn; $("wStep").textContent = st.step.label;
+  const due = creditable(); $("wCredit").disabled = !due.length; $("wCredit").textContent = due.length ? `Credit my tickets (${due.length})` : "Credit my tickets";
+  $("wClaim").disabled = !(pl.unclaimed > 0n); $("wClaim").textContent = pl.unclaimed > 0n ? `Take out ${money(usdcN(pl.unclaimed))}` : "Take out winnings";
+  $("wStall").hidden = !st.canStall; $("wSweep").hidden = !st.canSweep;
+  // Your tickets.
+  const rows = (W.mine || []).slice().reverse().map(r => {
+    const res = r.status === 3 ? "refunded" : r.status === 2 ? (r.tier < 3 ? TIERS[r.tier] : "no prize") : "waiting for the draw";
+    const off = r.status === 2 ? px(Math.abs(stepsUsd(r.pred) - feedUsd(r.priceAt))) : "-";
+    const won = r.status === 2 && r.tier < 3 ? money(usdcN(r.prize)) : r.status === 3 ? money(usdcN(r.price)) : "-";
+    return `<tr class="${r.status === 2 && r.tier < 3 ? "win" : ""}"><td>${r.drawNo}</td><td class="mono">${px(stepsUsd(r.pred))}</td><td class="mono">${r.status === 2 ? px(feedUsd(r.priceAt)) : "-"}</td><td>${off}</td><td>${res}</td><td>${money(usdcN(r.price))}</td><td>${won}</td><td>${r.status >= 2 ? (r.settled ? "credited" : (r.status === 3 || r.tier < 3 ? "to credit" : "-")) : "-"}</td></tr>`;
+  }).join("");
+  $("wMine").innerHTML = `<thead><tr><th>Draw</th><th>Your prediction</th><th>Price at the draw</th><th>Off by</th><th>Result</th><th>Paid</th><th>Won</th><th>Credit</th></tr></thead><tbody>${rows || `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No tickets yet.</td></tr>`}</tbody>`;
+}
+function creditable(){ return (W.mine || []).filter(r => !r.settled && (r.status === 3 || (r.status === 2 && r.tier < 3))).map(r => r.id); }
+async function renderDraws(){
+  const st = W.st, out = []; W.lastSettled = null;
+  const from = Math.max(1, st.epoch - 29);
+  for(let id = st.epoch; id >= from; id--){
+    const e = await epoch(id, id === st.epoch);
+    const preds = W.logs.filter(l => l.epoch === id).map(l => stepsUsd(l.pred));
+    const mine = (W.mine || []).filter(r => r.epoch === id);
+    let crowd = "-", best = "-";
+    if(e.status === 2){
+      if(!W.lastSettled) W.lastSettled = { draw: e.draw, price: e.price, epoch: id, preds };
+      const p = feedUsd(e.price), m = median(preds);
+      crowd = `${px(m)} <span class="note">(${px(Math.abs(m - p))} off)</span>`;
+      if(mine.length){ const b = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(b.pred) - p))} off` + (b.tier < 3 ? " · " + TIERS[b.tier].toLowerCase() : ""); }
+    }
+    const t = e.perHead;
+    out.push(`<tr><td>${e.draw}</td><td>${STATUS[e.status] || "-"}</td><td>${new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>${nf(e.sold)}</td>`
+      + `<td class="mono">${e.status === 2 ? px(feedUsd(e.price)) : "-"}</td><td>${crowd}</td>`
+      + `<td>${e.status === 2 ? `${money(usdcN(t[0]))} · ${money(usdcN(t[1]))} · ${money(usdcN(t[2]))}` : "-"}</td><td>${best}</td></tr>`);
+  }
+  $("wDraws").innerHTML = `<thead><tr><th>Draw</th><th>Status</th><th>Draw time</th><th>Tickets</th><th>Price at the draw</th><th>Crowd's middle prediction</th><th>Each: top · middle · bottom</th><th>Your best</th></tr></thead><tbody>${out.join("") || `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No draws yet.</td></tr>`}</tbody>`;
+  const ls = W.lastSettled, box = $("wCrowdBox");
+  if(ls && ls.preds.length){
+    const p = feedUsd(ls.price), m = median(ls.preds), md = Math.abs(m - p);
+    const better = ls.preds.filter(x => Math.abs(x - p) < md).length;
+    box.hidden = false;
+    box.innerHTML = `<div><div class="k">The crowd's middle prediction</div><div class="v">${px(m)}</div></div><div><div class="k">It was off by</div><div class="v">${px(md)}</div></div><div><div class="k">As a ticket it would rank</div><div class="v">${nf(better + 1)} of ${nf(ls.preds.length)}</div></div>`;
+  } else box.hidden = true;
+}
+async function renderBoardW(){
+  // Winnings and accuracy for every wallet, from the records of settled draws.
+  const per = new Map();
+  for(const l of W.logs){
+    const e = await epoch(l.epoch, false); if(e.status !== 2) continue;
+    if(!per.has(l.player)) per.set(l.player, { won: 0, err: 0, n: 0, draws: new Set() });
+    const r = per.get(l.player), t = await tierOf(l.id), p = feedUsd(e.price);
+    if(t.tier < 3) r.won += usdcN(t.prize);
+    r.err += Math.abs(stepsUsd(l.pred) - p) / p; r.n++; r.draws.add(l.epoch);
+  }
+  const keys = [...per.keys()], meKey = W.me.toLowerCase();
+  const won = Float64Array.from(keys, k => per.get(k).won), err = Float64Array.from(keys, k => per.get(k).err);
+  const plays = Uint16Array.from(keys, k => per.get(k).draws.size), tix = keys.map(k => per.get(k).n);
+  // Accuracy averages over tickets; the draw count gates who is ranked.
+  const errAvgBase = Float64Array.from(keys, (k, i) => err[i] / tix[i] * plays[i]);
+  const meIdx = keys.indexOf(meKey);
+  const b = boardRows(won, errAvgBase, plays, W.board, +$("wMinDraws").value, meIdx, i => keys[i] === meKey ? "You" : keys[i].slice(0, 6) + "..." + keys[i].slice(-4), 10);
+  $("wBoard").innerHTML = boardHTML(b, W.board, meIdx);
+  $("wBoardNote").textContent = !keys.length ? "The board fills once a draw has settled." : (meIdx >= 0 && b.myRank >= 0 ? `You are ${nf(b.myRank + 1)} of ${nf(b.total)}. ` : "") + "Average distance is how far a wallet's tickets were from the price at the draw, as a share of it. Wallets are ranked, not people.";
+}
+async function send(label, fn){
+  const m = $("wMsg");
+  try{
+    showMsg(m, label + ": confirm in your wallet.", "");
+    const tx = await fn();
+    showMsg(m, label + ": sent, waiting for it to land.", "");
+    wlog(label + " sent " + tx.hash);
+    await tx.wait();
+    showMsg(m, label + ": done.", "ok"); wlog(label + " done");
+    await refresh(); return true;
+  }catch(e){ const t = why(e); showMsg(m, label + ": " + t, "warn"); wlog(label + " failed: " + t); return false; }
+}
+$("wAtNow").onclick = () => { if(W.st && W.st.latest){ $("wGuess").value = feedUsd(W.st.latest.answer).toFixed(2); hintW(); } };
+$("wBuy").onclick = async () => {
+  const cents = parseUsd($("wGuess").value);
+  if(cents === null || cents <= 0){ showMsg($("wMsg"), "Enter a price in dollars and cents, such as 3012.45.", "warn"); return; }
+  const steps = predSteps(cents);
+  if(steps === null || steps === 0n || steps > W.k.maxPred){ showMsg($("wMsg"), "That prediction is outside what the game takes.", "warn"); return; }
+  const price = await W.game.quoteTicket(W.me), label = "Buy at " + px(cents / 100);
+  if($("wFromWin").checked && W.st.pl.unclaimed >= price){ await send(label + " with winnings", () => W.game.buyTicketWithWinnings(steps)); return; }
+  if(W.st.bal < price){ showMsg($("wMsg"), `You need ${money(usdcN(price))} of test USDC and have ${money(usdcN(W.st.bal))}.`, "warn"); return; }
+  // Approve exactly the ticket price, no more (KNOWN_ISSUES has the reason).
+  const allowed = await safe(W.usdc.allowance(W.me, W.game.target), 0n);
+  if(allowed < price){ const ok = await send("Let the game take " + money(usdcN(price)), () => W.usdc.approve(W.game.target, price)); if(!ok) return; }
+  await send(label, () => W.game.buyTicket(steps));
+};
+$("wStep").onclick = async () => { const s = await nextStep(); if(s.fn) await send(s.label, s.fn); else await refresh(); };
+$("wCredit").onclick = () => { const ids = creditable(); if(ids.length) send(`Credit ${ids.length} ticket${ids.length > 1 ? "s" : ""}`, () => W.game.settleTickets(ids)); };
+$("wClaim").onclick = () => send("Take out winnings", () => W.game.claimPrize());
+$("wStall").onclick = () => send("Close the stalled game", () => W.game.closeStalledGame());
+$("wSweep").onclick = () => send("Claim my share of the pot", () => W.game.claimSweep());
+document.querySelectorAll("[data-wboard]").forEach(b => b.addEventListener("click", () => { W.board = b.dataset.wboard; document.querySelectorAll("[data-wboard]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); if(W.st) renderBoardW(); }));
+$("wMinDraws").onchange = () => { if(W.st) renderBoardW(); };
+
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if(P) renderChart(); }, 150); });
+setMode(load("bulls.mode") === "wallet" ? "wallet" : "practice");
+</script>
+</body>
+</html>
