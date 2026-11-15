@@ -129,7 +129,7 @@ The design and the mechanisms are the author's. AI was the researcher, the econo
 the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
 before the next began. So the tests are the evidence:
 
-- 190 tests across 17 suites, zero failures, on forge 1.5.1 and 1.8.1, and 17 more for the CRE
+- 195 tests across 18 suites, zero failures, on forge 1.5.1 and 1.8.1, and 25 more for the CRE
   workflow (`bun test`).
 - The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
   its own model through every draw of them.
@@ -163,9 +163,11 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
     script/                    the shipped settings, the deploy script and an optional keeper
     cre/                       an optional Chainlink CRE keeper, and a fast Base Sepolia season
     test/  sim/  tools/        the suite, the model behind ECONOMICS.md, the mutation check
+    .github/workflows/         the suites and checks, run on GitHub on every push to main
     play/index.html            the play page: a practice season, or the game on Base Sepolia with a wallet
     sim/season-lab/index.html  the Season Lab: move the settings, see a season's prizes to the cent
     KNOWN_ISSUES.md            carried risks and known limits: read first
+    VARIANTS.md                the same game on other assets, chains and paces: crypto, gold, stocks, agents
     ECONOMICS.md               how money moves across a season, and the late-draw raid
     OPERATIONS.md, GAS.md      settings, rules in full, deploying and running it, what each call costs
     CHANGELOG.md, SECURITY.md  every version that changed the code; trust, the claims and their tests
@@ -180,10 +182,11 @@ Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Licence
 
-Business Source License 1.1, licensor DYBL Foundation, on `src/BullsTF.sol` and
-`script/Deploy.s.sol`, becoming MIT on 1 February 2030. The tests, the other scripts, `cre/`, the
-pages under `play/` and `sim/` and the Python under `sim/` and `tools/` are MIT already; SeasonArc, under `lib/`, carries its own licence,
-and `test/vendor/` holds ten unmodified Chainlink files under Chainlink's MIT licence.
+Business Source License 1.1, licensor DYBL Foundation, on `src/BullsTF.sol`,
+`script/Deploy.s.sol`, the play page and the Season Lab, becoming MIT on 1 February 2030. The
+tests, the other scripts, `cre/` and the Python under `sim/` and `tools/` are MIT already;
+SeasonArc, under `lib/`, carries its own licence, and `test/vendor/` holds ten unmodified Chainlink
+files under Chainlink's MIT licence.
 Reading, auditing, testing, forking for study and building privately are all granted; a live
 deployment that takes other people's money needs a separate licence. The date is there to protect
 the work while it is young and unaudited, not to keep builders out. If you want to build on this,

@@ -129,7 +129,7 @@ contract ScriptsTest is Base {
         assertEq(code.length, 1_310);
         assertEq(d.instructionHash(code), d.SEASON_ARC_INSTRUCTIONS());
         // The whole code's hash, metadata included, as OPERATIONS gives it for this tree.
-        assertEq(keccak256(code), 0x30734e4004d3439279f9d6a9c88587c1f3c5cf58f8696ea996798ed31d188354);
+        assertEq(keccak256(code), 0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7);
     }
 
     function test_thePinIgnoresTheMetadataTrailerButNotOneInstruction() public {
@@ -190,6 +190,10 @@ contract ScriptsTest is Base {
         if (keccak256(bytes(profile)) == keccak256("default")) {
             assertEq(d.seasonArcInstructions(), d.SEASON_ARC_INSTRUCTIONS());
             d.checkBuild();
+            // With forge's own remappings off, the whole build is the same on any machine: the
+            // recorded copy, trailer included, at the address OPERATIONS gives.
+            assertEq(vm.getDeployedCode("SeasonArc.sol:SeasonArc"), _shippedArc(), "the recorded copy");
+            assertEq(d.seasonArcAddress(), 0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1);
             bytes memory init = vm.getCode("SeasonArc.sol:SeasonArc");
             address placed;
             assembly ("memory-safe") { placed := create(0, add(init, 32), mload(init)) }
@@ -197,7 +201,7 @@ contract ScriptsTest is Base {
             assertEq(d.instructionHash(placed.code), d.SEASON_ARC_INSTRUCTIONS());
         } else if (keccak256(bytes(profile)) == keccak256("test")) {
             assertTrue(d.seasonArcInstructions() != d.SEASON_ARC_INSTRUCTIONS(), "optimizer off");
-            vm.expectRevert("Deploy: SeasonArc is not the shipping build; run forge clean");
+            vm.expectRevert("Deploy: SeasonArc's instructions are not the pinned ones; build with the shipping settings");
             d.checkBuild();
         } else {
             vm.skip(true);

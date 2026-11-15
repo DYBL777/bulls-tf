@@ -109,7 +109,7 @@ contract ForwarderTest is Base {
         assertEq(uint8(_send(BullsKeeperReceiver.Action.SETTLE, rid)), uint8(IRouter.TransmissionState.SUCCEEDED));
         uint256 reports;
         while (true) {
-            (BullsKeeperReceiver.Action a, , ) = r.nextAction();
+            (BullsKeeperReceiver.Action a, , , , ) = r.nextAction();
             if (a == BullsKeeperReceiver.Action.NONE) break;
             assertEq(uint8(_send(a, 0)), uint8(IRouter.TransmissionState.SUCCEEDED));
             require(++reports < 500, "draw does not finish");
@@ -193,10 +193,10 @@ contract ForwarderTest is Base {
         vm.warp(slot);
         uint80 rid = feed.push(P0, vm.getBlockTimestamp());
         _send(BullsKeeperReceiver.Action.SETTLE, rid);
-        (BullsKeeperReceiver.Action a, , ) = r.nextAction();
+        (BullsKeeperReceiver.Action a, , , , ) = r.nextAction();
         while (a == BullsKeeperReceiver.Action.CONTINUE) {
             _send(a, 0);
-            (a, , ) = r.nextAction();
+            (a, , , , ) = r.nextAction();
         }
         assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.CREDIT));
         vm.cool(address(g));

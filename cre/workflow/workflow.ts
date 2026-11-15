@@ -22,6 +22,14 @@ import {
 import { z } from 'zod'
 
 // ─── Config ─────────────────────────────────────────────────
+/** CRE's gas quota for one EVM transaction ([Service Quotas](https://docs.chain.link/cre/service-quotas)). */
+export const CRE_GAS_QUOTA = 10_000_000n
+
+const gasLimitSchema = z
+	.string()
+	.regex(/^[0-9]+$/, 'must be a whole number of gas, as a decimal string')
+	.refine((g) => /^[0-9]+$/.test(g) && BigInt(g) > 0n && BigInt(g) <= CRE_GAS_QUOTA, 'must be above 0 and at most 10,000,000 (the CRE quota)')
+
 export const configSchema = z.object({
 	/** Cron expression, five fields or six with seconds. CRE's minimum interval is 30 seconds. */
 	schedule: z.string(),
@@ -30,24 +38,30 @@ export const configSchema = z.object({
 	isTestnet: z.boolean(),
 	/** The chain id the receiver checks every report against (84532 for Base Sepolia). */
 	chainId: z.number().int().positive(),
-	/** The BullsKeeperReceiver this workflow sends reports to. */
-	receiverAddress: z.string(),
-	/** Gas limit per kind of report, as decimal strings. CRE allows at most 10,000,000. */
+	/**
+	 * The BullsKeeperReceiver this workflow sends reports to. The shipped config holds the zero
+	 * address as a placeholder, which is refused here so the workflow does not start until it is
+	 * filled in.
+	 */
+	receiverAddress: z
+		.string()
+		.regex(/^0x[0-9a-fA-F]{40}$/, 'must be a 0x-prefixed 20-byte address')
+		.refine((a) => !/^0x0{40}$/.test(a), 'is the zero placeholder: fill in the deployed BullsKeeperReceiver'),
+	/** Gas limit per kind of report, as decimal strings. */
 	gasLimit: z.object({
-		settle: z.string(),
-		continue: z.string(),
-		credit: z.string(),
+		settle: gasLimitSchema,
+		continue: gasLimitSchema,
+		credit: gasLimitSchema,
 	}),
 })
 export type Config = z.infer<typeof configSchema>
 
 // ─── What the workflow reads ────────────────────────────────
 const receiverAbi = parseAbi([
-	'function GAME() view returns (address)',
-	'function nextAction() view returns (uint8 action, uint256 slot, bool needsRound)',
+	'function nextAction() view returns (uint8 action, uint256 slot, bool needsRound, address game, address feed)',
 	'function creditDue() view returns (bool)',
 ])
-const gameAbi = parseAbi(['function PRICE_FEED() view returns (address)'])
+const gameAbi = parseAbi(['function settleDraw(uint80 roundId)'])
 const feedAbi = parseAbi([
 	'function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
 	'function getRoundData(uint80 roundId) view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
@@ -57,17 +71,24 @@ const feedAbi = parseAbi([
 export const Action = { NONE: 0, SETTLE: 1, CONTINUE: 2, CREDIT: 3 } as const
 
 /**
- * CRE allows 15 chain reads in one run. A settlement uses 4 before the search (the next action,
- * the game, its feed, the latest round). The search then takes six doubling steps back from the
- * latest round (1, 2, 4, 8, 16, 32, reaching a round 31 back) and bisects the span they leave (at
- * most four more): 14 reads in all. A run that cannot name a round makes one more read (whether a
- * credit is due) after a search that stopped short: 11 at most.
+ * CRE allows 15 chain reads in one run. A settlement uses 2 before the search (the next action,
+ * which also gives the game and its feed, and the feed's latest round). The search then takes six
+ * doubling steps back from the latest round (1, 2, 4, 8, 16, 32, reaching a round 31 back) and
+ * bisects the span they leave (at most four more): 12. A trial run of the settle makes 13, and when
+ * the trial is refused, reading whether a credit is due makes 14. A run that cannot name a round
+ * reads whether a credit is due after a search that stopped short: 9 at most.
  * Quotas: https://docs.chain.link/cre/service-quotas
  */
 export const GALLOP_STEPS = 6
 
 type EvmClient = InstanceType<typeof cre.capabilities.EVMClient>
 
+/**
+ * One chain read, at the latest block (the SDK's default). This is on purpose: finalized blocks on
+ * Base trail the latest by several minutes, so `nextAction` read there would name jobs already
+ * done. If a job named here is already out of date when the report lands, the game refuses it as
+ * out of turn.
+ */
 function read(
 	runtime: Runtime<Config>,
 	client: EvmClient,
@@ -81,6 +102,37 @@ function read(
 		.callContract(runtime, { call: encodeCallMsg({ from: zeroAddress, to, data }) })
 		.result()
 	return decodeFunctionResult({ abi, functionName, data: bytesToHex(reply.data) })
+}
+
+/**
+ * Runs the game's settleDraw(round) as a call that changes nothing, at the latest block. Returns
+ * null if the game would accept it, or the reason it would not. settleDraw is open to any address,
+ * so the call needs no sender. The receiver still handles a settle that is refused on chain (the
+ * state can change between this trial and the transaction).
+ *
+ * Only a failure that says the call reverted counts as a refusal. Anything else (out of gas, since
+ * the trial's gas comes from the node that answers it and CRE documents no gas limit for reads; a
+ * node error; wording we have not seen) counts as accepted, and the settle goes out with its own
+ * gas limit (GAS.md: every settlement call measured under 7 million). An unexpected message then
+ * costs at most a failed transaction, not a draw left waiting. The full message is logged: how CRE
+ * words these failures is to be confirmed on the first simulator run (cre/README).
+ */
+function trialSettle(runtime: Runtime<Config>, client: EvmClient, game: Address, round: bigint): string | null {
+	try {
+		read(runtime, client, game, gameAbi, 'settleDraw', [round])
+		return null
+	} catch (e) {
+		const msg = (e instanceof Error ? e.message : String(e))
+			.replace(/\s+/g, ' ')
+			.replace(/^Capability '[^']*' method '[^']*' returned an error: /, '')
+			.trim()
+		if (!/revert/i.test(msg)) {
+			runtime.log(`The trial settle failed without a revert; sending the settle anyway. Message: ${msg || '(none)'}`)
+			return null
+		}
+		runtime.log(`The trial settle reverted. Message: ${msg}`)
+		return msg.length > 160 ? `${msg.slice(0, 160)}...` : msg || 'no reason given'
+	}
 }
 
 /** What a feed says about a round: its time, or null if the round does not exist. */
@@ -151,7 +203,13 @@ export const onCronTrigger = (runtime: Runtime<Config>): string => {
 	const client = new cre.capabilities.EVMClient(network.chainSelector.selector)
 	const receiver = cfg.receiverAddress as Address
 
-	const [due, slot, needsRound] = read(runtime, client, receiver, receiverAbi, 'nextAction') as readonly [number, bigint, boolean]
+	const [due, slot, needsRound, game, feed] = read(runtime, client, receiver, receiverAbi, 'nextAction') as readonly [
+		number,
+		bigint,
+		boolean,
+		Address,
+		Address,
+	]
 	if (due === Action.NONE) {
 		runtime.log('Nothing due.')
 		return 'Idle'
@@ -163,21 +221,27 @@ export const onCronTrigger = (runtime: Runtime<Config>): string => {
 	let gasLimit = cfg.gasLimit.continue
 	if (action === Action.SETTLE) {
 		gasLimit = cfg.gasLimit.settle
+		let wait = ''
 		if (needsRound) {
-			const game = read(runtime, client, receiver, receiverAbi, 'GAME') as Address
-			const feed = read(runtime, client, game, gameAbi, 'PRICE_FEED') as Address
 			const found = findRound(runtime, client, feed, slot)
-			if ('wait' in found) {
-				// Winners of earlier draws need not wait for this one: credit them meanwhile.
-				if (!(read(runtime, client, receiver, receiverAbi, 'creditDue') as boolean)) {
-					runtime.log(`Settle waiting: ${found.wait}.`)
-					return `Waiting: ${found.wait}`
-				}
-				action = Action.CREDIT
-				waiting = ` (settle waiting: ${found.wait})`
-			} else {
-				arg = found.round
+			if ('wait' in found) wait = found.wait
+			else arg = found.round
+		}
+		if (!wait) {
+			// Try the settle first, so a draw the game refuses (KNOWN_ISSUES 6 and 7) costs no
+			// failed transaction.
+			const refused = trialSettle(runtime, client, game, arg)
+			if (refused !== null) wait = `the game refuses the settle now (${refused})`
+		}
+		if (wait) {
+			// Winners of earlier draws need not wait for this one: credit them meanwhile.
+			if (!(read(runtime, client, receiver, receiverAbi, 'creditDue') as boolean)) {
+				runtime.log(`Settle waiting: ${wait}.`)
+				return `Waiting: ${wait}`
 			}
+			action = Action.CREDIT
+			arg = 0n
+			waiting = ` (settle waiting: ${wait})`
 		}
 	}
 	if (action === Action.CREDIT) {
@@ -200,7 +264,10 @@ export const onCronTrigger = (runtime: Runtime<Config>): string => {
 		throw new Error(`The receiver reverted the ${name} report (the game refused the call): status ${result.receiverContractExecutionStatus}`)
 	}
 	const txHash = bytesToHex(result.txHash || new Uint8Array(32))
-	const note = (action === Action.SETTLE && needsRound ? ` on round ${arg}` : '') + waiting
+	// The forwarder's transaction can succeed while the receiver reverts, so a reply without the
+	// receiver's status does not show that the call went through.
+	const outcome = result.receiverContractExecutionStatus === undefined ? " (the network did not report the receiver's outcome)" : ''
+	const note = (action === Action.SETTLE && needsRound ? ` on round ${arg}` : '') + waiting + outcome
 	runtime.log(`Sent ${name}${note}. tx ${txHash}`)
 	return `Sent ${name}${note}: ${txHash}`
 }

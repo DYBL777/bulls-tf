@@ -102,7 +102,7 @@ contract Deploy is Script {
     function _checkBuild() internal view virtual {
         require(
             seasonArcInstructions() == SEASON_ARC_INSTRUCTIONS,
-            "Deploy: SeasonArc is not the shipping build; run forge clean"
+            "Deploy: SeasonArc's instructions are not the pinned ones; build with the shipping settings"
         );
     }
 

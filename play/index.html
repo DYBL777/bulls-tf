@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: BUSL-1.1 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -57,15 +57,17 @@ input[type=text]{font-family:var(--mono);width:100%;min-width:0}
 .card.ticket{border-color:rgba(110,168,255,.38)} .card.drawcard{border-color:rgba(240,195,90,.38)}
 .card h2{margin:0 0 4px;font:600 19px var(--display);text-align:center}
 .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;text-align:center}
-.quote{display:flex;justify-content:center;align-items:baseline;gap:10px;margin:2px 0 12px;font:600 13px var(--mono);color:var(--muted)}
-.quote b{font:700 26px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
 .predict{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:10px}
 .predict .dollar{font:700 30px var(--mono);color:var(--pick)}
 .predict input{font:700 30px var(--mono);color:var(--pick);background:#0f1928;border:2px solid rgba(110,168,255,.55);border-radius:12px;padding:8px 12px;width:min(260px,100%);text-align:center;font-variant-numeric:tabular-nums}
-.nudge{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:12px}
-.nudge button{font:600 13px var(--mono);height:36px;border-radius:8px;border:1px solid var(--line);background:#152238;color:var(--ink);cursor:pointer}
-.nudge button:hover{border-color:var(--pick)}
+.pct{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:8px;margin-bottom:14px}
+.pct button{font:600 18px var(--mono);height:44px;border-radius:10px;border:1px solid var(--line);background:#152238;color:var(--pick);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pct button:hover{border-color:var(--pick)}
+.pct .hint{margin:0;font-size:13px}
+.pct .hint b{color:var(--pick);font-size:15px}
 .hint{font:500 12.5px var(--mono);color:var(--muted);text-align:center;margin:-4px 0 12px;min-height:1.2em}
+.when{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin:-4px 0 12px;font:500 12.5px var(--mono);color:var(--muted);text-align:center}
+.when b{color:var(--ink);font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row .btn{flex:1 1 0}
 .check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-top:10px}
@@ -143,12 +145,11 @@ code{font-family:var(--mono);font-size:.92em}
     <div class="card ticket">
       <h2>Your prediction</h2>
       <p class="sub" id="pTicketSub">Where will ETH be at the draw? Picks close a day before it.</p>
-      <div class="quote"><span>ETH now</span><b id="pNow">$0.00</b><span id="pNowChg"></span></div>
+      <div class="when" id="pWhen"></div>
       <div class="predict"><span class="dollar">$</span><input type="text" id="pGuess" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your prediction in dollars"></div>
-      <div class="nudge" id="pNudge"></div>
-      <div class="hint" id="pHint"></div>
+      <div class="pct"><button type="button" id="pDown" aria-label="Lower the prediction by 0.1%">&#9664;</button><div class="hint" id="pHint" aria-live="polite"></div><button type="button" id="pUp" aria-label="Raise the prediction by 0.1%">&#9654;</button></div>
       <div class="row">
-        <button class="btn" type="button" id="pAtNow">Use the price now</button>
+        <button class="btn" type="button" id="pAtNow">Reset to now</button>
         <button class="btn go" type="button" id="pBuy">Buy ticket</button>
       </div>
       <label class="check" for="pFromWin"><input type="checkbox" id="pFromWin"> Pay from my winnings when they cover it</label>
@@ -191,7 +192,7 @@ code{font-family:var(--mono);font-size:.92em}
   </div>
 
   <div class="note section">
-    <p><strong>How practice works.</strong> You play a 30-draw season against a crowd that predicts every draw. ETH's price moves at random between draws, about 3% a day, the size of its usual moves; picks close a day before each draw, so everyone predicts from the price then. Each player in the crowd has their own steadiness, so some are better than others. Tickets are ranked by distance from the price at the draw: the nearest 1% share the top tier, the next 3% the middle and the next 6% the bottom, an exact tie going to the ticket below the price, then to the earlier ticket. The pot, each draw's size, the tier prizes, the late-entry price and the closing draw follow BullsTF's money rules exactly, at its shipped settings ($10 ticket, 20% treasury, 35% opening, 10% reseed). The price and the crowd are made up, so this is a model of the contract, not the contract.</p>
+    <p><strong>How practice works.</strong> You play a 30-draw season against a crowd that predicts every draw. As the game ships, there is a draw every 72 hours and picks close 24 hours before each one; the dates shown are a simulated calendar starting from today. ETH's price moves at random, about 3% a day, the size of its usual moves, and everyone predicts from the price at picks close, a day before the price that counts. Each player in the crowd has their own steadiness, so some are better than others. Tickets are ranked by distance from the price at the draw: the nearest 1% share the top tier, the next 3% the middle and the next 6% the bottom, an exact tie going to the ticket below the price, then to the earlier ticket. The pot, each draw's size, the tier prizes, the late-entry price and the closing draw follow BullsTF's money rules exactly, at its shipped settings ($10 ticket, 20% treasury, 35% opening, 10% reseed). The price and the crowd are made up, so this is a model of the contract, not the contract.</p>
   </div>
 </section>
 
@@ -210,12 +211,10 @@ code{font-family:var(--mono);font-size:.92em}
     <div class="card ticket">
       <h2>Your prediction</h2>
       <p class="sub" id="wTicketSub">Where will ETH be at the draw?</p>
-      <div class="quote"><span>ETH, latest feed price</span><b id="wNow">-</b></div>
       <div class="predict"><span class="dollar">$</span><input type="text" id="wGuess" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your prediction in dollars"></div>
-      <div class="nudge" id="wNudge"></div>
-      <div class="hint" id="wHint"></div>
+      <div class="pct"><button type="button" id="wDown" aria-label="Lower the prediction by 0.1%">&#9664;</button><div class="hint" id="wHint" aria-live="polite"></div><button type="button" id="wUp" aria-label="Raise the prediction by 0.1%">&#9654;</button></div>
       <div class="row">
-        <button class="btn" type="button" id="wAtNow">Use the latest price</button>
+        <button class="btn" type="button" id="wAtNow">Reset to now</button>
         <button class="btn go" type="button" id="wBuy" disabled>Buy ticket</button>
       </div>
       <label class="check" for="wFromWin"><input type="checkbox" id="wFromWin"> Pay from my winnings when they cover it</label>
@@ -466,12 +465,25 @@ function tierPill(t){ return t < 3 ? `<span class="pill t${t + 1}">${TIERS[t]}</
 function chg(a, b){ const c = (b - a) / a * 100; return `<span class="${c >= 0 ? "v up" : "v down"}" style="font:inherit">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</span>`; }
 function parseUsd(s){ const t = String(s).replace(/[$,\s]/g, ""); if(!/^\d+(\.\d{0,2})?$/.test(t)) return null; return Math.round(parseFloat(t) * 100); }  // cents
 function median(a){ if(!a.length) return NaN; const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-function makeNudge(el, input, onChange){
-  [[-50, "-50"], [-10, "-10"], [-1, "-1"], [1, "+1"], [10, "+10"], [50, "+50"]].forEach(([d, label]) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", (d > 0 ? "Raise" : "Lower") + " by $" + Math.abs(d));
-    b.addEventListener("click", () => { const c = parseUsd(input.value); input.value = ((c === null ? 0 : c) / 100 + d).toFixed(2); onChange(); });
-    el.appendChild(b);
-  });
+// Arrows either side of the % line: each tap moves the prediction by 0.1% of the base price,
+// holding one repeats, and typing a price updates the % shown between them.
+const PCT_STEP = 0.1;
+function makePct(down, up, input, base, onChange){
+  const step = dir => {
+    const b = base(); if(!b) return;
+    const c = parseUsd(input.value);
+    const pct = c === null ? 0 : (c - b) / b * 100;
+    const next = Math.round((pct + dir * PCT_STEP) / PCT_STEP) * PCT_STEP;
+    input.value = Math.max(0.01, b * (1 + next / 100) / 100).toFixed(2);
+    onChange();
+  };
+  for(const [btn, dir] of [[down, -1], [up, 1]]){
+    let t = null, r = null;
+    const stop = () => { clearTimeout(t); clearInterval(r); t = r = null; };
+    btn.addEventListener("pointerdown", e => { e.preventDefault(); step(dir); t = setTimeout(() => { r = setInterval(() => step(dir), 90); }, 400); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+    btn.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); step(dir); } });
+  }
   input.addEventListener("input", onChange);
 }
 // Ties as the contract ranks them: nearer first; at equal distance the ticket below the price; then the earlier ticket.
@@ -497,7 +509,10 @@ function walk(p, days){ return Math.max(1, Math.round(p * Math.exp(gauss() * DAY
 let P = null;     // the practice season (not saved: a season holds a whole crowd)
 function newSeason(){
   const crowd = +$("pCrowd").value, N = crowd + 1;
-  P = { crowd, d: 1, g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false,
+  // A simulated calendar, as the game ships: a draw every 72 hours, picks closing 24 hours before
+  // each. The first draw is two days from the next whole hour.
+  const t0 = new Date(); t0.setMinutes(0, 0, 0); t0.setHours(t0.getHours() + 1 + 48);
+  P = { crowd, d: 1, t0: t0.getTime(), g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false,
         skill: Float64Array.from({ length: N }, (_, i) => i === 0 ? 0 : 0.006 + Math.random() * 0.03),
         won: new Float64Array(N), err: new Float64Array(N), plays: new Uint16Array(N),
         log: [], paidAll: 0n, me: { tickets: 0, spent: 0, won: 0, refunds: 0, unclaimed: 0, out: 0 } };
@@ -507,6 +522,9 @@ function newSeason(){
   renderP();
 }
 function myPrice(){ return Number(P.g.priceFor(0)) / 1e6; }
+const HOUR = 3600 * 1000, INTERVAL_H = 72, CUTOFF_H = 24;
+function slotOf(d){ return P.t0 + (d - 1) * INTERVAL_H * HOUR; }
+function when(ms){ return new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
 function buyP(cents){
   if(P.done) return "The season is over. Start a new one.";
   if(P.ticket !== null) return "You already have a ticket in this draw (one per wallet per draw).";
@@ -551,7 +569,9 @@ function runP(){
     const md = Math.abs(rec.median - settle);
     let better = 0; for(let i = mine ? 0 : 1; i < N; i++) if(Math.abs(preds[i] - settle) < md) better++;
     rec.medianRank = better + 1; rec.medianTier = tierAt(better);
-    rec.amount = Number(row.amount) / 1e6; rec.heads = heads; rec.counts = c; rec.closing = row.dust !== undefined;
+    // What the draw paid: the prizes credited (per winner times winners in each tier). The sized
+    // amount also holds the reseed, which goes back to the pot, and the division's leftover.
+    rec.amount = Number(row.owed) / 1e6; rec.heads = heads; rec.counts = c; rec.closing = row.dust !== undefined;
     if(mine){ P.me.won += rec.prize; P.me.unclaimed += rec.prize; }
   } else {
     rec.refunded = true;
@@ -596,10 +616,10 @@ function renderP(){
     ["Your winnings", money(me.unclaimed), me.out ? `${money(me.out)} taken out` : "credited, ready to take out", "pick"],
     ["Season so far", `${money(me.won + me.refunds)} back`, `${money(me.spent)} spent${me.spent ? ", " + Math.round(back * 100) + "%" : ""}`, ""]
   ]);
-  $("pNow").textContent = px(P.close / 100);
-  $("pNowChg").innerHTML = P.prevSettle ? chg(P.prevSettle, P.close) + " since the last draw" : "";
+  const slot = slotOf(drawNo);
+  $("pWhen").innerHTML = P.done ? "" : `<span>Picks close <b>${when(slot - CUTOFF_H * HOUR)}</b></span><span>Draw <b>${when(slot)}</b>, ${CUTOFF_H} hours later</span>`;
   $("pDrawTitle").textContent = P.done ? "Season over" : (drawNo === 30 ? `Draw ${drawNo}, the closing draw` : `Draw ${drawNo}`);
-  $("pDrawSub").innerHTML = P.done ? "Every draw has run." : (P.ticket !== null ? `Your prediction: <strong style="font-family:var(--mono)">${px(P.ticket / 100)}</strong>. Run the draw when you're ready.` : `Buy a ticket, or run the draw without one. Your price this draw: ${money(price)}.`);
+  $("pDrawSub").innerHTML = P.done ? "Every draw has run." : `The price is read at ${when(slotOf(drawNo))}. ` + (P.ticket !== null ? `Your prediction: <strong style="font-family:var(--mono)">${px(P.ticket / 100)}</strong>. Run the draw when you're ready.` : `Buy a ticket, or run the draw without one. Your price this draw: ${money(price)}.`);
   $("pTicketSub").textContent = P.done ? "The season is over." : "Where will ETH be at the draw? Picks close a day before it.";
   $("pBuy").textContent = P.ticket !== null ? "Ticket bought" : `Buy ticket (${money(price)})`;
   $("pBuy").disabled = P.ticket !== null || P.done; $("pAtNow").disabled = P.done;
@@ -608,12 +628,12 @@ function renderP(){
 }
 function hintP(){
   const c = parseUsd($("pGuess").value);
-  $("pHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : `${chgText(P.close, c)} from the price now`;
+  $("pHint").innerHTML = c === null ? "Dollars and cents, such as 3012.45" : `<b>${chgText(P.close, c)}</b> from ETH now, ${px(P.close / 100)}`;
 }
 function chgText(a, b){ const c = (b - a) / a * 100; return (c >= 0 ? "+" : "") + c.toFixed(2) + "%"; }
 function renderResult(rec){
   $("pSettled").textContent = px(rec.settle / 100);
-  $("pSettledChg").innerHTML = chg(rec.close, rec.settle) + " since picks closed";
+  $("pSettledChg").innerHTML = chg(rec.close, rec.settle) + " in the 24 hours since picks closed";
   const r = $("pResult"); r.hidden = false;
   const tag = rec.closing ? '<span class="pill">closing draw</span>' : "";
   if(rec.refunded){ r.innerHTML = `<div class="note">Fewer than ${PS.minField} tickets: the draw was refunded and runs again.</div>`; $("pCrowdBox").hidden = true; $("pPrizes").hidden = true; return; }
@@ -672,7 +692,7 @@ function renderSummary(){
   $("pOut").onclick = () => { P.me.out += P.me.unclaimed; P.me.unclaimed = 0; renderP(); };
   $("pAgain").onclick = newSeason;
 }
-makeNudge($("pNudge"), $("pGuess"), hintP);
+makePct($("pDown"), $("pUp"), $("pGuess"), () => P.close, hintP);
 $("pAtNow").onclick = () => { $("pGuess").value = (P.close / 100).toFixed(2); hintP(); };
 $("pBuy").onclick = () => {
   const err = buyP(parseUsd($("pGuess").value));
@@ -739,20 +759,22 @@ const FRIENDLY = {
 const PHASE = ["Not started", "Open", "Settling", "Over"], STATUS = ["-", "open", "settled", "refunded"];
 const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed: null, k: null, st: null, timer: null, tick: null,
   logs: [], logTo: -1, deploy: null, tierCache: new Map(), epochCache: new Map(), board: "won", running: null, again: false };
-makeNudge($("wNudge"), $("wGuess"), hintW);
+makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
 $("wGame").value = load("bulls.game") || "";
 const savedUsdc = load("bulls.usdc"); if(savedUsdc) $("wUsdc").value = savedUsdc;
 
+// The wallet library, pinned to one exact file: the browser refuses it unless its hash matches, so
+// a changed copy on the server cannot change what the wallet is asked to sign. The hash is of
+// ethers 6.13.4's dist/ethers.umd.min.js as published on npm, which jsDelivr serves unchanged.
+const ETHERS_URL = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js";
+const ETHERS_SRI = "sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM";
 function loadEthers(){
   return new Promise((res, rej) => {
     if(window.ethers) return res();
     const s = document.createElement("script");
-    s.src = "https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js";
+    s.src = ETHERS_URL; s.integrity = ETHERS_SRI; s.crossOrigin = "anonymous";
     s.onload = () => window.ethers ? res() : rej(new Error("no ethers"));
-    s.onerror = () => {
-      const t = document.createElement("script"); t.src = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js";
-      t.onload = () => window.ethers ? res() : rej(new Error("no ethers")); t.onerror = rej; document.head.appendChild(t);
-    };
+    s.onerror = () => rej(new Error("the wallet library did not load or did not match its hash"));
     document.head.appendChild(s);
   });
 }
@@ -771,7 +793,7 @@ async function safe(p, d){ try{ return await p; }catch(e){ return d; } }
 
 async function connect(){
   const addr = $("wGame").value.trim(), usdcAddr = $("wUsdc").value.trim();
-  try{ await loadEthers(); }catch(e){ $("wStatus").textContent = "Couldn't load the wallet library. Check your connection and try again."; return; }
+  try{ await loadEthers(); }catch(e){ $("wStatus").textContent = "Couldn't load the wallet library, or the copy received did not match the one this page expects, so it was not run. Check your connection and try again."; return; }
   if(!window.ethereum){ $("wStatus").textContent = "No wallet found here. Open this page in a browser with MetaMask (save the file, or use a hosted copy). Practice works without one."; return; }
   if(!ethers.isAddress(addr)){ $("wStatus").textContent = "Paste the BullsTF contract address first."; return; }
   if(!ethers.isAddress(usdcAddr)){ $("wStatus").textContent = "That USDC address doesn't look right."; return; }
@@ -926,7 +948,7 @@ function hintW(){
   const c = parseUsd($("wGuess").value);
   if(!W.st || !W.st.latest){ $("wHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : ""; return; }
   const now = feedUsd(W.st.latest.answer);
-  $("wHint").textContent = c === null ? "Dollars and cents, such as 3012.45" : `${chgText(now * 100, c)} from the latest price`;
+  $("wHint").innerHTML = c === null ? "Dollars and cents, such as 3012.45" : `<b>${chgText(now * 100, c)}</b> from ETH now, ${px(now)}`;
 }
 function predSteps(cents){
   // dollars and cents to the game's steps: steps = price * 10^decimals / PRICE_STEP
@@ -948,7 +970,6 @@ function renderW(){
   ]);
   renderClock();
   $("wStatus").textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game ${W.game.target.slice(0, 8)}...`;
-  $("wNow").textContent = st.latest ? px(feedUsd(st.latest.answer)) : "-";
   if(!$("wGuess").value && st.latest) $("wGuess").value = feedUsd(st.latest.answer).toFixed(2);
   hintW();
   const canBuy = open && inThis < Number(k.perWallet);

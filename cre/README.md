@@ -22,24 +22,33 @@ receiver for one game. It holds no funds and has no say in a prize, a winner or 
 makes calls any address could make.
 
 - **The receiver decides what is due** (`nextAction`), so the workflow holds no game rules beyond
-  finding a feed round. Settling and carrying a settlement on come first, then crediting.
+  finding a feed round. Settling and carrying a settlement on come first, then crediting. The
+  same read gives the game's and its feed's addresses (both fixed for the game's life), so the
+  workflow spends no reads of its own on them.
 - **The workflow finds the round.** The game settles only on the first round at or after the
   draw's slot. The workflow starts at the feed's latest round, doubles its way back to one that
-  predates the slot, and bisects: 14 chain reads at most, inside CRE's 15 per run
+  predates the slot, and bisects: 12 chain reads at most, and 14 with the trial run and the
+  credit check below, inside CRE's 15 per run
   ([Service Quotas](https://docs.chain.link/cre/service-quotas)). It reaches a round up to 31
   back. A slot further back than that (a keeper that was down for hours) is settled by hand with
   `script/Settle.s.sol`. While the workflow cannot name a round (the feed has not published since
   the slot, or the slot is out of reach), it sends a credit report instead when earlier winners
   are due (`creditDue`).
-- **A refused settle credits instead.** A draw whose round the game refuses (a round at the
-  feed's bounds, the sequencer down) can stay unsettleable until the stall close. The receiver
-  then uses the report to credit earlier winners, and logs `SettleRefused`; with nothing to
-  credit, the report reverts. The workflow's own log still says it sent a settle. A failure
-  with no reason (out of gas, say) is not taken for a refusal: the report reverts, and the next
-  run tries again. While a refused draw has nothing left to credit, every run's settle report
-  fails until the stall close: at a three-minute schedule, about 20 failed transactions an hour,
-  some 6,700 over the shipped 14 days. Pause the workflow meanwhile and settle by hand if the
-  draw becomes settleable.
+- **The workflow tries the settle before sending it.** A draw whose round the game refuses (a
+  round at the feed's bounds, the sequencer down) can stay unsettleable until the stall close.
+  Each run first makes the `settleDraw` call as a read, which changes nothing. If the game
+  refuses it, the run credits earlier winners instead when any are due, and otherwise sends
+  nothing, so a stuck draw does not cost a failed transaction every run. Only a failure that says
+  the call reverted counts as a refusal. Anything else (out of gas, since the trial's gas comes
+  from the node that answers it and CRE documents no gas limit for reads; a node error; wording
+  not seen before) sends the settle with its own gas limit, so an unexpected message costs at
+  most a failed transaction rather than leaving the draw waiting. The trial's full message is
+  logged.
+- **A settle refused on chain credits instead.** The state can change between the trial and the
+  transaction. The receiver then uses the report to credit earlier winners, and logs
+  `SettleRefused`; with nothing to credit, the report reverts. The workflow's own log still says
+  it sent a settle. A failure with no reason (out of gas, say) is not taken for a refusal: the
+  report reverts, and the next run tries again.
 - **One job per run.** Each cron run sends at most one report. At a three-minute schedule a
   small field settles and credits within minutes. Crediting looks at 100 tickets per report, so
   a field near the 111,111 cap needs about 1,100 credit reports a draw: shorten the schedule (CRE
@@ -47,7 +56,10 @@ makes calls any address could make.
   transaction may use 10 million gas ([Service Quotas](https://docs.chain.link/cre/service-quotas)); the workflow sends 8 million for
   a settle or a carry-on and 6 million for a credit. A run may take up to five minutes, so two
   runs can overlap; the later report is then out of turn, reverts, and shows only as an error in
-  the workflow log.
+  the workflow log. When the network's reply leaves out the receiver's outcome, the log says so
+  rather than reporting the job done.
+- **Reads use the latest block.** Finalized blocks on Base trail the latest by several minutes, so
+  `nextAction` read there would name jobs already done.
 
 ## Files
 
@@ -69,9 +81,15 @@ signed reports, the real metadata, the ERC-165 check it makes, and the worst cre
 1. **Foundry.** `FOUNDRY_PROFILE=test forge test --match-path "test/{Receiver,FastSeason}.t.sol"`.
    No account, no network.
 2. **CRE simulator, dry run.** Needs a CRE account and `cre login`; no deploy approval. From this
-   folder, after `cd workflow && bun install` and copying `env.example` to `.env`:
+   folder, after `cd workflow && bun install`, copying `env.example` to `.env`, and putting the
+   deployed receiver's address in `workflow/config.staging.json` (the shipped zero placeholder
+   is refused, so the workflow does not start without it):
    `cre workflow simulate workflow --target staging-settings`. A cron trigger runs once, at
-   once, against the chain in `project.yaml`; writes are not sent.
+   once, against the chain in `project.yaml`; writes are not sent. Two things to confirm on the
+   first runs, which the tests check only against mocks: how a refused trial settle is worded in
+   the log (the workflow counts it as a refusal only when the message says the call reverted),
+   and whether the reply to a sent report includes the receiver's outcome (when it does not, the
+   log says so).
 3. **CRE simulator, real transactions.** The same command with `--broadcast`. Reports go through
    Chainlink's mock forwarder, and the account needs Base Sepolia ETH. One run does one job, so
    something has to run it every few minutes.
@@ -125,7 +143,15 @@ late. Read the feed's round times before relying on the 3-hour clock.
   ownership moves in two steps and cannot be renounced.
 - A report carries the chain id and is refused on another chain. There is no replay guard: a
   repeated report, including one that failed and is sent again later, repeats a call that anyone
-  could make, and the game refuses it out of turn.
+  could make, and the game refuses it out of turn. Chainlink's guide
+  ([Writing Data Onchain](https://docs.chain.link/cre/guides/workflow/using-evm-client/onchain-write/writing-data-onchain))
+  suggests putting the target chain and the cron's scheduled time in each report against
+  replays; the time is left out here on purpose, for that reason.
+- A report does not name its receiver, and the forwarder's signatures cover the report but not
+  the receiver it is delivered to. A report from this workflow could be delivered to another
+  receiver that reads the same format; each call it makes there is still one any address could
+  make. The workflow ID pin refuses reports from other workflows. A workflow that drives more
+  than one game should put the receiver's address in its reports.
 - A credit the cursor has not reached can still be credited by anyone through `settleTickets`.
 - The receiver and workflow add a dependency on Chainlink's forwarder and on the workflow's
   availability. If either stops, the same calls can be made by hand or by any address, and a game

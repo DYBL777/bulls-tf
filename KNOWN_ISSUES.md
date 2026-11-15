@@ -214,12 +214,17 @@ Chainlink CRE workflow, through a receiver contract. It sends one report a run, 
 looks at 100 tickets, so a field near the 111,111 cap needs about 1,100 credit reports a draw: use
 a shorter schedule or send batches with `script/Settle.s.sol`. Its round search reaches a round 31
 back from the feed's latest, within the feed's current phase; a slot further back, or before a
-feed upgrade, is settled with the keeper script. A draw the game will not settle (KNOWN_ISSUES 6
-and 7) is tried again every run until the stall close; each refused settle report credits earlier
-winners instead, while any are due, and once none are, each run's report fails (about 20 an hour
-at a three-minute schedule) until the workflow is paused by hand. While the workflow cannot name a
-round (the feed has not published since the slot, or the slot is out of its reach), it credits
-earlier winners instead when any are due, and otherwise sends nothing. The receiver and the workflow are tested against mocks, and
+feed upgrade, is settled with the keeper script. Each run tries the settle as a read before
+sending it, so a draw the game will not settle (KNOWN_ISSUES 6 and 7) is tried again every run
+until the stall close without a failed transaction each time. Only a trial failure that says the
+call reverted counts as a refusal; any other failure (out of gas, since CRE documents no gas limit
+for reads; a node error; unfamiliar wording) sends the settle, so a surprise costs a failed
+transaction rather than a waiting draw. How CRE words a refused trial is not yet confirmed: it is
+one of the checks for the first simulator run (`cre/README.md`).
+A settle refused on chain after an accepted trial (the state changed in between) credits earlier
+winners instead, while any are due, and otherwise fails. While the workflow cannot name a round or
+the game refuses the trial, it credits earlier winners instead when any are due, and otherwise
+sends nothing. The receiver and the workflow are tested against mocks, and
 the receiver behind Chainlink's forwarder contract with test signers (`test/Forwarder.t.sol`); they
 have not been run in the CRE simulator or on a CRE network, which forwarder version a network runs
 has not been checked, and deploying a workflow needs Chainlink's approval. The game does not depend

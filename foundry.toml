@@ -14,8 +14,12 @@ optimizer = true
 # ONE RUN, CHOSEN FOR SIZE. Verification must use the same setting, which building from this
 # file does.
 optimizer_runs = 1
-fs_permissions = [{ access = "read", path = "./test/data" }]
+fs_permissions = [{ access = "read", path = "./test/data" }, { access = "read", path = "./VARIANTS.md" }]
 remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]
+# ONLY THE REMAPPINGS ABOVE. Left on, forge adds import paths it finds on the machine, and they are
+# recorded in each contract's metadata, so the same source built elsewhere gets another code hash and
+# SeasonArc another address.
+auto_detect_remappings = false
 
 [invariant]
 runs = 64
@@ -35,7 +39,7 @@ libs = ["lib", "node_modules"]
 solc = "0.8.24"
 via_ir = true
 optimizer = false
-fs_permissions = [{ access = "read", path = "./test/data" }]
+fs_permissions = [{ access = "read", path = "./test/data" }, { access = "read", path = "./VARIANTS.md" }]
 remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/sizing/season-arc/src/", "@openzeppelin/=node_modules/@openzeppelin/", "@chainlink/=node_modules/@chainlink/"]
 
 # FORK TESTS read BASE_RPC_URL, ARBITRUM_RPC_URL and BASE_SEPOLIA_RPC_URL themselves and mark

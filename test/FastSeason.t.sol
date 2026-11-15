@@ -36,7 +36,7 @@ contract FastSeasonTest is Base {
     }
 
     function _act() internal view returns (BullsKeeperReceiver.Action a) {
-        (a, , ) = r.nextAction();
+        (a, , , , ) = r.nextAction();
     }
 
     // ── The settings ──────────────────────────────────────────────────────────
@@ -98,7 +98,7 @@ contract FastSeasonTest is Base {
             _fillOneWallet();
             vm.warp(slot);
             uint80 rid = feed.push(P0, vm.getBlockTimestamp());
-            (BullsKeeperReceiver.Action a, , bool need) = r.nextAction();
+            (BullsKeeperReceiver.Action a, , bool need, , ) = r.nextAction();
             assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.SETTLE));
             assertTrue(need);
             _send(BullsKeeperReceiver.Action.SETTLE, rid);

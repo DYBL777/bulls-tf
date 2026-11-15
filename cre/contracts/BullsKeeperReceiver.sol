@@ -34,16 +34,23 @@ import {BullsTF} from "../../src/BullsTF.sol";
  *
  *         A REFUSED SETTLE CREDITS INSTEAD. A draw whose round the game refuses (a round at the
  *         feed's bounds, a sequencer that is down) can stay unsettleable until the stall timeout.
- *         Rather than spend every report on it, a refused SETTLE credits earlier draws' winners
- *         when any are due, and says so in SettleRefused; with nothing to credit, the refusal
- *         stands and the report reverts. A failure with no reason (out of gas, say) is not a
+ *         The shipped workflow tries the settle as a read before sending it, so this covers a
+ *         state that changes between that trial and the transaction. Rather than spend every
+ *         report on it, a refused SETTLE credits earlier draws' winners when any are due, and
+ *         says so in SettleRefused; with nothing to credit, the refusal stands and the report
+ *         reverts. A failure with no reason (out of gas, say) is not a
  *         refusal by the game, and stands as it is.
  *
  *         NO REPLAY GUARD, ON PURPOSE. A report carries the chain id, so one chain's report is not
  *         accepted on another. Within a chain a repeated report, including one that failed and is
  *         sent again later, only repeats an open call: SETTLE and CONTINUE are refused in the
  *         wrong phase (a refused SETTLE credits, as above), and CREDIT moves a cursor that only
- *         goes forward.
+ *         goes forward. Chainlink's guide to writing data onchain suggests the cron's scheduled
+ *         time in each report as well as the chain; the time is left out for the reason above.
+ *         Nor does a report name this receiver: the forwarder's signatures do not cover the
+ *         receiver it delivers to, so a report can reach another receiver of the same format,
+ *         where its call is still one any address could make. Pin the workflow ID so that other
+ *         workflows' reports are refused.
  *
  *         CREDIT IS A CURSOR, NOT A SEARCH. Tickets are numbered in the order they were bought, and
  *         one draw is open at a time, so the tickets of finished draws are a prefix. The cursor
@@ -58,6 +65,9 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
     uint256 public constant CREDIT_SCAN = 100;
 
     BullsTF public immutable GAME;
+    /// @notice The game's price feed, read from the game when this receiver is deployed (the
+    ///         game's feed is fixed for its life).
+    address public immutable FEED;
 
     address public forwarder;
     /// @notice When set, only reports from workflows owned by this address are accepted.
@@ -88,6 +98,7 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
         if (address(game) == address(0) || address(game).code.length == 0) revert InvalidAddress();
         if (forwarder_ == address(0)) revert InvalidAddress();
         GAME = game;
+        FEED = address(game.PRICE_FEED());
         forwarder = forwarder_;
         emit ForwarderSet(forwarder_);
     }
@@ -189,18 +200,27 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
     /// @return slot    For SETTLE, the open draw's slot: the round to name is the first at or after it.
     /// @return needsRound For SETTLE, whether a round is needed (false for a draw below the
     ///         minimum field, which is refunded and takes round 0).
-    function nextAction() external view returns (Action action, uint256 slot, bool needsRound) {
+    /// @return game    The game, whatever the action. Returned so a workflow learns it in this
+    ///         one read rather than spending reads of its own (CRE allows 15 a run).
+    /// @return feed    The game's price feed, for the same reason.
+    function nextAction()
+        external
+        view
+        returns (Action action, uint256 slot, bool needsRound, address game, address feed)
+    {
+        game = address(GAME);
+        feed = FEED;
         BullsTF.Phase ph = GAME.phase();
-        if (ph == BullsTF.Phase.SETTLING) return (Action.CONTINUE, 0, false);
+        if (ph == BullsTF.Phase.SETTLING) return (Action.CONTINUE, 0, false, game, feed);
         if (ph == BullsTF.Phase.OPEN) {
             uint256 n;
             (, , slot, n, , ) = GAME.epochInfo(GAME.currentEpoch());
-            if (block.timestamp >= slot) return (Action.SETTLE, slot, n >= GAME.MIN_FIELD());
+            if (block.timestamp >= slot) return (Action.SETTLE, slot, n >= GAME.MIN_FIELD(), game, feed);
         }
         if ((ph == BullsTF.Phase.OPEN || ph == BullsTF.Phase.ENDED) && creditDue()) {
-            return (Action.CREDIT, 0, false);
+            return (Action.CREDIT, 0, false, game, feed);
         }
-        return (Action.NONE, 0, false);
+        return (Action.NONE, 0, false, game, feed);
     }
 
     /// @notice Whether a CREDIT report would move the cursor now. The workflow reads it when a

@@ -50,9 +50,13 @@ Each claim in the README, and the test that checks it.
 | Only the first round at or after the slot settles, and the price agrees with BullsEthCRE's read except where an older phase's round came after the next phase began | `test/Pinned.t.sol` (`test_onlyTheFirstRoundAtOrAfterTheSlotSettles`, `testFuzz_samePriceAsBullsEthCre`) |
 | An old aggregator still publishing after a feed upgrade offers no second round, outside the cases of KNOWN_ISSUES 6 | `test/Boundaries.t.sol` (`test_anOldAggregatorStillPublishingIsNotRead`, `test_anAggregatorRetiredBeforeTheSeasonIsNeverRead`, `test_aSwitchAfterTheSlotSettlesOnTheOldAggregatorsRound`) |
 | The deploy script accepts only SeasonArc's shipping instructions, before sending and on the deployed copy, whatever the metadata trailer | `test/Scripts.t.sol` (`test_theDeployAcceptsTheShippingBuildOfSeasonArcAndRefusesAnother`, `test_thePinIgnoresTheMetadataTrailerButNotOneInstruction`, `test_theRecordedSeasonArcCarriesThePinnedInstructions`, `test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne`) |
+| Every named variant in VARIANTS.md deploys and settles a draw at its own price size; an hourly agent season runs all 156 draws; the doc and the settings list the same variants | `test/Variants.t.sol` |
+| `nextAction` gives the game and its feed with every answer, so the workflow needs no reads of its own for them | `test/Receiver.t.sol` (`test_nextActionReturnsTheGameAndItsFeedWhateverTheAction`) |
 | A settle report the game refuses credits earlier winners instead | `test/Receiver.t.sol` (`test_aRefusedSettleCreditsEarlierWinnersInstead`) |
 | A settle that fails with no reason (out of gas, say) is not taken for a refusal and credits nothing | `test/Receiver.t.sol` (`test_aSettleThatFailsWithNoReasonStandsAndCreditsNothing`) |
 | While the workflow cannot name a round, it credits earlier winners instead when any are due, inside CRE's 15 reads | `test/Receiver.t.sol` (`test_creditDueSaysWhetherACreditReportWouldMoveTheCursor`), `cre/workflow/workflow.test.ts` |
+| The workflow tries each settle as a read first: a refusal sends nothing, or a credit when one is due, inside 14 reads; only a revert counts as a refusal, and any other failure still sends the settle | `cre/workflow/workflow.test.ts` (the "trying the settle first" tests) |
+| The workflow does not start with the shipped zero receiver address, a gas limit over CRE's quota, or one of zero | `cre/workflow/workflow.test.ts` (the "wiring" tests) |
 | The feed's answer bounds are read through its proxy | `test/Pinned.t.sol` (`test_throughAProxyTheAggregatorsMinimumIsRefused`, `test_throughAProxyTheAggregatorsMaximumIsRefused`) |
 | A down sequencer stops settlement | `test/Game.t.sol` (`test_aDownSequencerStopsSettlement`, `test_theSequencerGraceIsAFullHour`) |
 | The treasury is paid only for draws that run; a small draw is refunded and reopens | `test/Game.t.sol` (`test_escrowIsReleasedOnlyWhenTheDrawResolves`, `test_anUnderfilledDrawIsRefundedAndReopensAsTheSameDraw`) |
@@ -93,11 +97,11 @@ Each claim in the README, and the test that checks it.
 | `fork/Fork.t.sol` | 3 | the shipped addresses, the pinned read and the aggregator's real bounds against Base, Arbitrum One and Base Sepolia (needs RPC; not run) |
 | `gas/` | 11 | GAS.md's figures, under their own profiles; at the field cap, every ticket's tier read back against the winner counts, and the books |
 
-The deploy script (0.3.8) has also been run with `--broadcast` against a local chain started as
+The deploy script (0.3.9) has also been run with `--broadcast` against a local chain started as
 Base (8453) and as Base Sepolia (84532), with stand-in contracts at the shipped feed, token and
-sequencer addresses: forge placed SeasonArc through the CREATE2 deployer, its code on chain carried
-the pinned instructions, the script's build and link checks passed, and the game deployed linked
-to it. That checks the script and the link, not the real feeds
+sequencer addresses: forge placed SeasonArc through the CREATE2 deployer at
+`0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, its code on chain carried the pinned instructions,
+the script's build and link checks passed, and the game deployed linked to it. That checks the script and the link, not the real feeds
 (KNOWN_ISSUES 2).
 
 The full list of what each test asserts is in its file; every test name says what it checks. The

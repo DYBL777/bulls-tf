@@ -3,6 +3,83 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.12
+
+The game's source is unchanged; the settings script, the tests and the two pages changed.
+
+- **The other assets and chains were named only in passing.** PROBLEM: the contract takes any
+  8-decimal Chainlink feed, price step and timing at deploy, but only ETH on Base and BTC on
+  Arbitrum One had settings, so nothing showed the rest worked. SOLUTION: `script/BullsSettings.sol`
+  holds twelve named variants (crypto, gold, stocks and ETFs weekly, and hourly and three-hourly
+  agent paces with a $1 ticket), listed in VARIANTS.md; `test/Variants.t.sol` deploys each and
+  settles a draw at its price size, runs a whole hourly season, and checks the file and the
+  settings name the same variants.
+- **The pages overstated what a draw paid.** PROBLEM: the Season Lab's "Whole draw, paid out" and
+  the play page's practice "paid" figures showed the sized amount, which includes the 10% reseed
+  that goes back to the pot. SOLUTION: the Lab labels it "Whole draw, sized"; the play page shows
+  the prizes credited.
+- **The Season Lab's late-price note was fixed text.** PROBLEM: it gave draw 21 and 10 draws
+  played, right only for a 30-draw season. SOLUTION: worked out from the season-length dial with
+  the contract's rule.
+
+## 0.3.11
+
+The game's source is unchanged; the CRE receiver and workflow changed.
+
+- **The round search reached only 15 rounds back.** PROBLEM: 0.3.10 shortened it to make room
+  for the trial settle. A feed publishes fastest in a sharp price move, so a slot out of reach
+  (settled by hand) became likely in exactly the draws that matter. SOLUTION: the receiver stores
+  the game's feed at deploy and `nextAction` returns the game and the feed with every answer,
+  saving the workflow two reads; the search reaches 31 rounds back again, 14 reads at most.
+- **A trial that failed for an unknown reason was taken as a refusal.** PROBLEM: only a message
+  containing "out of gas" counted as accepted, and CRE's wording is unconfirmed; any other
+  wording for a non-refusal left the draw waiting. SOLUTION: only a message saying the call
+  reverted counts as a refusal; any other failure sends the settle, at worst a failed
+  transaction. The full message is logged.
+
+## 0.3.10
+
+The game's source is unchanged; the CRE workflow changed, and the receiver's NatSpec.
+
+- **A draw the game would not settle cost a failed transaction every run.** PROBLEM: once no earlier
+  winners were left to credit, each run's settle report failed until the stall close, about 20
+  failed transactions an hour at a three-minute schedule. SOLUTION: it first makes the `settleDraw` call as a read; on a refusal it
+  credits earlier winners when any are due and otherwise sends nothing. A trial that runs out of
+  gas still sends the settle. To fit the extra read inside CRE's 15, the round search reaches 15
+  rounds back instead of 31 (14 reads at most); further back is settled by hand, as before.
+- **The workflow would start with the placeholder receiver.** PROBLEM: the shipped config holds
+  the zero address, and nothing stopped a run sending reports there; gas limits were not checked.
+  SOLUTION: the config is refused while the receiver is zero or not an address, and while a gas
+  limit is zero, over CRE's 10 million, or not a whole number.
+- **A reply without the receiver's outcome was logged as done.** PROBLEM: the forwarder's
+  transaction can succeed while the receiver reverts, and a reply with no receiver status was
+  logged as "Sent". SOLUTION: the log says the outcome was not reported.
+
+## 0.3.9
+
+The game's source and the CRE receiver are unchanged; the build settings, the deploy script and
+the play page changed.
+
+- **The same source built on another machine gave other code.** PROBLEM: forge added import paths
+  it found on the machine, they were recorded in each contract's metadata, and so SeasonArc's code
+  hash and address could differ from one build to the next. SOLUTION: `foundry.toml` sets
+  `auto_detect_remappings = false`, keeping only the listed remappings; SeasonArc is placed at
+  `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1` in folders and forge versions tested, and the
+  shipping-settings test checks the build against the recorded copy, trailer and address included.
+- **The deploy's refusal pointed at the wrong cause.** PROBLEM: refusing a SeasonArc build, the
+  script said to run `forge clean`, which cannot fix other compiler settings or another library.
+  SOLUTION: it says the instructions are not the pinned ones and to build with the shipping settings.
+- **The play page ran its wallet library unchecked.** PROBLEM: ethers was loaded from cdnjs, then
+  jsDelivr, with nothing to show the file was the published one, so a changed copy could change
+  what a wallet was asked to sign. SOLUTION: it loads from jsDelivr only, with an integrity hash of
+  ethers 6.13.4's published file, and the browser refuses any other copy.
+- **Practice mode gave no times.** PROBLEM: the play page's practice season showed a price to
+  predict from but not when picks close or when the draw is, so a player could not judge how far
+  the price might move. SOLUTION: it shows a simulated calendar as the game ships (a draw every 72
+  hours, picks closing 24 hours before), with both times on the prediction card and the draw card.
+  In both modes the price now is shown once, beside the prediction's distance from it in %, and
+  two arrows move the prediction 0.1% a tap; typing a price updates the %.
+
 ## 0.3.8
 
 The game contract and the CRE receiver are unchanged; the deploy script and its tests changed.
@@ -279,6 +356,21 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.12: VARIANTS.md added; README, OPERATIONS and SECURITY updated for it. A GitHub workflow runs
+  both suites, the model checks, the comment lint and the CRE workflow's tests on every push to main.
+- 0.3.11: `cre/README.md` lists two things for the first simulator runs to confirm (the wording
+  of a refused trial, and whether a reply includes the receiver's outcome); README's workflow test
+  count corrected.
+- 0.3.10: the receiver's NatSpec and `cre/README.md` cite Chainlink's suggestion to put the
+  scheduled time in each report and say why it is left out, and say that the forwarder's
+  signatures do not cover the receiver a report goes to; `cre/README.md` says reads use the
+  latest block and why, and that the staging config needs the receiver's address before the
+  simulator will start; KNOWN_ISSUES 23 and SECURITY describe the trial settle.
+- 0.3.9: the play page and the Season Lab are under the Business Source License with the game
+  (LICENSE, README, their own headers); OPERATIONS gives SeasonArc's address and code hash as what
+  a build of this repository gives, says what a deploy refusal means, and to run `forge clean`
+  after a `foundry.toml` change; it points to SeasonArc's README for the instructions hash of each
+  release.
 - 0.3.8: OPERATIONS and GAS.md describe the instruction pin and say a full build can give another
   SeasonArc copy, as measured, not that it does; "Checking a deployment" gives the instruction
   hash, with the address and whole-code hash as our builds' values; KNOWN_ISSUES 6 adds the

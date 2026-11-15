@@ -35,7 +35,7 @@ contract ReceiverTest is Base {
     }
 
     function _act() internal view returns (BullsKeeperReceiver.Action a) {
-        (a, , ) = r.nextAction();
+        (a, , , , ) = r.nextAction();
     }
 
     /// @dev Buys `n` tickets in the open draw, one per wallet, predictions spread near the price.
@@ -53,7 +53,7 @@ contract ReceiverTest is Base {
     function _runDraw() internal returns (uint256 credits) {
         _toSlot();
         uint80 rid = feed.push(P0, vm.getBlockTimestamp());
-        (BullsKeeperReceiver.Action a, uint256 slot, bool need) = r.nextAction();
+        (BullsKeeperReceiver.Action a, uint256 slot, bool need, , ) = r.nextAction();
         assertEq(uint8(a), uint8(SETTLE));
         assertEq(slot, _slot());
         assertTrue(need);
@@ -194,17 +194,17 @@ contract ReceiverTest is Base {
         uint256 slot = _slot();
         uint256 snap = vm.snapshotState();
         vm.warp(slot - 1);
-        (BullsKeeperReceiver.Action a, , ) = r.nextAction();
+        (BullsKeeperReceiver.Action a, , , , ) = r.nextAction();
         assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.NONE), "a second before the slot");
         vm.warp(slot);
         bool need;
-        (a, , need) = r.nextAction();
+        (a, , need, , ) = r.nextAction();
         assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.SETTLE), "at the slot");
         assertFalse(need, "one under the minimum field: a cancellation, no round");
         vm.revertToState(snap);
         _buy(minField - 1, 300_500);
         vm.warp(slot);
-        (, , need) = r.nextAction();
+        (, , need, , ) = r.nextAction();
         assertTrue(need, "at the minimum field: a settlement, with a round");
     }
 
@@ -248,6 +248,24 @@ contract ReceiverTest is Base {
         assertEq(r.creditCursor(), 101);
         assertEq(uint8(_act()), uint8(NONE));
         _assertBooks();
+    }
+
+    function test_nextActionReturnsTheGameAndItsFeedWhateverTheAction() public {
+        assertEq(r.FEED(), address(g.PRICE_FEED()), "the feed is read from the game at deploy");
+        _check(NONE);
+        _start();
+        for (uint256 i; i < 100; i++) _buy(i, i < 5 ? 300_000 + i : g.MAX_PREDICTION() - i);
+        _toSlot();
+        _check(SETTLE);
+        _send(SETTLE, feed.push(P0, vm.getBlockTimestamp()));
+        _check(CONTINUE);
+    }
+
+    function _check(BullsKeeperReceiver.Action want) internal view {
+        (BullsKeeperReceiver.Action a, , , address game, address feed_) = r.nextAction();
+        assertEq(uint8(a), uint8(want));
+        assertEq(game, address(g));
+        assertEq(feed_, address(feed));
     }
 
     function test_aSettlementThatNeedsMoreThanOneCallIsCarriedOnByReports() public {
@@ -364,7 +382,7 @@ contract ReceiverTest is Base {
         _start();
         _fill(10, 0);
         _toSlot();
-        (BullsKeeperReceiver.Action a, , bool need) = r.nextAction();
+        (BullsKeeperReceiver.Action a, , bool need, , ) = r.nextAction();
         assertEq(uint8(a), uint8(SETTLE));
         assertFalse(need, "a draw under the minimum field needs no round");
         _send(SETTLE, 0);

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: BUSL-1.1 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -102,7 +102,7 @@ code{font-family:var(--mono);font-size:.92em}
       <small>One ticket each, the shipped limit. The field holds at most 111,111.</small></div>
     <div class="ctl"><label for="growth">Crowd change per draw <output id="o-growth"></output></label>
       <input type="range" id="growth" min="-3" max="3" step="0.25" value="0">
-      <small>A growing crowd brings new wallets; from draw 21 those with 10 or fewer draws played pay the 2.25x late price, as the contract charges.</small></div>
+      <small id="lateNote">A growing crowd brings new wallets; from draw 21 those with 10 or fewer draws played pay the 2.25x late price, as the contract charges.</small></div>
     <div class="ctl"><label for="minField">Minimum field <output id="o-minField"></output></label>
       <input type="range" id="minField" min="34" max="1000" step="1" value="100">
       <small>A draw with fewer tickets is refunded and runs again. Shipped 100.</small></div>
@@ -152,7 +152,7 @@ code{font-family:var(--mono);font-size:.92em}
     <section class="panel">
       <h2>Key draws</h2>
       <div class="tablewrap"><table id="table"></table></div>
-      <p class="note" style="margin-top:8px">Prizes are what each winner in a tier is credited. Pot is what the game holds for prizes once the draw has paid, before the next draw's tickets. Sized by: the opening share on draw one, the arc (rising as steeply as the pot allows to the end), held level (the arc would empty the pot early, so the draw pays what can be kept up), or the whole pot on the closing draw.</p>
+      <p class="note" style="margin-top:8px">Whole draw, sized is what SeasonArc gives the draw: on every draw but the last it includes the reseed, which goes back to the pot, so what leaves is the prizes. Prizes are what each winner in a tier is credited. Pot is what the game holds for prizes once the draw has paid, before the next draw's tickets. Sized by: the opening share on draw one, the arc (rising as steeply as the pot allows to the end), held level (the arc would empty the pot early, so the draw pays what can be kept up), or the whole pot on the closing draw.</p>
     </section>
 
     <section class="note">
@@ -372,6 +372,10 @@ function fields(draws){
 function labels(){
   const v = id => +$(id).value;
   $("o-opening").textContent = v("opening") + "%"; $("o-draws").textContent = v("draws");
+  // The contract's late rule at this season length: draw d is late when d * 100 >= draws * 69, and a
+  // wallet pays the late price when it has played fewer than draws * 34.5% draws.
+  const firstLate = Math.ceil(v("draws") * 69 / 100), maxPlayed = Math.floor((v("draws") * 3450 - 1) / 10000);
+  $("lateNote").textContent = `A growing crowd brings new wallets; from draw ${firstLate} those with ${maxPlayed} or fewer draws played pay the 2.25x late price, as the contract charges.`;
   $("o-players").textContent = nf(exactPlayers);
   const g = v("growth"); $("o-growth").textContent = (g > 0 ? "+" : "") + g + "%";
   $("o-minField").textContent = nf(v("minField")); $("o-ticket").textContent = "$" + v("ticket");
@@ -428,7 +432,7 @@ function render(){
   chart(S, t, Number(s.draws)); table(S, t, Number(s.draws));
 }
 const VIEW = { t1: ["Top tier, per winner", "var(--gold)"], t2: ["Middle tier, per winner", "var(--silver)"], t3: ["Bottom tier, per winner", "var(--bronze)"],
-  amount: ["Whole draw, paid out", "var(--accent)"], pot: ["Prize pot after the draw", "var(--accent)"] };
+  amount: ["Whole draw, sized", "var(--accent)"], pot: ["Prize pot after the draw", "var(--accent)"] };
 function chart(S, t, n){
   const svg = $("chart"), W = Math.max(340, Math.round($("chartbox").clientWidth || 720)), H = W < 520 ? 250 : 300, L = 62, R = 14, T = 14, B = 34;
   const key = view, vals = S.map(x => x[key]);
@@ -462,7 +466,7 @@ function table(S, t, n){
       + `<td>${money(x.t2)}<span class="r">${nf(x.c[1])} winners</span></td>`
       + `<td>${money(x.t3)}<span class="r">${nf(x.c[2])} · ${mult(x.t3, t)}</span></td>`
       + `<td>${money(x.pot)}</td><td class="cx">${SIZED[x.bind]}</td></tr>`; }).join("");
-  $("table").innerHTML = `<thead><tr><th>Draw</th><th>Field</th><th>Whole draw</th><th>Top tier</th><th>Middle tier</th><th>Bottom tier</th><th>Pot after</th><th>Sized by</th></tr></thead><tbody>${rows}</tbody>`;
+  $("table").innerHTML = `<thead><tr><th>Draw</th><th>Field</th><th>Whole draw, sized</th><th>Top tier</th><th>Middle tier</th><th>Bottom tier</th><th>Pot after</th><th>Sized by</th></tr></thead><tbody>${rows}</tbody>`;
 }
 $("chart").addEventListener("mousemove", ev => {
   const svg = $("chart"), g = svg._geo; if(!g) return;

@@ -22,11 +22,14 @@ Tests and checks, from the repository root:
     python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
     (cd cre/workflow && bun install && bun test)                  the CRE workflow's tests (needs bun)
 
-The last line is a lint for comment blocks cut in half by editing. On forge 1.8.1, run the suite
+On GitHub, `.github/workflows/test.yml` runs both suites, the economics check, the season traces,
+the comment lint and the CRE workflow's tests on every push to main; the fork suite, the gas
+figures and the mutation check run by hand. The `fragscan.py` line is a lint for comment blocks
+cut in half by editing. On forge 1.8.1, run the suite
 with `--force` after editing `src/`: a test run after an edit inside a function body was seen to
 pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
 `--force`. Under the test profile the fork
-tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 190
+tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 195
 passed and 5 skipped under either profile.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
@@ -113,8 +116,11 @@ built with the shipping settings, with the compiler's metadata trailer left off
 Any other build is refused before anything is sent. The trailer is left off because it records
 file paths and remappings, which can differ between machines and forge versions while the
 instructions do not; it also decides SeasonArc's address, so the address can differ too. Deploy
-after `forge clean` all the same, to rule out a stale build. If the script still refuses after
-`forge clean`, the compiler settings or the library's source differ from the shipping ones.
+after `forge clean` all the same, to rule out a stale build. A refusal means the compiler settings
+(the test profile, say, which turns the optimizer off) or the library's source differ from the
+shipping ones; build with the default profile from this repository. After updating to a version
+that changes `foundry.toml`, run `forge clean` before building: forge 1.5.1 was seen to keep a
+library's old build when only these settings changed.
 
     forge clean
     BENEFICIARY=0x... forge script script/Deploy.s.sol --rpc-url <rpc> --broadcast --verify
@@ -166,12 +172,15 @@ outside.
    (SeasonArc 1.1.6, commit `23c0357` of DYBL777/dybl-primitives). Its code, without the
    metadata trailer (the last two bytes give the trailer's length; drop that many bytes plus
    two), hashes to `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`, the
-   value the deploy script pins. In our builds of this tree on forge 1.5.1 and 1.8.1 the
-   address is `0x843Dd56940AAa4792fBf1a1565b72C0CB7F2Bb30` and the whole code's hash
+   value the deploy script pins and the one SeasonArc's own README lists for 1.1.5 and 1.1.6
+   ("Checking a linked copy", in
+   [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)). A build of this repository places SeasonArc at
+   `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, and the whole code's hash
    (`cast codehash <address>`) is
-   `0x30734e4004d3439279f9d6a9c88587c1f3c5cf58f8696ea996798ed31d188354`; both depend on the
-   metadata, so another machine's build, or the library built in its own repository, can give
-   others with the same instructions.
+   `0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7`: `foundry.toml` turns off
+   forge's own remappings, so the metadata, and with it the address, does not depend on the
+   machine (two folders, forge 1.5.1 and 1.8.1, gave these). The library built in its own
+   repository records other paths, so it has the same instructions under another hash.
 3. `PRICE_FEED`, `SEQUENCER_FEED` and the token match the addresses in `script/BullsSettings.sol`
    for that chain, and Chainlink's [price feed addresses page](https://docs.chain.link/data-feeds/price-feeds/addresses)
    lists the feeds.

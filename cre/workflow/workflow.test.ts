@@ -12,11 +12,12 @@ const GAME = '0x2222222222222222222222222222222222222222' as Address
 const FEED = '0x3333333333333333333333333333333333333333' as Address
 
 const receiverAbi = parseAbi([
-	'function GAME() view returns (address)',
-	'function nextAction() view returns (uint8 action, uint256 slot, bool needsRound)',
+	'function nextAction() view returns (uint8 action, uint256 slot, bool needsRound, address game, address feed)',
 	'function creditDue() view returns (bool)',
 ])
-const gameAbi = parseAbi(['function PRICE_FEED() view returns (address)'])
+// settleDraw changes state on chain; it is declared view here only because the SDK's contract
+// mock answers view calls. The selector, and so the call the workflow makes, is the same.
+const gameAbi = parseAbi(['function settleDraw(uint80 roundId) view'])
 const feedAbi = parseAbi([
 	'function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
 	'function getRoundData(uint80 roundId) view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
@@ -48,7 +49,9 @@ interface Setup {
 	needsRound: boolean
 	feed: ReturnType<typeof makeFeed>
 	creditDue?: boolean
-	reads: { count: number; feed: number }
+	/** When set, the game refuses a settle with this reason. */
+	refuse?: string
+	reads: { count: number; feed: number; trials: bigint[] }
 	writes: { gasLimit: string; payload: Hex }[]
 	writeReply?: () => unknown
 }
@@ -56,17 +59,13 @@ type Hex = `0x${string}`
 
 function setup(s: Omit<Setup, 'reads' | 'writes'> & { writeReply?: Setup['writeReply'] }) {
 	const evm = EvmMock.testInstance(CHAIN_SELECTOR)
-	const reads = { count: 0, feed: 0 }
+	const reads = { count: 0, feed: 0, trials: [] as bigint[] }
 	const writes: Setup['writes'] = []
 
 	const receiver = addContractMock(evm, { address: RECEIVER, abi: receiverAbi })
 	receiver.nextAction = () => {
 		reads.count++
-		return [s.action, s.slot, s.needsRound]
-	}
-	receiver.GAME = () => {
-		reads.count++
-		return GAME
+		return [s.action, s.slot, s.needsRound, GAME, FEED]
 	}
 	receiver.creditDue = () => {
 		reads.count++
@@ -79,9 +78,10 @@ function setup(s: Omit<Setup, 'reads' | 'writes'> & { writeReply?: Setup['writeR
 	}
 
 	const game = addContractMock(evm, { address: GAME, abi: gameAbi })
-	game.PRICE_FEED = () => {
+	game.settleDraw = (round) => {
 		reads.count++
-		return FEED
+		reads.trials.push(round as bigint)
+		if (s.refuse) throw new Error(s.refuse)
 	}
 
 	const feed = addContractMock(evm, { address: FEED, abi: feedAbi })
@@ -137,16 +137,75 @@ describe('what is due', () => {
 		expect(onCronTrigger(runtime as never)).toContain('Sent settle')
 		expect(decode(writes[0].payload)).toEqual({ chainId: 84532n, action: Action.SETTLE, arg: 0n })
 		expect(reads.feed).toBe(0)
+		expect(reads.trials).toEqual([0n])
 	})
 
 	test('settles on the first round at or after the slot', () => {
 		const feed = makeFeed(40)
 		// The slot falls between rounds 38 and 39: round 39 is the first at or after it.
 		const slot = T0 + 38n * CADENCE + 1n
-		const { runtime, writes } = setup({ action: Action.SETTLE, slot, needsRound: true, feed })
+		const { runtime, writes, reads } = setup({ action: Action.SETTLE, slot, needsRound: true, feed })
 		expect(onCronTrigger(runtime as never)).toContain('on round')
 		expect(decode(writes[0].payload).arg).toBe(PHASE + 39n)
 		expect(writes[0].gasLimit).toBe('8000000')
+		// The settle was tried first, on the same round.
+		expect(reads.trials).toEqual([PHASE + 39n])
+	})
+})
+
+describe('trying the settle first', () => {
+	test('a settle the game refuses sends nothing when nothing is due to credit', () => {
+		const r = setup({ action: Action.SETTLE, slot: T0 + 8n * CADENCE + 1n, needsRound: true, feed: makeFeed(10), refuse: 'execution reverted: StalePrice()' })
+		const out = onCronTrigger(r.runtime as never)
+		expect(out).toContain('Waiting: the game refuses the settle now (execution reverted: StalePrice())')
+		expect(r.writes.length).toBe(0)
+	})
+
+	test('a settle the game refuses credits earlier winners instead when any are due', () => {
+		const r = setup({ action: Action.SETTLE, slot: T0 + 8n * CADENCE + 1n, needsRound: true, feed: makeFeed(10), refuse: 'execution reverted: SequencerDown()', creditDue: true })
+		const out = onCronTrigger(r.runtime as never)
+		expect(out).toContain('Sent credit (settle waiting: the game refuses the settle now (execution reverted: SequencerDown()))')
+		expect(r.writes.length).toBe(1)
+		expect(decode(r.writes[0].payload)).toEqual({ chainId: 84532n, action: Action.CREDIT, arg: 0n })
+		expect(r.writes[0].gasLimit).toBe('6000000')
+	})
+
+	test('a refused draw under the minimum field is tried on round 0 and waits too', () => {
+		const r = setup({ action: Action.SETTLE, slot: T0, needsRound: false, feed: makeFeed(5), refuse: 'execution reverted: TooEarly()' })
+		expect(onCronTrigger(r.runtime as never)).toContain('Waiting: the game refuses the settle now (execution reverted: TooEarly())')
+		expect(r.reads.trials).toEqual([0n])
+		expect(r.writes.length).toBe(0)
+	})
+
+	test('only a revert counts as a refusal: out of gas or any other failure sends the settle', () => {
+		for (const msg of ['out of gas', 'gas required exceeds allowance (2000000)', 'connection reset by peer', '']) {
+			const r = setup({ action: Action.SETTLE, slot: T0 + 8n * CADENCE + 1n, needsRound: true, feed: makeFeed(10), refuse: msg || ' ' })
+			expect(onCronTrigger(r.runtime as never)).toContain(`Sent settle on round ${PHASE + 9n}`)
+			expect(decode(r.writes[0].payload)).toEqual({ chainId: 84532n, action: Action.SETTLE, arg: PHASE + 9n })
+			expect(r.runtime.getLogs().join('\n')).toContain('failed without a revert; sending the settle anyway')
+		}
+	})
+
+	test("the trial's full message is logged, not cut short", () => {
+		const long = `execution reverted: ${'x'.repeat(300)}`
+		const r = setup({ action: Action.SETTLE, slot: T0 + 8n * CADENCE + 1n, needsRound: true, feed: makeFeed(10), refuse: long })
+		const out = onCronTrigger(r.runtime as never)
+		expect(out).toContain('...')
+		expect(out.length).toBeLessThan(long.length)
+		expect(r.runtime.getLogs().join('\n')).toContain(long)
+	})
+
+	test('the longest run (full search, refused trial, credit read) stays inside 14 reads (CRE allows 15)', () => {
+		let most = 0
+		for (const n of [16, 17, 20, 31, 40, 64]) {
+			for (let back = 0; back < Math.min(n, 2 ** (GALLOP_STEPS - 1)); back++) {
+				const slot = T0 + BigInt(n - back) * CADENCE
+				const r = setup({ action: Action.SETTLE, slot, needsRound: true, feed: makeFeed(n), refuse: 'execution reverted: StalePrice()', creditDue: true })
+				expect(onCronTrigger(r.runtime as never)).toContain('Sent credit (settle waiting: the game refuses')
+				most = Math.max(most, r.reads.count)
+			}
+		}
+		expect(most).toBe(14)
 	})
 })
 
@@ -168,7 +227,7 @@ describe('finding the round', () => {
 		return { feed, runtime, reads }
 	}
 
-	test('matches a brute-force search wherever it can reach, and stays inside 14 reads (CRE allows 15)', () => {
+	test('matches a brute-force search wherever it can reach, and with the trial run stays inside 13 reads (CRE allows 15)', () => {
 		const reach = 2 ** (GALLOP_STEPS - 1) // an answer must be fewer rounds back than this
 		let checked = 0
 		for (const n of [1, 2, 3, 5, 16, 31, 32, 33, 40, 64, 100]) {
@@ -182,7 +241,7 @@ describe('finding the round', () => {
 					const expected = firstAtOrAfter(feed, slot)
 					const { runtime, reads } = setup({ action: Action.SETTLE, slot, needsRound: true, feed })
 					const out = onCronTrigger(runtime as never)
-					expect(reads.count).toBeLessThanOrEqual(14)
+					expect(reads.count).toBeLessThanOrEqual(13)
 					const distance = Number(feed.latestId - (expected as bigint))
 					if (distance < reach) {
 						expect(out).toContain(`on round ${expected}`)
@@ -216,7 +275,7 @@ describe('finding the round', () => {
 		out = onCronTrigger(r.runtime as never)
 		expect(out).toContain('settle waiting: the slot is further back than the search reaches')
 		expect(decode(r.writes[0].payload).action).toBe(Action.CREDIT)
-		expect(r.reads.count).toBe(11)
+		expect(r.reads.count).toBe(9)
 		expect(r.reads.count).toBeLessThanOrEqual(15)
 	})
 
@@ -270,6 +329,18 @@ describe('when a report fails', () => {
 		})
 		expect(() => onCronTrigger(runtime as never)).toThrow('receiver reverted')
 	})
+
+	test("a reply without the receiver's status is logged as not reported, not as done", () => {
+		let r = setup({ action: Action.CONTINUE, slot: 0n, needsRound: false, feed: makeFeed(2) })
+		expect(onCronTrigger(r.runtime as never)).toContain("Sent continue (the network did not report the receiver's outcome)")
+		r = setup({
+			action: Action.CONTINUE, slot: 0n, needsRound: false, feed: makeFeed(2),
+			writeReply: () => ({ txStatus: TxStatus.SUCCESS, receiverContractExecutionStatus: 0, txHash: new Uint8Array(32) }),
+		})
+		const out = onCronTrigger(r.runtime as never)
+		expect(out).toContain('Sent continue:')
+		expect(out).not.toContain('did not report')
+	})
 })
 
 describe('wiring', () => {
@@ -277,19 +348,36 @@ describe('wiring', () => {
 		expect(initWorkflow(config).length).toBe(1)
 	})
 
-	test('the shipped staging config is valid', async () => {
-		const file = Bun.file(new URL('./config.staging.json', import.meta.url).pathname)
-		const parsed = configSchema.parse(await file.json())
+	async function shipped() {
+		return (await Bun.file(new URL('./config.staging.json', import.meta.url).pathname).json()) as Record<string, unknown>
+	}
+
+	test('the shipped staging config is refused until the receiver is filled in, and only for that', async () => {
+		const raw = await shipped()
+		const out = configSchema.safeParse(raw)
+		expect(out.success).toBe(false)
+		if (!out.success) {
+			expect(out.error.issues.map((i) => i.path.join('.'))).toEqual(['receiverAddress'])
+			expect(out.error.issues[0].message).toContain('zero placeholder')
+		}
+		const parsed = configSchema.parse({ ...raw, receiverAddress: RECEIVER })
 		expect(parsed.chainId).toBe(84532)
 		expect(parsed.chainSelectorName).toBe('ethereum-testnet-sepolia-base-1')
-		expect(Number(parsed.gasLimit.settle)).toBeLessThanOrEqual(10_000_000)
-		expect(Number(parsed.gasLimit.continue)).toBeLessThanOrEqual(10_000_000)
-		expect(Number(parsed.gasLimit.credit)).toBeLessThanOrEqual(10_000_000)
 	})
 
-	test('the receiver address in the shipped config is a placeholder to replace', async () => {
-		const file = Bun.file(new URL('./config.staging.json', import.meta.url).pathname)
-		const parsed = configSchema.parse(await file.json())
-		expect(parsed.receiverAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
+	test('a gas limit of zero, over the CRE quota, or not a whole number is refused', async () => {
+		const raw: Record<string, unknown> = { ...(await shipped()), receiverAddress: RECEIVER }
+		for (const bad of ['0', '10000001', '8e6', '-1', '']) {
+			const out = configSchema.safeParse({ ...raw, gasLimit: { ...(raw.gasLimit as object), settle: bad } })
+			expect(out.success).toBe(false)
+		}
+		expect(configSchema.safeParse({ ...raw, gasLimit: { ...(raw.gasLimit as object), settle: '10000000' } }).success).toBe(true)
+	})
+
+	test('a receiver that is not an address is refused', async () => {
+		const raw = await shipped()
+		for (const bad of ['0x1234', 'receiver', '0x' + 'g'.repeat(40)]) {
+			expect(configSchema.safeParse({ ...raw, receiverAddress: bad }).success).toBe(false)
+		}
 	})
 })

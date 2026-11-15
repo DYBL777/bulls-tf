@@ -128,6 +128,82 @@ library BullsSettings {
         p.maxPerWallet = 5;
     }
 
+    /**
+     * @notice A named variant: the same contract on another asset, with the price step, range
+     *         and draw timing that asset needs. VARIANTS.md lists them; the tests deploy each
+     *         one on mocks and settle a draw at `samplePrice`.
+     *
+     *         ADDRESSES ARE NOT HERE. A variant's feed, USDC and sequencer feed are taken from
+     *         Chainlink's and Circle's directories for the chain it is deployed on, and the deploy
+     *         script refuses a feed that does not report 8 decimals. Only BullsETHtf on Base and
+     *         BullsBTCtf on Arbitrum One have their addresses above.
+     */
+    struct Variant {
+        string name;
+        string feed;            // the Chainlink feed's name
+        uint256 priceStep;      // feed units (8 decimals: 1e6 is one cent, 1e8 one dollar)
+        uint256 maxPrediction;
+        Pace pace;
+        int256 samplePrice;     // a price of the right size for the tests, not a forecast
+    }
+
+    /// @notice How often a variant draws. Standard is the shipped 72 hours. Weekly is for markets
+    ///         that close (gold, stocks). Hourly and ThreeHourly are for automated players
+    ///         (agents): a $1 ticket, 156 draws, up to ten tickets a wallet, and a field small
+    ///         enough to credit before the next draw (1,500 hourly, 5,000 three-hourly).
+    enum Pace { Standard, Weekly, Hourly, ThreeHourly }
+
+    function variants() internal pure returns (Variant[] memory v) {
+        v = new Variant[](12);
+        v[0] = Variant("BullsETHtf", "ETH / USD", 1e6, 100_000_000, Pace.Standard, 3_000e8);
+        v[1] = Variant("BullsBTCtf", "BTC / USD", 1e8, 100_000_000, Pace.Standard, 100_000e8);
+        v[2] = Variant("BullsBNBtf", "BNB / USD", 1e6, 100_000_000, Pace.Standard, 900e8);
+        v[3] = Variant("BullsSOLtf", "SOL / USD", 1e6, 100_000_000, Pace.Standard, 180e8);
+        v[4] = Variant("BullsGOLDtf", "XAU / USD", 1e6, 100_000_000, Pace.Weekly, 4_000e8);
+        v[5] = Variant("BullsNVDAtf", "NVDA / USD", 1e6, 100_000_000, Pace.Weekly, 180e8);
+        v[6] = Variant("BullsTSLAtf", "TSLA / USD", 1e6, 100_000_000, Pace.Weekly, 400e8);
+        v[7] = Variant("BullsAAPLtf", "AAPL / USD", 1e6, 100_000_000, Pace.Weekly, 230e8);
+        v[8] = Variant("BullsSPYtf", "SPY / USD", 1e6, 100_000_000, Pace.Weekly, 600e8);
+        v[9] = Variant("BullsQQQtf", "QQQ / USD", 1e6, 100_000_000, Pace.Weekly, 500e8);
+        v[10] = Variant("BullsETHtf-1h", "ETH / USD", 1e6, 100_000_000, Pace.Hourly, 3_000e8);
+        v[11] = Variant("BullsETHtf-3h", "ETH / USD", 1e6, 100_000_000, Pace.ThreeHourly, 3_000e8);
+    }
+
+    /// @notice A variant's settings: the shared money rules, its price step and range, and its
+    ///         pace's timings. Addresses are left zero.
+    function variant(Variant memory v, address beneficiary) internal pure returns (Params memory p) {
+        p = shared();
+        p.beneficiary = beneficiary;
+        p.priceStep = v.priceStep;
+        p.maxPrediction = v.maxPrediction;
+        if (v.pace == Pace.Weekly) {
+            p.t = BullsTF.Timings({
+                drawInterval: 7 days,
+                pickCutoff: 24 hours,
+                minPickWindow: 24 hours,
+                stallTimeout: 35 days,
+                buyHaltAfter: 14 days
+            });
+        } else if (v.pace == Pace.Hourly || v.pace == Pace.ThreeHourly) {
+            bool hourly = v.pace == Pace.Hourly;
+            p.ticketPrice = 1e6;       // $1
+            p.totalDraws = 156;        // 6.5 days hourly, 19.5 days three-hourly
+            p.maxPerWallet = 10;       // wallets cost an automated player nothing; the price limits play
+            // A FIELD THE KEEPER CAN CREDIT BEFORE THE NEXT DRAW. One report a run, every three
+            // minutes, is 20 an hour; a credit report looks at 100 tickets.
+            p.maxField = hourly ? 1_500 : 5_000;
+            // A STALL TIMEOUT OF TWO DAYS, well over the three-interval minimum, so a keeper
+            // outage of a few hours does not let anyone close the game.
+            p.t = BullsTF.Timings({
+                drawInterval: hourly ? 1 hours : 3 hours,
+                pickCutoff: hourly ? 10 minutes : 30 minutes,
+                minPickWindow: hourly ? 30 minutes : 1 hours,
+                stallTimeout: 2 days,
+                buyHaltAfter: 1 days
+            });
+        }
+    }
+
     function deploy(Params memory p) internal returns (BullsTF) {
         return new BullsTF(
             p.usdc, p.priceFeed, p.sequencerFeed, p.beneficiary, p.ticketPrice, p.totalDraws,

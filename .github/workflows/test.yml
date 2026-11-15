@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Runs the checks OPERATIONS.md lists, on every push to main. Left out: the fork suite (it needs
+# an RPC URL, which goes in a repository secret, never in this file), the gas profiles, the
+# mutation run and the forge 1.8.1 run. Forge stays on 1.5.1: on 1.8.1 a body-only edit can leave
+# tests running the old bytecode (OPERATIONS.md).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite-test:
+    name: forge test (test settings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - name: Packages
+        run: npm ci
+      - name: forge-std v1.16.2
+        run: git clone --depth 1 --branch v1.16.2 https://github.com/foundry-rs/forge-std lib/forge-std
+      - name: Tests (the 5 fork tests are skipped without an RPC URL)
+        run: forge test
+        env:
+          FOUNDRY_PROFILE: test
+
+  suite-shipping:
+    # The shipping compiler settings. Only here does the deploy script's test confirm that the
+    # SeasonArc build is the pinned one, at its recorded address.
+    name: forge test (shipping settings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - name: Packages
+        run: npm ci
+      - name: forge-std v1.16.2
+        run: git clone --depth 1 --branch v1.16.2 https://github.com/foundry-rs/forge-std lib/forge-std
+      - name: Tests
+        run: forge test
+
+  checks:
+    name: model, traces, comment gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Economics figures match the model
+        run: python3 sim/economics.py --check
+      - name: Season traces match the model
+        # test/Season.t.sol replays these files; remake them and fail if any differ.
+        run: |
+          python3 sim/traces.py
+          git diff --exit-code -- test/data
+      - name: Comment gate
+        run: python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
+
+  cre:
+    name: CRE workflow (bun test, type check)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cre/workflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run typecheck
