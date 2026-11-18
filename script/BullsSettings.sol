@@ -150,7 +150,7 @@ library BullsSettings {
     /// @notice How often a variant draws. Standard is the shipped 72 hours. Weekly is for markets
     ///         that close (gold, stocks). Hourly and ThreeHourly are for automated players
     ///         (agents): a $1 ticket, 156 draws, up to ten tickets a wallet, and a field small
-    ///         enough to credit before the next draw (1,500 hourly, 5,000 three-hourly).
+    ///         enough to credit before the next draw (1,500 hourly, 4,500 three-hourly).
     enum Pace { Standard, Weekly, Hourly, ThreeHourly }
 
     function variants() internal pure returns (Variant[] memory v) {
@@ -191,7 +191,7 @@ library BullsSettings {
             p.maxPerWallet = 10;       // wallets cost an automated player nothing; the price limits play
             // A FIELD THE KEEPER CAN CREDIT BEFORE THE NEXT DRAW. One report a run, every three
             // minutes, is 20 an hour; a credit report looks at 100 tickets.
-            p.maxField = hourly ? 1_500 : 5_000;
+            p.maxField = hourly ? 1_500 : 4_500;
             // A STALL TIMEOUT OF TWO DAYS, well over the three-interval minimum, so a keeper
             // outage of a few hours does not let anyone close the game.
             p.t = BullsTF.Timings({

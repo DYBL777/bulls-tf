@@ -30,7 +30,7 @@ with `--force` after editing `src/`: a test run after an edit inside a function 
 pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
 `--force`. Under the test profile the fork
 tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 195
-passed and 5 skipped under either profile.
+passed and 6 skipped under either profile.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
 `vm.lastCallGas` (used by the gas tests) is deprecated. Its replacement, `lastFrameGas`, is not in
@@ -96,6 +96,64 @@ the winning band, not how many tickets were sold: a field of 10,000 tickets spre
 settles in two calls, and the full 111,111 in 3 to 19 depending on how thinly the crowd has spread
 itself (GAS.md). The highest prediction a ticket may carry is $1,000,000 for ETH and $100,000,000
 for BTC, which bounds how far the walk can have to look.
+
+## Choosing a field cap
+
+`MAX_FIELD` is the most tickets one draw accepts: 111,111 as shipped. It is set at deploy, cannot be
+changed afterwards, and the constructor accepts 1 to 1,111,110. A buyer who arrives when the draw is
+full gets `FieldFull` and can buy for the next draw. Any number of wallets can play across a
+season; the cap limits one draw. The fewest tickets a draw runs with (`MIN_FIELD`) and the most one
+wallet may hold in a draw (`MAX_TICKETS_PER_WALLET`) are set at deploy too. The cap is a limit, not a
+forecast: a game whose crowd stays below it runs and pays as that smaller crowd does.
+
+**Settling takes a few calls at any size; crediting takes one report per 100 tickets.** Measured on
+the mocks (GAS.md, "Settling"), no settlement call in the fields from 10,000 to 1,111,110 went above
+3.5 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
+ceiling), and the number of calls follows how thinly the crowd has spread itself, not the tickets
+sold. Crediting (`settleTickets`, which the keeper runs 100 tickets at a time) looks at every
+ticket, so it grows with the field. At the shipped CRE schedule, one report a run every 3 minutes:
+
+    tickets a draw   settlement calls            credit reports   settling, every 3 min   crediting, every 3 min
+    10,000           2                           100              6 minutes               5.0 hours
+    111,111          3 to 19                     1,112            9 to 57 minutes         55.6 hours
+    500,000          3 (crowd spread $50)        5,000            9 minutes               250 hours
+    1,111,110        3 to 9 measured, about      11,112           9 minutes to about      556 hours
+                     186 every ticket on its                      9.3 hours
+                     own cent (extrapolated)
+
+**How long each has.** Buying for the next draw opens when a draw has settled, and the next draw
+keeps its slot only if `PICK_CUTOFF + MIN_PICK_WINDOW` still lies ahead of it; otherwise it moves a
+whole `DRAW_INTERVAL` later. So settling has `DRAW_INTERVAL - PICK_CUTOFF - MIN_PICK_WINDOW`, 24 hours
+at the shipped timings, which every row above meets. Crediting has no deadline: winners can credit
+their own tickets (`settleTickets` is open to anyone) and claim at any time. But crediting that
+outlasts a draw interval leaves a backlog that grows draw after draw, so it decides how large a cap
+a keeper's schedule can serve.
+
+**The suggestion (not a rule of the contract):** a full draw at the cap should be credited within 70
+to 80% of a draw interval at the keeper's schedule, leaving 20 to 30% for settling, a missed run or
+a slow chain. At 72 hours and a run every 3 minutes the keeper sends about 1,430 credit reports a
+draw, 143,000 tickets; the shipped 111,111 is 78% of that. The agent paces in VARIANTS.md follow the
+same rule (1,500 hourly, 4,500 three-hourly, both 75%). CRE allows a run every 30 seconds, six
+times as many: about 860,000 tickets in 72 hours, so a cap near 650,000. Then set the cap above the
+largest crowd expected in a draw, so that the expected peak is 70 to 80% of it.
+
+**What a larger cap does to the money.** The figures below are a model (`sim/field_cap.py`, which
+runs `run()` from `sim/bulls.py`): the shipped settings, 30 draws, every draw full, one $10 ticket
+per wallet.
+
+    tickets   sales      back to players   treasury   top prize per winner   bottom prize per winner   peak pot
+    a draw    a season                                draw 1 to draw 30      draw 1 to draw 30
+    10,000    $3.0M      $2.4M (80.0%)     $600k      $100.80 to $796.90     $10.27 to $81.17          $663k
+    111,111   $33.3M     $26.7M (80.0%)    $6.7M      $100.72 to $796.27     $10.27 to $81.16          $7.4M
+    500,000   $150.0M    $120.0M (80.0%)   $30.0M     $100.80 to $796.90     $10.27 to $81.17          $33.2M
+    1,000,000 $300.0M    $240.0M (80.0%)   $60.0M     $100.80 to $796.90     $10.27 to $81.17          $66.3M
+
+- **The prize per winner hardly moves with the size of a steady crowd.** Every tier is a fixed
+  share of the field, so a bigger crowd has more winners, not bigger prizes.
+- **The pot held mid-season grows with the crowd**, to about $66M at 1,000,000 tickets a draw. That
+  is money in one contract, which is worth weighing against the audit and the keeper.
+- `sim/field_cap.py` takes any crowd size and season length (`python3 sim/field_cap.py 250000`,
+  `--draws 52`).
 
 ## Deploy
 

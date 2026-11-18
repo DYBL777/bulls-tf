@@ -3,6 +3,19 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.13
+
+The game's source is unchanged; the settings script, a test, a model and the docs changed.
+
+- **The three-hourly agent cap was more than the keeper could credit with room to spare.**
+  PROBLEM: 5,000 tickets is 83% of the about 6,000 a keeper running every 3 minutes credits in
+  three hours. SOLUTION: 4,500 (75%), the same margin as the other paces; OPERATIONS, "Choosing a
+  field cap", gives the rule.
+- **Nothing in the repo measured a draw above the shipped cap.** PROBLEM: the contract accepts a
+  cap up to 1,111,110, but the largest field measured was 111,111. SOLUTION: `test/gas/BigField.t.sol`
+  settles whole draws of 250,000, 500,000 and 1,111,110 tickets, and 555,555 each on its own cent,
+  run by hand; `sim/field_cap.py` models a season at any cap.
+
 ## 0.3.12
 
 The game's source is unchanged; the settings script, the tests and the two pages changed.
@@ -356,6 +369,8 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.13: OPERATIONS gains "Choosing a field cap" (settling and crediting times, the 70 to 80% rule,
+  the model's figures); GAS.md gains the large-field rows; README, SECURITY and VARIANTS updated.
 - 0.3.12: VARIANTS.md added; README, OPERATIONS and SECURITY updated for it. A GitHub workflow runs
   both suites, the model checks, the comment lint and the CRE workflow's tests on every push to main.
 - 0.3.11: `cre/README.md` lists two things for the first simulator runs to confirm (the wording

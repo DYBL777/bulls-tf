@@ -36,7 +36,7 @@ settles a draw at a price of its own size.
 
 BullsETHtf-1h and BullsETHtf-3h are paced for automated players: a draw every hour or every three
 hours, a $1 ticket, 156 draws (a season of 6.5 or 19.5 days), up to ten tickets a wallet and at most
-1,500 or 5,000 tickets a draw. Picks close 10 or 30 minutes before the draw. The same timings suit
+1,500 or 4,500 tickets a draw. Picks close 10 or 30 minutes before the draw. The same timings suit
 the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, draw after draw.
 
 - Wallets cost an automated player nothing, so a limit per wallet does not limit play; the ticket
@@ -47,9 +47,10 @@ the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, dra
   game does not read.
 - Predictions are public as soon as they are bought (KNOWN_ISSUES 9), and an automated player reads
   them: the last buyer before the cutoff sees the whole field.
-- The field caps keep crediting inside one draw. A keeper sends one report a run; at a run every
-  three minutes that is 20 an hour, and a credit report looks at 100 tickets, so 1,500 tickets an
-  hour (or 5,000 every three hours) leaves room for the settle reports too. Winners can also claim
+- The field caps are about 75% of what the keeper can credit in one draw (OPERATIONS, "Choosing a
+  field cap"). A keeper sends one report a run; at a run every three minutes that is 20 an hour,
+  and a credit report looks at 100 tickets, so about 2,000 tickets an hour or 6,000 every three
+  hours; 1,500 and 4,500 leave room for the settle reports and a missed run. Winners can also claim
   for themselves.
 - A $1 ticket suits L2s, where buying a ticket costs a small part of it in gas.
 

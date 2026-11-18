@@ -51,12 +51,24 @@ read takes the extra hop and the bounds come from a second contract.
 | 111,111 | sd $200 | 8 | 3,425,503 |
 | 111,111 | every ticket on its own cent | 19 | 3,383,593 |
 | 100 | 95 tickets parked at the ceiling | 2 | 6,800,710 |
+| 250,000 | sd $50 | 3 | 3,429,935 |
+| 500,000 | sd $50 | 3 | 3,429,935 |
+| 555,555 | every ticket on its own cent | 93 | 3,383,601 |
+| 1,111,110 | sd $50 | 3 | 3,429,935 |
+| 1,111,110 | sd $200 | 9 | 3,428,668 |
 
 The 10,000-ticket case measured both ways, isolated and cold-marked, gives 3,464,975 and
 3,431,040 for the heaviest call, so the field-cap figures from the cold-marked method stand
 within about 1% of what separate transactions would show. After each field-cap settlement the test
 also reads every ticket's tier back against the winner counts and checks the books, outside the
 measured calls.
+
+The rows from 250,000 up are `test/gas/BigField.t.sol`: the shipped ETH settings with the cap raised
+to the contract's ceiling of 1,111,110, the same cold-marked method, and the prizes owed checked
+against the winner counts after each draw. A bigger field needs more calls, not bigger ones. A field
+of 1,111,110 each on its own cent did not complete on a test machine with 7 GB of memory; from the
+555,555 row it would take about 186 calls. OPERATIONS, "Choosing a field cap", turns the calls into
+time at the keeper's schedule.
 
 The work follows the distinct predictions inside the winning band, not the tickets sold. The
 heaviest case per ticket is a crowd that has spread itself thin: 111,111 tickets each on its own
@@ -69,3 +81,4 @@ Arbitrum One.
 
     FOUNDRY_PROFILE=gas forge test -vv
     FOUNDRY_PROFILE=gaslarge forge test -vv
+    BIG_FIELD=true FOUNDRY_PROFILE=gaslarge forge test --match-path test/gas/BigField.t.sol --threads 1 -vv

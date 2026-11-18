@@ -129,7 +129,7 @@ The design and the mechanisms are the author's. AI was the researcher, the econo
 the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
 before the next began. So the tests are the evidence:
 
-- 195 tests across 18 suites, zero failures, on forge 1.5.1 and 1.8.1, and 25 more for the CRE
+- 195 tests across 19 suites, zero failures, on forge 1.5.1 and 1.8.1, and 25 more for the CRE
   workflow (`bun test`).
 - The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
   its own model through every draw of them.

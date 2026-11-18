@@ -31,7 +31,7 @@ jobs:
         run: npm ci
       - name: forge-std v1.16.2
         run: git clone --depth 1 --branch v1.16.2 https://github.com/foundry-rs/forge-std lib/forge-std
-      - name: Tests (the 5 fork tests are skipped without an RPC URL)
+      - name: Tests (the fork tests skip without an RPC URL, the gas tests outside their own profiles)
         run: forge test
         env:
           FOUNDRY_PROFILE: test
