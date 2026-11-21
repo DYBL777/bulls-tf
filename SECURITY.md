@@ -1,9 +1,9 @@
 # Security
 
-**This code is unaudited and is not deployed.** No third party has reviewed it, there is no
-mainnet or testnet deployment, and the licence does not permit production use before
-1 February 2030. There is no bug bounty, and no funds are at risk anywhere, because nothing is
-live.
+**This code is unaudited and is not on mainnet.** No third party has reviewed it. It has run only
+on Base Sepolia, a test network, with test tokens ([SEPOLIA_TESTS.md](SEPOLIA_TESTS.md)), and the
+licence does not permit production use before 1 February 2030. There is no bug bounty, and no real
+funds are at risk anywhere, because nothing is live on a main network.
 
 If you find a flaw, please write to dybl7@proton.me rather than publishing it first. A reply may
 take a few days. What is offered in return is credit, said plainly rather than as a formality.
@@ -70,7 +70,7 @@ Each claim in the README, and the test that checks it.
 | When players only leave, no draw's prize per ticket falls, at any allowed opening | `test/Opening.t.sol` (`testFuzz_playersLeavingDoNotLowerThePrizePerTicket`, `test_aGrowingCrowdDoesNotLowerThePrizePerTicket`) |
 | At 35%, a 5% shrink a draw has no draw sized below the one before | `test/Opening.t.sol` (`test_theShippedOpeningCarriesAFivePercentShrink`, `test_theHighestOpeningAShrinkingCrowdAllows`) |
 | The constructor refuses a token, feed or library link with no code | `test/Constructor.t.sol` (`test_everyCalledAddressMustHoldCode`) |
-| The deploy script ships the right settings on each chain and refuses a wrong feed | `test/Scripts.t.sol` (`test_deployOnBaseShipsBullsETHtf`, `test_deployOnArbitrumShipsBullsBTCtf`, `test_deployOnBaseSepoliaShipsTheDemo`, `test_deployRefusesTheWrongFeedAndOtherChains`) |
+| The deploy script ships the right settings on each chain and refuses a wrong feed | `test/Scripts.t.sol` (`test_deployOnBaseShipsBullsETHtf`, `test_deployOnArbitrumShipsBullsBTCtf`, `test_deployOnBaseSepoliaShipsTheDemo`, `test_deployRefusesTheWrongFeedAndOtherChains`); against the live chains, `test/fork/Fork.t.sol` |
 | The CRE receiver accepts reports only from its forwarder, for its own chain and the three jobs, and can pin a workflow's owner and ID | `test/Receiver.t.sol` (`test_onlyTheForwarderMaySend`, `test_aReportForAnotherChainIsRefused`, `test_anUnknownActionOrAnOversizeRoundIsRefused`, `test_theWorkflowPinChecksTheIdAndTheOwnerFromTheMetadata`) |
 | A whole 30-draw season runs on receiver reports alone, crediting exactly the winners, and no report unbalances the books | `test/Receiver.t.sol` (`test_aWholeSeasonRunsOnReportsAlone`, `testFuzz_anyReportInAnyStateLeavesTheBooksBalanced`) |
 | Behind Chainlink's own forwarder (1.3.0, which checks ERC-165, and 1.2.0) the receiver is delivered to, reads the workflow's ID and owner where the forwarder puts them, and runs a draw to the end; the worst credit report fits CRE's gas limit | `test/Forwarder.t.sol` (`test_aDrawRunsToTheEndThroughChainlinksForwarder`, `test_theWorkflowPinsReadTheRealMetadata`, `test_theOlderForwarderDeliversToo`, `test_theWorstCreditReportFitsThroughTheForwarder`) |

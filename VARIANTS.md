@@ -16,13 +16,17 @@ chain without one, the check is off).
 | BullsBNBtf | BNB / USD | Base, Arbitrum One, Ethereum | one cent | every 72 hours | settings only |
 | BullsSOLtf | SOL / USD | Base, Arbitrum One, Ethereum | one cent | every 72 hours | settings only |
 | BullsGOLDtf | XAU / USD | Arbitrum One, Ethereum; Base | one cent | weekly | settings only |
-| BullsNVDAtf | NVDA / USD | Base | one cent | weekly | settings only |
-| BullsTSLAtf | TSLA / USD | Base | one cent | weekly | settings only |
-| BullsAAPLtf | AAPL / USD | Base | one cent | weekly | settings only |
-| BullsSPYtf | SPY / USD | Base | one cent | weekly | settings only |
-| BullsQQQtf | QQQ / USD | Base | one cent | weekly | settings only |
+| BullsNVDAtf | NVDA / USD | not yet chosen | one cent | weekly | settings only |
+| BullsTSLAtf | TSLA / USD | not yet chosen | one cent | weekly | settings only |
+| BullsAAPLtf | AAPL / USD | not yet chosen | one cent | weekly | settings only |
+| BullsSPYtf | SPY / USD | not yet chosen | one cent | weekly | settings only |
+| BullsQQQtf | QQQ / USD | not yet chosen | one cent | weekly | settings only |
 | BullsETHtf-1h | ETH / USD | Base, Arbitrum One | one cent | hourly, $1 ticket | settings only |
 | BullsETHtf-3h | ETH / USD | Base, Arbitrum One | one cent | every 3 hours, $1 ticket | settings only |
+
+For the stock variants Chainlink publishes several feeds per stock, on different chains and
+answering different questions (the share in market hours, the share around the clock, the price of a
+particular tokenized share); which feed and chain each variant reads is not yet chosen.
 
 Every variant takes predictions up to $1,000,000 (BullsBTCtf up to $100,000,000) and keeps the
 shipped money rules: 20% treasury, winners the closest 10%, and except for the agent variants a $10
@@ -36,7 +40,9 @@ settles a draw at a price of its own size.
 
 BullsETHtf-1h and BullsETHtf-3h are paced for automated players: a draw every hour or every three
 hours, a $1 ticket, 156 draws (a season of 6.5 or 19.5 days), up to ten tickets a wallet and at most
-1,500 or 4,500 tickets a draw. Picks close 10 or 30 minutes before the draw. The same timings suit
+1,500 or 4,500 tickets a draw. Hourly: picks close 20 minutes before the draw and a draw keeps at
+least 20 minutes of buying, which leaves the keeper 20 minutes after each slot to settle before the
+next draw moves an hour. Three-hourly: 30 minutes, an hour, and 90 minutes. The same timings suit
 the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, draw after draw.
 
 - Wallets cost an automated player nothing, so a limit per wallet does not limit play; the ticket

@@ -196,8 +196,8 @@ library BullsSettings {
             // outage of a few hours does not let anyone close the game.
             p.t = BullsTF.Timings({
                 drawInterval: hourly ? 1 hours : 3 hours,
-                pickCutoff: hourly ? 10 minutes : 30 minutes,
-                minPickWindow: hourly ? 30 minutes : 1 hours,
+                pickCutoff: hourly ? 20 minutes : 30 minutes,
+                minPickWindow: hourly ? 20 minutes : 1 hours,
                 stallTimeout: 2 days,
                 buyHaltAfter: 1 days
             });

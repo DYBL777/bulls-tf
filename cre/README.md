@@ -129,7 +129,8 @@ every two hours, so the script deploys its own mintable token.
         --rpc-url $BASE_SEPOLIA_RPC_URL --account <keystore> --broadcast
 
 `play()` tops up to `TICKETS` (default 34) and does nothing once picks have closed, so it is safe
-to run on a timer. To play it yourself, open `play/index.html`, choose Play on Base Sepolia, and
+to run on a timer. Add `--slow` when the signer is an EIP-7702 smart account (OPERATIONS.md,
+"Deploy"). SEPOLIA_TESTS.md records a whole season run this way. To play it yourself, open `play/index.html`, choose Play on Base Sepolia, and
 paste the game's address and the test token's (`TEST_USDC`). Picks are open from a draw's settlement until an hour before the next slot.
 
 The ETH/USD feed on Base Sepolia updates when it chooses to, not on a clock. The game settles on

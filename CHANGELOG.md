@@ -3,6 +3,21 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.14
+
+The game's source is unchanged; the deploy script, one variant's settings, a fork test and the
+docs changed.
+
+- **The deploy script could not deploy to Base.** PROBLEM: it read the feed and the sequencer
+  feed in forge's local EVM, which follows the paris build setting, and Base's ETH/USD feed code
+  now uses newer instructions, so the run stopped with `NotActivated` before anything was sent.
+  SOLUTION: those reads go through the chain's node (`eth_call`), and the game's bytecode stays
+  paris; `test/fork/Fork.t.sol` now runs the script's checks and deployment on Base, Arbitrum One
+  and Base Sepolia.
+- **The hourly agent variant's picks closed 10 minutes before the draw.** PROBLEM: a short cutoff
+  for automated players. SOLUTION: picks close 20 minutes before (`script/BullsSettings.sol`), with
+  the shortest buying window cut from 30 to 20 minutes so the keeper keeps 20 minutes to settle.
+
 ## 0.3.13
 
 The game's source is unchanged; the settings script, a test, a model and the docs changed.
@@ -369,6 +384,13 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.14: SEPOLIA_TESTS.md added (the Base Sepolia season, a receiver-driven draw and a stall close,
+  and the mainnet deploy rehearsal, with transactions); README and SECURITY status updated;
+  SeasonArc's folder refreshed from upstream commit `2b37e72` (documents and tests only;
+  `src/SeasonArc.sol` is unchanged, so the build and its address are too); VARIANTS no longer names
+  Base for the stock variants, whose feed and chain are not yet chosen; OPERATIONS: the keeper
+  script runs with `--evm-version cancun`, and `--slow` for a smart-account signer; cre/README
+  likewise.
 - 0.3.13: OPERATIONS gains "Choosing a field cap" (settling and crediting times, the 70 to 80% rule,
   the model's figures); GAS.md gains the large-field rows; README, SECURITY and VARIANTS updated.
 - 0.3.12: VARIANTS.md added; README, OPERATIONS and SECURITY updated for it. A GitHub workflow runs

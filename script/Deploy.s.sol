@@ -57,11 +57,17 @@ contract Deploy is Script {
             revert("Deploy: no shipped settings for this chain");
         }
         // The feed is fixed for the life of the contract, so check it is the one intended.
-        AggregatorV3Interface feed = AggregatorV3Interface(p.priceFeed);
-        require(keccak256(bytes(feed.description())) == keccak256(bytes(want)), "Deploy: wrong feed");
-        require(feed.decimals() == 8, "Deploy: feed decimals");
+        string memory desc = abi.decode(
+            _read(p.priceFeed, abi.encodeCall(AggregatorV3Interface.description, ())), (string)
+        );
+        require(keccak256(bytes(desc)) == keccak256(bytes(want)), "Deploy: wrong feed");
+        uint8 dec = abi.decode(_read(p.priceFeed, abi.encodeCall(AggregatorV3Interface.decimals, ())), (uint8));
+        require(dec == 8, "Deploy: feed decimals");
         if (p.sequencerFeed != address(0)) {
-            (, int256 up, , , ) = AggregatorV3Interface(p.sequencerFeed).latestRoundData();
+            (, int256 up, , , ) = abi.decode(
+                _read(p.sequencerFeed, abi.encodeCall(AggregatorV3Interface.latestRoundData, ())),
+                (uint80, int256, uint256, uint256, uint80)
+            );
             require(up == 0, "Deploy: sequencer reports down");
         }
 
@@ -70,6 +76,24 @@ contract Deploy is Script {
         g = BullsSettings.deploy(p);
         vm.stopBroadcast();
         _checkLink(address(g));
+    }
+
+    /// @notice Reads `target` with `data`. Against a live chain the node runs the call (eth_call),
+    ///         not forge's local EVM: the local EVM follows this build's evm_version (paris), and
+    ///         some of Chainlink's current feed code uses instructions newer than paris (Base's
+    ///         ETH / USD aggregator does), which the local EVM refuses with NotActivated. With no
+    ///         chain behind the script (the tests), the call runs locally.
+    function _read(address target, bytes memory data) internal virtual returns (bytes memory) {
+        try vm.activeFork() returns (uint256) {
+            string memory params = string.concat(
+                '[{"to":"', vm.toString(target), '","data":"', vm.toString(data), '"},"latest"]'
+            );
+            return vm.rpc("eth_call", params);
+        } catch {
+            (bool ok, bytes memory ret) = target.staticcall(data);
+            require(ok, "Deploy: a pre-flight read failed");
+            return ret;
+        }
     }
 
     /// @notice Where this build places SeasonArc.

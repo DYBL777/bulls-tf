@@ -7,6 +7,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {BullsTF, IAggregatorBounds, IAggregatorProxy} from "../../src/BullsTF.sol";
 import {BullsSettings} from "../../script/BullsSettings.sol";
 import {BullsHarness} from "../Pinned.t.sol";
+import {DeployUnlinked} from "../Scripts.t.sol";
 
 /**
  * @notice Against the real chains. Each test reads its RPC URL from the environment
@@ -17,7 +18,8 @@ import {BullsHarness} from "../Pinned.t.sol";
  *         What it checks: the shipped feed, sequencer and USDC addresses are what the settings
  *         say they are; the pinned read picks the first real round at or after a slot, using the
  *         feed's real round ids; the answer bounds come from the aggregator behind the proxy and a
- *         real answer sits inside them; tickets can be bought with real USDC.
+ *         real answer sits inside them; tickets can be bought with real USDC; the deploy
+ *         script's checks of the feed and sequencer pass when made through the node.
  */
 contract ForkTest is Test {
     function _fork(string memory env) internal returns (bool) {
@@ -87,6 +89,13 @@ contract ForkTest is Test {
         assertEq(IERC20Metadata(p.usdc).balanceOf(address(g)), 10e6);
         (, , bool ok) = g.solvency();
         assertTrue(ok);
+
+        // The deploy script's own checks of the feed and sequencer, made through the node
+        // (eth_call) as they are against a live chain, and the deployment that follows. The
+        // build and link checks are tested in Scripts.t.sol.
+        vm.setEnv("BENEFICIARY", vm.toString(makeAddr("beneficiary")));
+        BullsTF d = new DeployUnlinked().run();
+        assertEq(address(d.PRICE_FEED()), p.priceFeed, "the script deployed the shipped feed");
     }
 
     function test_fork_base_BullsETHtf() public {

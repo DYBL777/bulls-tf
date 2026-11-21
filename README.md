@@ -9,7 +9,7 @@ everything that is left.
     BullsBTCtf   BTC/USD on Arbitrum One, predictions to the dollar
     demo         BullsETHtf on Base Sepolia (a test network), sized for a small group
 
-Pre-testnet. Not deployed, not audited. The full status is near the end.
+Tested on Base Sepolia. Not audited, not on mainnet. The full status is near the end.
 
 ## Why it exists
 
@@ -93,8 +93,11 @@ share is handed to SeasonArc so the arc aims at the pot the game will actually h
 **Linked, not compiled in.** The game calls one deployed copy of SeasonArc by DELEGATECALL, and the
 constructor refuses a link with no code behind it. The copy here, at
 `lib/dybl-primitives/sizing/season-arc`, is SeasonArc 1.1.6, identical to `sizing/season-arc` at
-commit `23c0357` of [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives), with its
-own [README](lib/dybl-primitives/sizing/season-arc/README.md), tests and known issues.
+commit `2b37e72` of [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives) (its
+`src/SeasonArc.sol` unchanged since `23c0357`), with its own
+[README](lib/dybl-primitives/sizing/season-arc/README.md), tests and known issues. On Base Sepolia
+the game links the copy at `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, which Lettery TF links too
+(SEPOLIA_TESTS.md).
 
 ## How a season plays
 
@@ -170,13 +173,19 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
     VARIANTS.md                the same game on other assets, chains and paces: crypto, gold, stocks, agents
     ECONOMICS.md               how money moves across a season, and the late-draw raid
     OPERATIONS.md, GAS.md      settings, rules in full, deploying and running it, what each call costs
+    SEPOLIA_TESTS.md           what was run on Base Sepolia, with every transaction findable
     CHANGELOG.md, SECURITY.md  every version that changed the code; trust, the claims and their tests
 
 ## Status
 
-NOT DEPLOYED, NOT AUDITED. No mainnet or testnet address yet, no season run against a live feed,
-and nobody outside has reviewed the code. The play page has been run against the game on a local
-chain only. The licence does not grant production use
+TESTED ON BASE SEPOLIA. NOT AUDITED, NOT ON MAINNET. A whole fast season has run on Base Sepolia
+against Chainlink's live ETH/USD feed, every draw settled with `script/Settle.s.sol`; the
+transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork tests run the shipped
+settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC included. A second
+game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
+forwarder, and then closed as stalled. The CRE keeper has not yet run on a CRE network, nobody
+outside has reviewed the code, and the play page has been run against the game on a local chain
+only. The licence does not grant production use
 before 1 February 2030, so this is published to be read, audited and run against a test network.
 Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 

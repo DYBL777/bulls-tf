@@ -161,7 +161,11 @@ per wallet.
 Arbitrum One (42161), the demo on Base Sepolia (84532). The demo needs test USDC, which Circle's
 faucet gives out, and has no sequencer feed to check. The script reads `BENEFICIARY` from the
 environment, checks that the feed's description and decimals are what the settings expect and,
-where there is one, that the sequencer reports up, and only then deploys. SeasonArc is an
+where there is one, that the sequencer reports up, and only then deploys. It asks the chain's node
+to make those three reads (`eth_call`) rather than making them in forge's local EVM: the local EVM
+follows this build's `evm_version` (paris), and some of Chainlink's current feed code uses newer
+instructions, which the local EVM refuses with `NotActivated` (Base's ETH/USD feed did in November
+2026). The game's own bytecode stays paris; only these reads leave the local EVM. SeasonArc is an
 external library: forge places it through the deterministic CREATE2 deployer in the same
 broadcast, and the script then checks that SeasonArc is at the address this build places it,
 that its code there carries the pinned instructions, and that the game is linked to it.
@@ -185,7 +189,10 @@ library's old build when only these settings changed.
 
 Every `--broadcast` command in this file also needs a signer: `--account <name>` (a keystore
 imported with `cast wallet import`), `--ledger`, or `--private-key`. `--verify` needs the
-explorer's API key, in `ETHERSCAN_API_KEY` or `--etherscan-api-key`.
+explorer's API key, in `ETHERSCAN_API_KEY` or `--etherscan-api-key`. A wallet that is an EIP-7702
+"smart account" (MetaMask offers this) may have only one transaction pending at a time; Base
+Sepolia refused the rest with "in-flight transaction limit reached for delegated accounts". Add
+`--slow`, which sends each transaction only after the one before it is mined.
 
 Before broadcasting, read `script/BullsSettings.sol` once more. Nothing in it can be changed after
 deploy.
@@ -263,7 +270,15 @@ draw one can run.
 
 **Settle.** Once the slot has passed, anyone runs:
 
-    GAME=0x... forge script script/Settle.s.sol --sig "settle()" --rpc-url <rpc> --broadcast
+    GAME=0x... forge script script/Settle.s.sol --sig "settle()" --rpc-url <rpc> --broadcast --evm-version cancun
+
+`--evm-version cancun` is for forge's local run of the script, not for anything deployed: the
+script and the settlement it rehearses read the price feed, and some of Chainlink's current feed
+code uses instructions newer than the paris setting in `foundry.toml`, which forge's local EVM then
+refuses with `NotActivated` before anything is sent. Without the flag, `settle()` against Base's
+ETH/USD feed failed that way in November 2026; with it, it found the right round. The keeper script
+deploys nothing, so building it for cancun changes no deployed code; run `forge clean` before the
+next deploy, as "Deploy" says. The same flag goes on the other commands in this section.
 
 It finds the first feed round at or after the slot by walking back from the latest round, calls
 `settleDraw` with it, and calls `continueSettle` until the walk has finished. The search goes back
@@ -277,7 +292,7 @@ ten minutes is enough; running it more often costs nothing but the calls it make
 **Credit.** Winners are credited by `settleTickets`. The script credits the winners and refunds in a
 range of ticket ids and skips the rest, whose crediting would pay nothing:
 
-    GAME=0x... forge script script/Settle.s.sol --sig "credit(uint256,uint256)" <from> <to> --rpc-url <rpc> --broadcast
+    GAME=0x... forge script script/Settle.s.sol --sig "credit(uint256,uint256)" <from> <to> --rpc-url <rpc> --broadcast --evm-version cancun
 
 A draw's tickets have consecutive ids: its first and last are in its `TicketBought` events. The
 script reads each ticket before deciding, about three reads a ticket, so a large draw goes faster
@@ -295,7 +310,7 @@ aggregator round in the low 64; walk that phase's rounds with `getRoundData` to 
 `updatedAt` is at or after the slot, and settle with it. It is accepted only if it was published
 before the current phase's first round (round 1 of that phase):
 
-    GAME=0x... forge script script/Settle.s.sol --sig "settleWith(uint80)" <roundId> --rpc-url <rpc> --broadcast
+    GAME=0x... forge script script/Settle.s.sol --sig "settleWith(uint80)" <roundId> --rpc-url <rpc> --broadcast --evm-version cancun
 
 If neither phase has an acceptable round, the draw cannot settle (KNOWN_ISSUES 6) and the game can
 be closed 14 days after the slot.
