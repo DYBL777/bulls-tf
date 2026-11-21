@@ -207,6 +207,13 @@ code{font-family:var(--mono);font-size:.92em}
 
   <div class="tiles" id="wTiles"></div>
 
+  <div class="card section" id="wPriceCard" hidden>
+    <div class="headrow"><h3>ETH now <span class="note" style="font-weight:400">Chainlink ETH / USD, the price the game settles on</span></h3>
+      <div class="settled" style="margin:0"><span class="p" id="wNow">?</span><span class="chg" id="wNowChg"></span></div></div>
+    <svg class="chart" id="wChart" viewBox="0 0 720 200" role="img" aria-label="ETH price from the Chainlink feed"></svg>
+    <p class="note" id="wChartNote" style="margin-top:6px">Loading the feed's recent prices.</p>
+  </div>
+
   <div class="grid">
     <div class="card ticket">
       <h2>Your prediction</h2>
@@ -842,17 +849,19 @@ async function deployBlock(){
   return W.deploy;
 }
 // Every ticket ever bought, read from the game's TicketBought records in chunks the node accepts.
+// Some public nodes accept only a small range per request (Base Sepolia's own node: 200 blocks), so
+// the chunk halves on a refusal, down to 100 blocks, and the size that worked is kept for later reads.
 async function syncLogs(){
   const latest = await W.provider.getBlockNumber();
   let from = W.logTo >= 0 ? W.logTo + 1 : await deployBlock();
-  let span = 9000;
+  let span = W.logSpan || 2000;
   while(from <= latest){
     const to = Math.min(latest, from + span - 1);
     try{
       const got = await W.game.queryFilter(W.game.filters.TicketBought(), from, to);
       for(const l of got) W.logs.push({ id: l.args.ticket, player: l.args.player.toLowerCase(), epoch: Number(l.args.epoch), pred: l.args.prediction, price: l.args.price });
-      W.logTo = to; from = to + 1;
-    }catch(e){ if(span <= 500) throw e; span = Math.floor(span / 2); }
+      W.logTo = to; from = to + 1; W.logSpan = span;
+    }catch(e){ if(span <= 100) throw e; span = Math.max(100, Math.floor(span / 2)); }
   }
 }
 async function epoch(id, fresh){
@@ -920,8 +929,10 @@ async function refreshOnce(){
     W.st.canStall = W.st.phase === 1 ? await safe(g.closeStalledGame.staticCall().then(() => true), false) : false;
     W.st.canSweep = W.st.phase === 3 && sweep > 0n && !pl.sweepClaimed ? await safe(g.claimSweep.staticCall().then(() => true), false) : false;
     W.st.step = await nextStep();
+    addPoint(latest);
     renderW();
     await renderDraws(); await renderBoardW();
+    renderChartW(); loadChart();
   }catch(e){ $("wStatus").textContent = "Couldn't read the game: " + why(e); }
 }
 async function nextStep(){
@@ -961,7 +972,7 @@ function renderW(){
   const open = st.phase === 1 && now < st.closeAt;
   const inThis = pl && Number(pl.lastEpoch) === st.epoch ? Number(pl.epochTickets) : 0;
   $("wTiles").innerHTML = tilesHTML([
-    ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets in` : ""), "gold"],
+    ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets from ${nf(new Set(W.logs.filter(l => l.epoch === st.epoch).map(l => l.player)).size)} players` : ""), "gold"],
     ["Prize pot", money(usdcN(st.pot)), "held for prizes", ""],
     ["Picks close in", `<span id="wClock">-</span>`, e ? "draw at " + new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "", ""],
     ["Your ticket price", money(usdcN(st.quote)), st.quote > k.ticket ? "late-entry price" : `${inThis} of ${k.perWallet} tickets this draw`, ""],
@@ -975,7 +986,7 @@ function renderW(){
   const canBuy = open && inThis < Number(k.perWallet);
   $("wBuy").disabled = !canBuy;
   $("wBuy").textContent = `Buy ticket (${money(usdcN(st.quote))})`;
-  $("wTicketSub").textContent = st.phase === 0 ? "The game hasn't started." : st.phase === 3 ? "The season is over." : open ? "Where will ETH be at the draw? Picks close a day before it." : "Picks are closed for this draw.";
+  $("wTicketSub").textContent = st.phase === 0 ? "The game hasn't started." : st.phase === 3 ? "The season is over." : open ? `Where will ETH be at the draw? Picks close ${cutoffText()} before it.` : "Picks are closed for this draw.";
   // The draw card: the last settled draw's price, or the open draw.
   const lastSettled = W.lastSettled;
   $("wDrawTitle").textContent = st.phase === 2 ? `Draw ${st.draw}, settling` : (lastSettled ? `Draw ${lastSettled.draw} settled` : "The draw");
@@ -994,6 +1005,77 @@ function renderW(){
   }).join("");
   $("wMine").innerHTML = `<thead><tr><th>Draw</th><th>Your prediction</th><th>Price at the draw</th><th>Off by</th><th>Result</th><th>Paid</th><th>Won</th><th>Credit</th></tr></thead><tbody>${rows || `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No tickets yet.</td></tr>`}</tbody>`;
 }
+function cutoffText(){
+  const st = W.st; if(!st || !st.cur) return "shortly";
+  const s = st.cur.slot - st.closeAt; if(s <= 0) return "shortly";
+  return s >= 86400 ? `${+(s / 86400).toFixed(1)} days` : s >= 3600 ? `${+(s / 3600).toFixed(1)} hours` : `${Math.round(s / 60)} minutes`;
+}
+// ── Live price: the game's own Chainlink feed, read through the wallet ─────────────
+W.chart = []; W.chartLoading = false;
+async function loadChart(){
+  if(W.chartLoading || W.chartLoaded) return; W.chartLoading = true;
+  try{
+    const latest = await W.feed.latestRoundData();
+    let id = latest.roundId; const pts = [{ id, t: Number(latest.updatedAt), p: feedUsd(latest.answer) }];
+    const cutoff = Number(latest.updatedAt) - 3 * 3600;   // about three hours back
+    for(let batch = 0; batch < 12; batch++){
+      const ids = []; for(let i = 1; i <= 15; i++) ids.push(id - BigInt(i));
+      const got = await Promise.all(ids.map(r => safe(W.feed.getRoundData(r), null)));
+      let stop = false;
+      for(let i = 0; i < got.length; i++){
+        const r = got[i]; if(!r || r.updatedAt === 0n){ stop = true; break; }
+        pts.push({ id: ids[i], t: Number(r.updatedAt), p: feedUsd(r.answer) });
+        if(Number(r.updatedAt) < cutoff){ stop = true; break; }
+      }
+      id = ids[ids.length - 1];
+      if(stop) break;
+    }
+    const seen = new Set(pts.map(q => q.t));
+    W.chart = pts.concat(W.chart.filter(q => !seen.has(q.t))).sort((a, b) => a.t - b.t);
+    W.chartLoaded = true;
+  }catch(e){ /* the chart is a convenience; the game works without it */ }
+  W.chartLoading = false; renderChartW();
+}
+function addPoint(latest){
+  if(!latest) return; const t = Number(latest.updatedAt), last = W.chart[W.chart.length - 1];
+  if(!last || t > last.t){ W.chart.push({ id: latest.roundId, t, p: feedUsd(latest.answer) }); if(W.chart.length > 600) W.chart.shift(); }
+}
+function renderChartW(){
+  const card = $("wPriceCard"); if(!W.st) return; card.hidden = false;
+  const st = W.st, pts = W.chart;
+  if(st.latest){
+    const now = feedUsd(st.latest.answer); $("wNow").textContent = px(now);
+    const ref = W.lastSettled ? feedUsd(W.lastSettled.price) : null;
+    $("wNowChg").innerHTML = ref ? chg(ref, now) + ` since draw ${W.lastSettled.draw}` : "";
+  }
+  const svg = $("wChart");
+  if(pts.length < 2){ svg.innerHTML = ""; return; }
+  const Wd = Math.max(300, Math.round(svg.parentElement.clientWidth - 36) || 720), H = Wd < 520 ? 170 : 200, L = 62, R = 10, T = 10, B = 26;
+  const t0 = pts[0].t, tNow = Math.max(pts[pts.length - 1].t, chainNow());
+  // Run the time axis on to the open draw, so its picks close and draw lines sit ahead of the price.
+  const t1 = st.phase === 1 && st.cur && st.cur.slot > tNow && st.cur.slot - tNow < 4 * 3600 ? st.cur.slot + 120 : tNow;
+  let lo = Math.min(...pts.map(q => q.p)), hi = Math.max(...pts.map(q => q.p));
+  const pad = Math.max((hi - lo) * 0.15, hi * 0.0005); lo -= pad; hi += pad;
+  const X = t => L + (t - t0) / Math.max(1, t1 - t0) * (Wd - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let g = "";
+  for(let i = 0; i <= 3; i++){ const v = lo + (hi - lo) * i / 3; g += `<line x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${"$" + v.toFixed(2)}</text>`; }
+  const hhmm = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  for(let i = 0; i <= 3; i++){ const t = t0 + (t1 - t0) * i / 3; g += `<text x="${X(t)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 3 ? "end" : "middle"}">${hhmm(t)}</text>`; }
+  // The open draw's picks close and draw time, when they fall inside the chart.
+  if(st.cur && st.phase === 1){
+    for(const [t, label, col] of [[st.closeAt, "picks close", "var(--muted)"], [st.cur.slot, "draw", "var(--gold)"]]){
+      if(t >= t0 && t <= t1) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-dasharray="4 4"/><text x="${X(t) - 4}" y="${T + 10}" text-anchor="end" style="fill:${col}">${label}</text>`;
+    }
+  }
+  if(W.lastSettled && W.lastSettled.slot >= t0){
+    const ls = W.lastSettled; g += `<circle cx="${X(ls.slot)}" cy="${Y(feedUsd(ls.price))}" r="4" fill="var(--gold)"><title>Draw ${ls.draw} settled at ${px(feedUsd(ls.price))}</title></circle>`;
+  }
+  const d = pts.map((q, i) => (i ? "L" : "M") + X(q.t).toFixed(1) + " " + Y(q.p).toFixed(1)).join(" ");
+  g += `<path d="${d}" fill="none" stroke="var(--pick)" stroke-width="2"/>`;
+  const last = pts[pts.length - 1]; g += `<circle cx="${X(last.t)}" cy="${Y(last.p)}" r="3.5" fill="var(--ink)"/>`;
+  svg.setAttribute("viewBox", `0 0 ${Wd} ${H}`); svg.innerHTML = g;
+  $("wChartNote").textContent = `${pts.length} price updates from the feed since ${hhmm(pts[0].t)}; the latest at ${hhmm(last.t)}. Refreshes every 15 seconds.`;
+}
 function creditable(){ return (W.mine || []).filter(r => !r.settled && (r.status === 3 || (r.status === 2 && r.tier < 3))).map(r => r.id); }
 async function renderDraws(){
   const st = W.st, out = []; W.lastSettled = null;
@@ -1004,7 +1086,7 @@ async function renderDraws(){
     const mine = (W.mine || []).filter(r => r.epoch === id);
     let crowd = "-", best = "-";
     if(e.status === 2){
-      if(!W.lastSettled) W.lastSettled = { draw: e.draw, price: e.price, epoch: id, preds };
+      if(!W.lastSettled) W.lastSettled = { draw: e.draw, price: e.price, slot: e.slot, epoch: id, preds };
       const p = feedUsd(e.price), m = median(preds);
       crowd = `${px(m)} <span class="note">(${px(Math.abs(m - p))} off)</span>`;
       if(mine.length){ const b = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(b.pred) - p))} off` + (b.tier < 3 ? " · " + TIERS[b.tier].toLowerCase() : ""); }

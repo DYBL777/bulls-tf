@@ -3,6 +3,23 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.15
+
+The game's source is unchanged; the play page changed.
+
+- **The play page could not read a game through Base Sepolia's public node.** PROBLEM: it read
+  ticket records in ranges of 9,000 blocks, halving on a refusal down to 500, and that node
+  accepts 200 at most, so the page stopped with "could not coalesce error". SOLUTION: ranges start
+  at 2,000 and halve down to 100 blocks, and the size that worked is kept for later reads.
+- **The page told players picks close a day before the draw whatever the game's setting.**
+  PROBLEM: the text was fixed, and the hourly variant closes picks 20 minutes before. SOLUTION: the
+  page works the time out from the game (`picksCloseAt` and the draw's slot).
+- **Players could not see the price they were predicting, or how many others had played.**
+  PROBLEM: the page showed neither. SOLUTION: a card with the game's own Chainlink price, its
+  change since the last settled draw, and a chart of the feed's updates over about the last three
+  hours with the picks-close and draw times marked, refreshed every 15 seconds; the draw tile
+  counts the players as well as the tickets. Players' picks are still not shown before a draw.
+
 ## 0.3.14
 
 The game's source is unchanged; the deploy script, one variant's settings, a fork test and the
@@ -384,6 +401,7 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.15: SEPOLIA_TESTS.md notes SeasonArc's Basescan verification.
 - 0.3.14: SEPOLIA_TESTS.md added (the Base Sepolia season, a receiver-driven draw and a stall close,
   and the mainnet deploy rehearsal, with transactions); README and SECURITY status updated;
   SeasonArc's folder refreshed from upstream commit `2b37e72` (documents and tests only;

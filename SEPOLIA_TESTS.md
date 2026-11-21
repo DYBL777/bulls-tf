@@ -29,7 +29,8 @@ the CRE keeper was not used.
 - SeasonArc was already on Base Sepolia at the address this build places it, and its code there
   matched this build's byte for byte (code hash `0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7`,
   as OPERATIONS.md, "Checking a deployment", gives it), so the deploy linked it rather than
-  placing another copy. Both games deployed in these tests link that address.
+  placing another copy. Both games deployed in these tests link that address. SeasonArc's source
+  is verified on Basescan at that address (Exact Match, 20 Nov 2026).
 - The token is the script's own: Circle's test USDC allows 20 tokens per address every two hours,
   and the season needed about $580 across seven wallets. The game takes any six-decimal token
   named at deploy.
