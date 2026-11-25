@@ -4,8 +4,8 @@ What has been run on Base Sepolia (chain 84532), a test network, and what it sho
 transaction here can be opened on [sepolia.basescan.org](https://sepolia.basescan.org); the
 contract pages list all of them, including each ticket buy.
 
-Test money only: the season below used a mintable test token, not Circle's USDC (why, under
-"Setup"). Real USDC is covered by the fork tests, which run the shipped settings against the live
+Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
+season 1's "Setup"); seasons 4 to 6 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -136,3 +136,294 @@ through the node, and the rehearsal completed on Base (about 5.96 million gas, S
 included), Arbitrum One (about 5.95 million) and Base Sepolia (about 5.49 million, SeasonArc already
 placed). Nothing was deployed. The keeper script needs `--evm-version cancun` for the same reason
 (OPERATIONS.md, "Each draw").
+
+## Season 3: the hourly variant with a growing field, 21 to 22 November 2026
+
+The hourly variant (`BullsETHtf-1h` in `script/BullsSettings.sol`: a draw every hour, picks closing
+20 minutes before, a 1-unit ticket, up to 10 tickets a wallet) with test overrides: 24 draws, the
+smallest field 34, the test token from season 1, no sequencer feed. The late-entry price was 2.25
+times from draw 17 (69% of the season) for wallets that had played under 34.5% of the draws so far.
+Every draw was settled and credited through the receiver, with the test wallet set as its forwarder
+as in season 2.
+
+Fifteen test wallets bought tickets by scripted rules (copying the price, spreading around it,
+following the trend, round numbers, anchoring on the last result, copying other wallets, filling the
+widest gaps late, and others), joining at different draws so the field grew from about 36 tickets to
+99. One human player bought through the play page.
+
+| Contract | Address |
+|---|---|
+| Game | [`0x8D8661B8D79B2f3965A442705a92E4b48568F245`](https://sepolia.basescan.org/address/0x8D8661B8D79B2f3965A442705a92E4b48568F245) |
+| Receiver | [`0xD90c67045836B73536cdAadF578F5cEb2e29B976`](https://sepolia.basescan.org/address/0xD90c67045836B73536cdAadF578F5cEb2e29B976) |
+
+Deploy: [game](https://sepolia.basescan.org/tx/0xb93c294ff5f41e66099c882bcbe749e0d75303784130a86414f05edcb53d325f)
+(4,224,828 gas), [receiver](https://sepolia.basescan.org/tx/0x8de826f9ae37939775c4ad68650d1e927a9a498a04b169ce09ca0565c70342c0)
+(1,185,683). It links the same SeasonArc and reuses season 1's test token.
+
+### Draws
+
+Times are UTC. The settle link is the receiver's SETTLE report (the game's settlement plus the
+receiver's own work).
+
+| Draw | Tickets | Slot | Settled | Settlement price | Winners, top / middle / bottom | Prize per winner | Settle |
+|---|---|---|---|---|---|---|---|
+| 1 | 37 | 21 Nov 13:00 | 13:18 | $1,663.20 | 1 / 1 / 2 | $3.73 / $3.32 / $1.14 | [537k gas](https://sepolia.basescan.org/tx/0x84ed26561b2c6711023c25760c99515cc13b01d0ffcb1a1a1b597bfdf1a47673) |
+| 2 | 36 | 14:00 | 14:04 | $1,699.10 | 1 / 1 / 2 | $3.95 / $3.51 / $1.21 | [555k gas](https://sepolia.basescan.org/tx/0xc3f6a6ad72146a2788b126f0447fa3a97c2c8f2d07951c72c4ae9a2dd36f1aed) |
+| 3 | 35 | 15:00 | 15:05 | $1,690.20 | 1 / 1 / 2 | $4.18 / $3.72 / $1.28 | [550k gas](https://sepolia.basescan.org/tx/0x03eb244bd15a34fe9accc4778fc1a72d3a5bf5cb2e5ad3358eaef920acb87975) |
+| 4 | 40 | 16:00 | 16:06 | $1,676.92 | 1 / 1 / 2 | $5.20 / $4.62 / $1.59 | [542k gas](https://sepolia.basescan.org/tx/0x5b1401e3983b4d0fea25668a69e97763d449f56bbfe2c659d1af606e2b686962) |
+| 5 | 1 | 17:00 | 17:04 | cancelled, under 34 | none | $1 refunded | [109k](https://sepolia.basescan.org/tx/0x3314ec5cdc07078c837ba902244c7c38bb3dc42244f863c89c5f627fd399b366) |
+| 5, reopened | 41 | 18:00 | 18:05 | $1,681.34 | 1 / 1 / 3 | $5.80 / $5.15 / $1.18 | [543k gas](https://sepolia.basescan.org/tx/0x6c6790d32f98db35a16f74edd2831a6789949d40f559cf5321668b0378fec64d) |
+| 6 | 45 | 19:00 | 19:04 | $1,678.43 | 1 / 1 / 3 | $6.92 / $6.15 / $1.41 | [534k gas](https://sepolia.basescan.org/tx/0x721d1845d46f5054a18469bd49bf2959c16136cab6bee7f842a19e1fa2064d33) |
+| 7 | 47 | 20:00 | 20:19 | $1,682.18 | 1 / 1 / 3 | $7.85 / $6.97 / $1.60 | [524k gas](https://sepolia.basescan.org/tx/0xa863f802185e1f7e6e97f7bd2954d8688425a732f317ccf8e41589d2e4631e7d) |
+| 8 | 52 | 21:00 | 21:06 | $1,684.61 | 1 / 2 / 3 | $9.42 / $4.18 / $1.92 | [523k gas](https://sepolia.basescan.org/tx/0x111e9190f18e82d1b3c1275274bd7f076165690ac8d6259c984fea4bc46e0b1c) |
+| 9 | 51 | 22:00 | 22:04 | $1,682.08 | 1 / 2 / 3 | $10.02 / $4.45 / $2.04 | [516k gas](https://sepolia.basescan.org/tx/0xa48142bc8ee9ab916f2941a8c0250868495e67635b7b8a4c87f30064a5dcefa4) |
+| 10 | 55 | 23:00 | 23:04 | $1,675.72 | 1 / 2 / 3 | $11.70 / $5.20 / $2.38 | [505k gas](https://sepolia.basescan.org/tx/0x7ace59ab75483e90b9fb00700078fb89f2c9f14fdacf99e8bc9a2d4dd8643108) |
+| 11 | 59 | 22 Nov 00:00 | 22 Nov 00:13 | $1,683.33 | 1 / 2 / 3 | $13.57 / $6.03 / $2.77 | [502k gas](https://sepolia.basescan.org/tx/0xc19794f1c0610362339a99d0fe658ef8d1f8ab1811f1847f50a68ebef51c60a5) |
+| 12 | 57 | 01:00 | 01:06 | $1,681.04 | 1 / 2 / 3 | $14.19 / $6.31 / $2.89 | [486k gas](https://sepolia.basescan.org/tx/0x9a7a0fa34caa577488bc08714660c5b139dd897ca2708aa3ce344daa38fd97f5) |
+| 13 | 59 | 02:00 | 06:53 | $1,683.44 | 1 / 2 / 3 | $15.88 / $7.06 / $3.24 | [479k gas](https://sepolia.basescan.org/tx/0x051c996c0738215c91e31b4faf3dc1c60e5cc6b729eca463272b692f757fe57c) |
+| 14 | 69 | 08:00 | 08:15 | $1,664.44 | 1 / 2 / 4 | $19.96 / $8.87 / $3.05 | [484k gas](https://sepolia.basescan.org/tx/0x674be636f919909a55bcf46015916ced8cde65e9e17314136f108c9bc99fc6e8) |
+| 15 | 69 | 09:00 | 09:14 | $1,681.28 | 1 / 2 / 4 | $21.44 / $9.53 / $3.28 | [480k gas](https://sepolia.basescan.org/tx/0x7a119acebabbb55c28df3d5d26eafe98ee2bcfcfe326bd176ea30ad14eb53b3e) |
+| 16 | 77 | 10:00 | 10:04 | $1,711.32 | 1 / 3 / 4 | $25.56 / $7.57 / $3.90 | [487k gas](https://sepolia.basescan.org/tx/0xfbd07e6e035ce4b80ffded161ec9f4582a688f2a023d4d6d2ec4ef4ec416086d) |
+| 17 | 82 | 11:00 | 11:04 | $1,706.25 | 1 / 3 / 5 | $29.18 / $8.65 / $3.57 | [465k gas](https://sepolia.basescan.org/tx/0x11d61c7010002b697b294af52b9cb723594c4b93e197a007fb2fb71ddd47baa9) |
+| 18 | 76 | 12:00 | 12:04 | $1,709.14 | 1 / 3 / 4 | $29.42 / $8.72 / $4.49 | [442k gas](https://sepolia.basescan.org/tx/0x1c914b07e19595db2bd5f560b8557f9ef7a0d2a33e320390a538abae0a90af42) |
+| 19 | 83 | 13:00 | 13:04 | $1,701.57 | 1 / 3 / 5 | $34.95 / $10.36 / $4.27 | [461k gas](https://sepolia.basescan.org/tx/0x58c0bed09b4821bbc84dcbee246bfb1723b2c6c4da407241f99ec51bb24de1a2) |
+| 20 | 93 | 14:00 | 14:48 | $1,704.98 | 1 / 3 / 6 | $42.57 / $12.61 / $4.34 | [452k gas](https://sepolia.basescan.org/tx/0xb64f396dc415563720164808dcc6d9dc98f23a25853c335cfe35b2fc72f06130) |
+| 21 | 89 | 16:00 | 16:25 | $1,715.30 | 1 / 3 / 5 | $45.18 / $13.39 / $5.52 | [439k gas](https://sepolia.basescan.org/tx/0x9ea8b9f68512ccb7b51562de1ad9658e340bfe16acdd83a575bdea52dc34cde4) |
+| 22 | 93 | 18:00 | 18:18 | $1,707.90 | 1 / 3 / 6 | $52.80 / $15.64 / $5.38 | [442k gas](https://sepolia.basescan.org/tx/0x5cab462b05d2dc1254fadf0321d65ffd6a8a81f9c5fd6d57db242659db63ba5e) |
+| 23 | 94 | 19:00 | 19:18 | $1,713.34 | 1 / 3 / 6 | $60.83 / $18.03 / $6.20 | [415k gas](https://sepolia.basescan.org/tx/0x282921b1a550373ff2b3ad1b971b3c3346a7eb3c602cf90861da6042fb42065f) |
+| 24, last | 99 | 20:00 | 20:09 | $1,711.56 | 1 / 3 / 6 | $84.65 / $25.08 / $8.62 | [402k gas](https://sepolia.basescan.org/tx/0x74a5725e8f7b35182e2054179db788a9511b7c583da1a9221311b863f722133d) |
+
+### What it showed
+
+- **The season ended with an empty pot.** The last draw's settle also ended the game
+  ([`GameEnded`](https://sepolia.basescan.org/tx/0x74a5725e8f7b35182e2054179db788a9511b7c583da1a9221311b863f722133d)),
+  and its prizes were the season's largest in every tier. 1,539 tickets were bought; the one in the
+  cancelled draw was refunded, leaving 1,538 in play (1,371 at 1 unit, 167 at 2.25), $1,746.75 in
+  all: $1,397.40 (80%) to players as prizes and $349.35 (20%) to the treasury. One wallet took out
+  its winnings during the season, $45.36 in two claims
+  ([one](https://sepolia.basescan.org/tx/0xee87c14dd0a8851d728af9fea7aa8ff4b573774dc3638ed64b5a85e92abea306),
+  [two](https://sepolia.basescan.org/tx/0xd95e9177d67e8cf0e6373dd912cc6dbaef199f9c8b454f0310b5a4c0287ede59)).
+  After the last credit, `solvency()` read $1,701.39 held against $1,701.39 owed: the treasury
+  ($349.35), $1,352.04 of winnings not yet taken out, and $0.000002 of rounding for the beneficiary
+  ($349.35 + $1,352.04 + the $45.36 claimed = $1,746.75). Nothing was owed in prizes or refunds. On 23
+  November the other wallets claimed their $1,352.04, the treasury was withdrawn
+  ([withdrawal](https://sepolia.basescan.org/tx/0xbfaa505bf0146127d6a026bab838c0c57c78c3dd1a7d2f8b1cbeaa9aebfed335))
+  and the rounding went to the beneficiary, and the game held nothing.
+- **Total paid rose every draw; a single tier's prize did not always.** The tier lines fall at 1%,
+  4% and 10% of the field, each rounded up to a whole ticket, and a tier's winners are the tickets
+  between its line and the one above (`winnerCounts`): 37 tickets put the lines at 1, 2 and 4, so
+  1 / 1 / 2 winners. A tier's money is split equally among its winners. When the field grew past a step, that tier gained a winner and each
+  of its winners took a smaller slice, even though the money for the tier grew: draw 8's middle
+  prize fell from $6.97 to $4.18 when the middle tier went from 1 winner to 2, and draw 16's from
+  $9.53 to $7.57 at 2 to 3. The middle or bottom prize fell from one draw to the next 7 times in 23,
+  each time exactly at such a step. The top prize rose every draw (its tier had one winner
+  throughout; it would take a second at 101 tickets).
+- **A draw under the minimum field** was cancelled at settlement and refunded, as in season 1,
+  and draw 5 reopened at the next slot ([the cancel](https://sepolia.basescan.org/tx/0x3314ec5cdc07078c837ba902244c7c38bb3dc42244f863c89c5f627fd399b366)).
+- **Ties.** Two tickets at the same price ranked by buying order (draw 12). Two tickets the same
+  distance either side of the price ranked the lower first (draws 13 and 16). In draw 21 two wallets
+  picked the same price and the pair sat across a tier line: the earlier ticket took the last
+  middle-tier place and the later one the first bottom-tier place.
+- **Late entry.** The 2.25 price was charged on 167 tickets, to six wallets, from draw 17. A
+  wallet's status follows its play: one wallet paid 2.25 in draw 20 and 1 unit in draw 21, since
+  playing draw 20 took it over the threshold.
+- **Late settlement and the pick window.** The next draw keeps its slot only if at least
+  `MIN_PICK_WINDOW` (20 minutes here) of buying is left before its picks close. Draw 13 was settled
+  4 hours 53 minutes late (the keeper's computer was offline) and draw 14 moved to 08:00. Draw 20
+  was settled at 14:48 and draw 21 moved from 15:00 to 16:00. Draw 21 was settled at 16:25, 15
+  minutes before 16:40, and draw 22 moved to 18:00; draw 22 was settled at 18:18, 22 minutes before
+  18:40, and draw 23 kept 19:00.
+- **Settling waits for the feed.** The Base Sepolia ETH / USD feed went up to about 20 minutes
+  without a round in quiet hours (for example 15:58:52 to about 16:19, and 19:48:23 to about 20:08
+  on 22 November); each settle went through on the first round after the slot.
+- **Report gas.** Settle reports used 402,000 to 555,000 gas, falling as the season went on, well
+  under CRE's 10,000,000 a transaction.
+
+### Snags met, for anyone repeating this
+
+- The keeper ran from a laptop, which went offline twice (01:37 to 06:52 and about 14:15 to 14:48
+  on 22 November). Run the keeper from something that stays on.
+- The public RPC, `sepolia.base.org`, limits log reads to 200 blocks, which stopped the play page
+  reading the game until 0.3.15 changed its ranges; `base-sepolia-rpc.publicnode.com` allows 50,000.
+
+## Season 4: half-hour draws on Circle's test USDC, 23 November 2026
+
+The hourly variant again, with test overrides: 12 draws every 30 minutes, picks closing 5 minutes
+before each, a `MIN_PICK_WINDOW` of 5 minutes, a $0.10 ticket, the smallest field 34 and up to 100
+tickets a wallet. It took Circle's test USDC
+([`0x036C...CF7e`](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e)),
+the first season to do so. The late-entry price was 2.25 times from draw 9 (69% of the season) for
+wallets that had played fewer than 5 draws. Every draw was settled and credited through the
+receiver, with a keeper wallet of its own set as the forwarder.
+
+| Contract | Address |
+|---|---|
+| Game | [`0x332509213F0887072D6668A6f1a8C7cB6F2015b6`](https://sepolia.basescan.org/address/0x332509213F0887072D6668A6f1a8C7cB6F2015b6) |
+| Receiver | [`0x4A58951C5675127F643e53d25F04B3B2cD82c931`](https://sepolia.basescan.org/address/0x4A58951C5675127F643e53d25F04B3B2cD82c931) |
+
+### Draws
+
+Times are UTC.
+
+| Draw | Tickets | Slot | Settled | Settlement price | Winners, top / middle / bottom | Prize per winner | Settle |
+|---|---|---|---|---|---|---|---|
+| 1 | 46 | 09:00 | 09:07 | $1,724.79 | 1 / 1 / 3 | $0.46 / $0.41 / $0.09 | [540k gas](https://sepolia.basescan.org/tx/0x414c79453a33c64051584ebabc0f3906b6ab04ca99232d4185c467245440025a) |
+| 2 | 38 | 09:30 | 09:41 | $1,724.76 | 1 / 1 / 2 | $0.46 / $0.41 / $0.14 | [475k gas](https://sepolia.basescan.org/tx/0x734987a27647b907175bd09c1db83621cf732b53b27dd1544da978ac1db16453) |
+| 3 | 39 | 10:00 | 10:03 | $1,721.48 | 1 / 1 / 2 | $0.56 / $0.50 / $0.17 | [463k gas](https://sepolia.basescan.org/tx/0x50631a3e0372199eef65f7e3f35556ee7c8bbcf81e5bb31a2ad5e2b4ff14c976) |
+| 4 | 41 | 10:30 | 10:32 | $1,722.45 | 1 / 1 / 3 | $0.70 / $0.62 / $0.14 | [459k gas](https://sepolia.basescan.org/tx/0xbb645584f33749a670c8743341cc06e7d2a5fc17da72269a8b889ac6171ee12a) |
+| 5 | 44 | 11:00 | 11:10 | $1,722.86 | 1 / 1 / 3 | $0.89 / $0.79 / $0.18 | [454k gas](https://sepolia.basescan.org/tx/0x36e7e48f39309748805114fb1fe2bf4ef52a5183a2743ea1d20db7b2632d997e) |
+| 6 | 56 | 11:30 | 11:32 | $1,725.44 | 1 / 2 / 3 | $1.33 / $0.59 / $0.27 | [449k gas](https://sepolia.basescan.org/tx/0x35879bd6194132ace795a12f68f312a297282090dfeb93dbd01b6dfd43c754a5) |
+| 7 | 58 | 12:00 | 12:03 | $1,721.38 | 1 / 2 / 3 | $1.61 / $0.72 / $0.33 | [446k gas](https://sepolia.basescan.org/tx/0x3936f90d19970eb669b0cec40bddbb0aae1fbc7b0b7bdd88ae09362476586b7d) |
+| 8 | 80 | 12:30 | 12:39 | $1,720.56 | 1 / 3 / 4 | $2.53 / $0.75 / $0.39 | [422k gas](https://sepolia.basescan.org/tx/0x6ad267bcb1726cd95b68de1f263b4227122f0394f9225f839a8a6a051a3fb3c7) |
+| 9 | 52 | 13:00 | 13:16 | $1,722.66 | 1 / 2 / 3 | $2.00 / $0.89 / $0.41 | [430k gas](https://sepolia.basescan.org/tx/0xb25e10584b146c54bd5220a2c733aa4527fd18d91e52e50702c418a0aafcf91a) |
+| 10 | 54 | 13:30 | 13:33 | $1,720.73 | 1 / 2 / 3 | $2.57 / $1.14 / $0.52 | [419k gas](https://sepolia.basescan.org/tx/0x539c65903d835b8deda2021c7c18580949cd752035821b8d2df35ec9e747cbfd) |
+| 11 | 55 | 14:00 | 14:04 | $1,807.35 | 1 / 2 / 3 | $3.31 / $1.47 / $0.67 | [421k gas](https://sepolia.basescan.org/tx/0xa467550f6dc5ea962f9239bc17294b7021e43a15a1d9c8c3bc3674ee58083a98) |
+| 12, last | 55 | 14:30 | 14:33 | $1,830.57 | 1 / 2 / 3 | $4.88 / $2.17 / $1.00 | [409k gas](https://sepolia.basescan.org/tx/0x10456e74b19a8c119c092002242cd4ab16520f4f6048867f7091d9ad72164c9e) |
+
+### What it showed
+
+- **The season ended with an empty pot.** The last draw's settle also ended the game. 618 tickets
+  were bought (580 at $0.10, 38 at $0.225), $66.55 in all: $53.24 (80%) to players as prizes and
+  $13.31 (20%) to the treasury. After the last credit, `solvency()` read $34.59 held against
+  $34.59 owed (the treasury, $21.28 of winnings not yet taken out, and $0.000001 of rounding).
+  The winnings were then claimed, the treasury withdrawn
+  ([withdrawal](https://sepolia.basescan.org/tx/0x436d70baf9be39b788cd3b17884f37a768e537fdef56ea534cfd6c12d5bf1a68))
+  and the rounding sent to the beneficiary, and the game held nothing.
+- **What a draw paid follows its field.** Each draw is sized on the tickets it has, so the total
+  paid fell twice, both times when the field shrank: draw 2 (46 tickets to 38) and draw 9 (80 to
+  52). Paid per ticket rose every draw, from $0.025 in draw 1 to $0.22 in draw 12. The last draw
+  paid $12.21 against $8.27 the draw before (+48%).
+- **Tier steps again.** The bottom prize fell at draw 4 (2 winners to 3) and the middle at draw 6
+  (1 to 2), each exactly at a step, as in season 3.
+- **Ties in buying order, live.** In draw 8, ten tickets at one price from two wallets, three pairs
+  sent in the same block, landed among the winners: two tier lines crossed the group (2 middle,
+  4 bottom, 4 out) and the tickets ranked strictly in buying order, same-block pairs by their
+  position in the block. It took three tries to land a group among the winners; spreading three
+  groups ($2 below, at and $2 above the price) made one land whichever way the price moved.
+- **Late entry.** The 2.25 price was charged on 38 tickets from draw 9.
+- **The pick window held at half-hour draws.** With a 5-minute minimum, all 12 draws kept their
+  slots, once with 8 minutes of buying left.
+- **Report gas.** Settle reports used 409,000 to 540,000 gas.
+
+### Snags met, for anyone repeating this
+
+- Feed gaps delayed settles by up to 16 minutes (draw 9); the settle went through on the first
+  round after the slot each time.
+- The test feed moved 5% between draws 10 and 11, so every ticket in draw 11 was far from the price.
+- A scripted wallet ran out of test ETH in the last draw and 8 of its buys failed until it was
+  topped up. Check gas balances before a run.
+- Base Sepolia now makes about 5 blocks a second, so a block range for a log search covers far less
+  time than at 2 seconds a block.
+
+## Seasons 5 and 6: a control and a test build, side by side, 24 November 2026
+
+Two 24-draw games run the same day on Circle's test USDC, one draw every 20 minutes, a $0.10 ticket,
+the smallest field 34 and up to 100 tickets a wallet. They ran against the same feed, with a crowd of
+scripted wallets, scripted agent entries (x402) and three "whale" wallets that each tried to buy 100
+tickets at the late price from draw 17 (70% of the season, with the late price 2.25 times for wallets
+that had played fewer than 34.5% of the draws).
+
+- **Season 5 (control)** is the shipped 0.3.15 contract, unchanged.
+- **Season 6 (test build)** is a modified copy with two extra rules, kept outside this repository: a
+  late-entry allowance (a wallet that has played pays the normal price for as many tickets as it usually
+  buys, and the late price only for the rest) and free tickets for wallets that have played enough
+  draws (up to 6 a draw). Nothing in `src/` was changed for it.
+
+| Contract | Season 5 | Season 6 |
+|---|---|---|
+| Game | [`0xB711...Ef59`](https://sepolia.basescan.org/address/0xB711677D61cFB4d116C07e1Bba1047f00c2dEf59) | [`0x8C0E...2e4A`](https://sepolia.basescan.org/address/0x8C0E6Ce55431B7cB90d8d3D875B7a3511a82Ee4A) |
+| Agent entry | [`0x6119...1213`](https://sepolia.basescan.org/address/0x61199f189Cf5011a6FbEb0054c32326311A71213) | [`0x306F...3E11`](https://sepolia.basescan.org/address/0x306F7B70fA8d654d04c99286Aa4156fB3BF83E11) |
+
+### Draws, season 5 (control)
+
+Times are UTC.
+
+| Draw | Tickets | Settled (UTC) | Settlement price | Prize per winner, top / middle / bottom |
+|---|---|---|---|---|
+| 1 | 43 | 09:03 | $1,685.95 | $0.43 / $0.39 / $0.09 |
+| 2 | 37 | 09:22 | $1,681.39 | $0.41 / $0.36 / $0.12 |
+| 3 | 37 | 09:45 | $1,690.65 | $0.44 / $0.39 / $0.14 |
+| 4 | 45 | 10:16 | $1,683.38 | $0.59 / $0.52 / $0.12 |
+| 5 | 43 | 11:03 | $1,678.06 | $0.61 / $0.54 / $0.12 |
+| 6 | 46 | 11:22 | $1,679.36 | $0.71 / $0.63 / $0.14 |
+| 7 | 47 | 11:44 | $1,691.14 | $0.79 / $0.70 / $0.16 |
+| 8 | 48 | 12:03 | $1,697.06 | $0.87 / $0.78 / $0.18 |
+| 9 | 49 | 12:23 | $1,697.46 | $0.97 / $0.86 / $0.20 |
+| 10 | 48 | 12:43 | $1,698.23 | $1.03 / $0.92 / $0.21 |
+| 11 | 49 | 13:04 | $1,703.17 | $1.14 / $1.02 / $0.23 |
+| 12 | 50 | 13:26 | $1,694.42 | $1.26 / $1.12 / $0.26 |
+| 13 | 48 | 13:43 | $1,691.06 | $1.32 / $1.17 / $0.27 |
+| 14 | 52 | 14:03 | $1,690.86 | $1.55 / $0.69 / $0.32 |
+| 15 | 55 | 14:26 | $1,697.88 | $1.77 / $0.79 / $0.36 |
+| 16 | 50 | 14:44 | $1,688.74 | $1.75 / $1.55 / $0.36 |
+| 17 | 155 | 15:05 | $1,694.47 | $2.81 / $1.00 / $0.38 |
+| 18 | 56 | 15:23 | $1,670.37 | $2.30 / $1.02 / $0.47 |
+| 19 | 57 | 15:44 | $1,675.15 | $2.66 / $1.18 / $0.54 |
+| 20 | 148 | 16:09 | $1,674.46 | $3.43 / $1.52 / $0.47 |
+| 21 | 49 | 17:28 | $1,671.45 | $2.75 / $2.45 / $0.56 |
+| 22 | 38 | 17:47 | $1,684.83 | $2.81 / $2.50 / $0.86 |
+| 23 | 74 | 18:21 | $1,686.55 | $5.74 / $2.55 / $0.70 |
+| 24 | 259 | 18:46 | $1,680.88 | $4.24 / $1.41 / $0.52 |
+
+### Draws, season 6 (test build)
+
+| Draw | Tickets | Settled (UTC) | Settlement price | Prize per winner, top / middle / bottom |
+|---|---|---|---|---|
+| 1 | 72 | 10:44 | $1,686.70 | $0.73 / $0.32 / $0.09 |
+| 2 | 76 | 11:04 | $1,684.59 | $0.83 / $0.25 / $0.13 |
+| 3 | 76 | 11:23 | $1,679.36 | $0.91 / $0.27 / $0.14 |
+| 4 | 80 | 11:45 | $1,691.14 | $1.04 / $0.31 / $0.16 |
+| 5 | 73 | 12:04 | $1,697.06 | $1.03 / $0.46 / $0.13 |
+| 6 | 78 | 12:24 | $1,697.46 | $1.20 / $0.36 / $0.18 |
+| 7 | 71 | 12:44 | $1,698.23 | $1.19 / $0.53 / $0.15 |
+| 8 | 76 | 13:05 | $1,703.17 | $1.39 / $0.41 / $0.21 |
+| 9 | 75 | 13:27 | $1,694.42 | $1.49 / $0.66 / $0.18 |
+| 10 | 59 | 13:44 | $1,691.06 | $1.29 / $0.57 / $0.26 |
+| 11 | 79 | 14:04 | $1,690.86 | $1.87 / $0.55 / $0.29 |
+| 12 | 61 | 14:27 | $1,697.88 | $1.58 / $0.70 / $0.24 |
+| 13 | 51 | 14:50 | $1,688.74 | $1.47 / $0.65 / $0.30 |
+| 14 | 73 | 15:25 | $1,670.37 | $2.27 / $1.01 / $0.28 |
+| 15 | 74 | 16:11 | $1,675.15 | $2.50 / $1.11 / $0.31 |
+| 16 | 60 | 17:29 | $1,671.45 | $2.23 / $0.99 / $0.45 |
+| 17 | 188 | 17:47 | $1,684.83 | $2.88 / $0.85 / $0.32 |
+| 18 | 51 | 18:21 | $1,686.55 | $2.33 / $1.04 / $0.47 |
+| 19 | 67 | 18:47 | $1,680.88 | $3.47 / $1.54 / $0.53 |
+| 20 | 145 | 19:08 | $1,675.69 | $3.88 / $1.72 / $0.53 |
+| 21 | 144 | 19:30 | $1,678.16 | $1.99 / $0.88 / $0.27 |
+| 22 | 209 | 20:09 | $1,669.84 | $1.59 / $0.71 / $0.24 |
+| 23 | 352 | 20:31 | $1,670.30 | $3.13 / $1.01 / $0.36 |
+| 24 | 427 | 21:13 | $1,670.84 | $4.14 / $1.42 / $0.51 |
+
+### What it showed
+
+- **Both games finished and closed clean.** Every draw was settled and credited, the winnings were
+  claimed, the treasury was withdrawn and only rounding dust was left in each contract.
+- **Cancelled draws followed the rules.** When feed delays pushed a slot back and fewer than the
+  smallest field had bought, the draw was cancelled and the pot carried on: draw 21 of season 5 twice
+  (2 and 6 tickets) and draw 16 of season 6 once (0 tickets). Each was re-run and completed.
+- **Whales and the late price (control).** In the four draws where whales bought at the late price,
+  they held 100 of 155, 90 of 148, 22 of 74 and 192 of 259 tickets. Their winnings per ticket in those
+  draws were $0.057, against $0.186 for the paid tickets of ordinary wallets (prize money only, before
+  the price paid). One whale draw was weak data: a whale was short of USDC and got 22 of 100 tickets in.
+- **Season 6 (allowance and free tickets).** The allowance made the whales' late tickets cost more
+  per ticket than in the control. Free tickets for qualifying wallets won about par per ticket
+  (free $0.102, paid $0.092, whale $0.092 in the whale draws, draws 17 to 24) while adding many more
+  tickets to each draw (up to 427, against 259 in the control), which spread each prize wider.
+- **One run each is not a verdict.** The two games used different crowds and different price moves, so
+  the gap between them is not a measured effect of either rule. Replaying the real draws with one rule
+  at a time is the next step.
+- **Per-wallet cap.** These games used a cap of 100 tickets a wallet. The shipped variants cap at 1
+  (weekly-style), 5 (demo) and 10 (hourly and 3-hourly), which makes a whale on one wallet much
+  smaller than here. A cap does not stop a whale using several wallets; the loyalty gate on the late
+  price raises what each extra wallet costs.
+
+### Snags met, for anyone repeating this
+
+- A whale script that read the price quote as a list failed on its first run; fixed and rerun.
+- Settlement transactions failed for lack of test ETH on the keeper wallet more than once. Check gas
+  balances on every wallet before a run, the keeper first.
+- Background jobs started from a shell ended when the call returned, so crowd buys did not happen and
+  some draws cancelled. Run each step in the foreground.
+- The test feed was often 5 to 10 minutes late, which moved later draws and, with the pick window,
+  sometimes moved the next slot.
+- Some free-ticket claims failed on wallets that had been drained of ETH, so a few tickets are missing.

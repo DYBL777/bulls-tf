@@ -1,6 +1,6 @@
 {
   "name": "bulls-tf",
-  "version": "0.3.15-preview",
+  "version": "0.3.16-preview",
   "description": "BullsTF: a fixed-term price-prediction game on USDC. About the closest tenth of the tickets win each draw in three tiers, settled on the first Chainlink round at or after the draw's slot, with prizes sized by SeasonArc to rise across a 30-draw season.",
   "private": true,
   "license": "BUSL-1.1",

@@ -86,6 +86,7 @@ input[type=text]{font-family:var(--mono);width:100%;min-width:0}
 .pill{display:inline-block;font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);margin-left:6px;vertical-align:middle}
 .pill.t1{border-color:var(--gold);color:var(--gold)} .pill.t2{border-color:var(--silver);color:var(--silver)} .pill.t3{border-color:var(--bronze);color:var(--bronze)} .pill.out{border-color:var(--line);color:var(--muted)}
 .tablewrap{overflow-x:auto}
+td.pos{color:var(--up)} td.neg{color:var(--down)}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-weight:600;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
@@ -180,7 +181,7 @@ code{font-family:var(--mono);font-size:.92em}
 
   <div class="card section">
     <div class="headrow"><h3>Leaderboard</h3>
-      <div class="tabs"><button class="chip" type="button" data-pboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-pboard="acc" aria-pressed="false">Accuracy</button>
+      <div class="tabs"><button class="chip" type="button" data-pboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-pboard="profit" aria-pressed="false">Profit</button><button class="chip" type="button" data-pboard="acc" aria-pressed="false">Accuracy</button>
       <label class="note" for="pMinDraws" style="display:flex;gap:6px;align-items:center;margin-left:6px">ranked from <select id="pMinDraws"><option value="1">1 draw</option><option value="5" selected>5 draws</option><option value="10">10 draws</option></select></label></div></div>
     <div class="tablewrap"><table id="pBoard"></table></div>
     <p class="note" id="pBoardNote" style="margin-top:8px"></p>
@@ -254,7 +255,7 @@ code{font-family:var(--mono);font-size:.92em}
 
   <div class="card section">
     <div class="headrow"><h3>Leaderboard</h3>
-      <div class="tabs"><button class="chip" type="button" data-wboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-wboard="acc" aria-pressed="false">Accuracy</button>
+      <div class="tabs"><button class="chip" type="button" data-wboard="won" aria-pressed="true">Winnings</button><button class="chip" type="button" data-wboard="profit" aria-pressed="false">Profit</button><button class="chip" type="button" data-wboard="acc" aria-pressed="false">Accuracy</button>
       <label class="note" for="wMinDraws" style="display:flex;gap:6px;align-items:center;margin-left:6px">ranked from <select id="wMinDraws"><option value="1" selected>1 draw</option><option value="3">3 draws</option><option value="5">5 draws</option><option value="10">10 draws</option></select></label></div></div>
     <div class="tablewrap"><table id="wBoard"></table></div>
     <p class="note" id="wBoardNote" style="margin-top:8px">Read from the game's own records once connected.</p>
@@ -521,7 +522,7 @@ function newSeason(){
   const t0 = new Date(); t0.setMinutes(0, 0, 0); t0.setHours(t0.getHours() + 1 + 48);
   P = { crowd, d: 1, t0: t0.getTime(), g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false,
         skill: Float64Array.from({ length: N }, (_, i) => i === 0 ? 0 : 0.006 + Math.random() * 0.03),
-        won: new Float64Array(N), err: new Float64Array(N), plays: new Uint16Array(N),
+        won: new Float64Array(N), spent: new Float64Array(N), err: new Float64Array(N), plays: new Uint16Array(N),
         log: [], paidAll: 0n, me: { tickets: 0, spent: 0, won: 0, refunds: 0, unclaimed: 0, out: 0 } };
   $("pGuess").value = (P.close / 100).toFixed(2);
   $("pMsg").hidden = true; $("pResult").hidden = true; $("pPrizes").hidden = true; $("pSummary").hidden = true; $("pCrowdBox").hidden = true;
@@ -539,7 +540,7 @@ function buyP(cents){
   if(cents > 100000000 * 1) return "That is above the highest prediction the game takes.";
   const price = P.g.priceFor(0);
   const fromWin = $("pFromWin").checked && P.me.unclaimed >= Number(price) / 1e6;
-  P.paidAll += P.g.buy(0);
+  const paidNow = P.g.buy(0); P.paidAll += paidNow; P.spent[0] += Number(paidNow) / 1e6;
   if(fromWin) P.me.unclaimed -= Number(price) / 1e6; else P.me.spent += Number(price) / 1e6;
   P.ticket = cents; P.paid = price; P.me.tickets++;
   return null;
@@ -556,7 +557,9 @@ function runP(){
   const order = []; for(let i = 1; i < N; i++) order.push(i);
   for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   if(mine) order.splice(Math.floor(Math.random() * (order.length + 1)), 0, 0);
-  for(let i = 1; i < N; i++) P.paidAll += P.g.buy(i);
+  // What each player paid into this draw, taken back off if the draw is refunded.
+  const drawSpend = new Float64Array(N); if(mine) drawSpend[0] = Number(P.paid) / 1e6;
+  for(let i = 1; i < N; i++){ const pd = P.g.buy(i); P.paidAll += pd; drawSpend[i] = Number(pd) / 1e6; P.spent[i] += drawSpend[i]; }
   const row = P.g.settle();
   const rec = { d: Number(row.draw), close: P.close, settle, mine, ticket: P.ticket, paid: Number(P.paid) / 1e6, status: row.status, n: Number(row.n) };
   if(row.status === "resolved"){
@@ -582,6 +585,7 @@ function runP(){
     if(mine){ P.me.won += rec.prize; P.me.unclaimed += rec.prize; }
   } else {
     rec.refunded = true;
+    for(let i = 0; i < N; i++) P.spent[i] -= drawSpend[i];
     if(mine){ P.me.refunds += rec.paid; P.me.unclaimed += rec.paid; }
   }
   P.log.push(rec);
@@ -593,22 +597,32 @@ function runP(){
 }
 
 function tilesHTML(list){ return list.map(([k, v, s, c]) => `<div class="tile"><div class="k">${k}</div><div class="v ${c || ""}">${v}</div><div class="s">${s || "&nbsp;"}</div></div>`).join(""); }
-function boardRows(won, err, plays, mode, minDraws, meIdx, nameOf, limit){
+function boardRows(won, err, plays, mode, minDraws, meIdx, nameOf, limit, spent){
   const ids = [];
   for(let i = 0; i < won.length; i++) if(plays[i] >= (mode === "acc" ? minDraws : 1)) ids.push(i);
   if(mode === "won") ids.sort((a, b) => won[b] - won[a] || err[a] / plays[a] - err[b] / plays[b]);
+  else if(mode === "profit" && spent) ids.sort((a, b) => (won[b] - spent[b]) - (won[a] - spent[a]) || won[b] - won[a]);
   else ids.sort((a, b) => err[a] / plays[a] - err[b] / plays[b] || won[b] - won[a]);
   const myRank = ids.indexOf(meIdx);
   const show = ids.slice(0, limit);
   if(myRank >= limit) show.push(meIdx);
-  return { total: ids.length, myRank, rows: show.map(i => ({ i, rank: ids.indexOf(i) + 1, name: nameOf(i), won: won[i], acc: plays[i] ? err[i] / plays[i] * 100 : NaN, plays: plays[i] })) };
+  return { total: ids.length, myRank, rows: show.map(i => ({ i, rank: ids.indexOf(i) + 1, name: nameOf(i), won: won[i], acc: plays[i] ? err[i] / plays[i] * 100 : NaN, plays: plays[i], spent: spent ? spent[i] : NaN })) };
 }
 function boardHTML(b, mode, meIdx){
-  const head = `<thead><tr><th>Rank</th><th class="l">Player</th><th>${mode === "won" ? "Won" : "Average distance"}</th><th>${mode === "won" ? "Average distance" : "Won"}</th><th>Draws</th></tr></thead>`;
+  // Winnings alone mislead: $39 won on $33 spent is a 19% gain, not 39x. So every board shows
+  // what each wallet spent, its profit (won less spent) and its return on what it spent.
+  const signed = v => isFinite(v) ? (v < 0 ? "-" : "+") + money(Math.abs(v)) : "n/a";
+  const cells = {
+    won: r => `<td>${money(r.won)}</td>`, spent: r => `<td>${money(r.spent)}</td>`,
+    profit: r => `<td class="${r.won - r.spent < 0 ? "neg" : "pos"}">${signed(r.won - r.spent)}</td>`,
+    ret: r => `<td>${r.spent > 0 ? (r.won >= r.spent ? "+" : "") + ((r.won - r.spent) / r.spent * 100).toFixed(1) + "%" : "n/a"}</td>`,
+    acc: r => `<td>${r.acc.toFixed(2)}%</td>` };
+  const names = { won: "Won", spent: "Spent", profit: "Profit", ret: "Return", acc: "Average distance" };
+  const cols = mode === "profit" ? ["profit", "ret", "won", "spent", "acc"] : mode === "acc" ? ["acc", "won", "spent", "profit", "ret"] : ["won", "spent", "profit", "ret", "acc"];
+  const head = `<thead><tr><th>Rank</th><th class="l">Player</th>${cols.map(c => `<th>${names[c]}</th>`).join("")}<th>Draws</th></tr></thead>`;
   const body = b.rows.map(r => `<tr class="${r.i === meIdx ? "mine" : ""}"><td>${r.rank}</td><td class="mono l">${r.name}</td>`
-    + (mode === "won" ? `<td>${money(r.won)}</td><td>${r.acc.toFixed(2)}%</td>` : `<td>${r.acc.toFixed(2)}%</td><td>${money(r.won)}</td>`)
-    + `<td>${r.plays}</td></tr>`).join("");
-  return head + `<tbody>${body || `<tr><td colspan="5" style="text-align:left;color:var(--muted)">Nobody ranked yet.</td></tr>`}</tbody>`;
+    + cols.map(c => cells[c](r)).join("") + `<td>${r.plays}</td></tr>`).join("");
+  return head + `<tbody>${body || `<tr><td colspan="${cols.length + 3}" style="text-align:left;color:var(--muted)">Nobody ranked yet.</td></tr>`}</tbody>`;
 }
 let pBoard = "won";
 function renderP(){
@@ -679,11 +693,11 @@ function renderHistory(){
 }
 function renderBoard(){
   const minDraws = +$("pMinDraws").value;
-  const b = boardRows(P.won, P.err, P.plays, pBoard, minDraws, 0, i => i === 0 ? "You" : "Player " + String(i).padStart(5, "0"), 10);
+  const b = boardRows(P.won, P.err, P.plays, pBoard, minDraws, 0, i => i === 0 ? "You" : "Player " + String(i).padStart(5, "0"), 10, P.spent);
   $("pBoard").innerHTML = boardHTML(b, pBoard, 0);
   const runs = P.log.filter(r => !r.refunded).length;
   $("pBoardNote").textContent = !runs ? "The board fills once a draw has run." : (b.myRank < 0 ? (P.plays[0] ? `You need ${minDraws} draws played to be ranked on accuracy.` : "Buy a ticket to join the board.")
-    : `You are ${nf(b.myRank + 1)} of ${nf(b.total)} by ${pBoard === "won" ? "winnings" : "average distance from the price"}.`) + (runs ? " Average distance is how far a player's tickets were from the price at the draw, as a share of it." : "");
+    : `You are ${nf(b.myRank + 1)} of ${nf(b.total)} by ${{ won: "winnings", profit: "profit", acc: "average distance from the price" }[pBoard]}.`) + (runs ? " Spent is what a player paid for tickets in draws that ran; profit is won less spent. Average distance is how far a player's tickets were from the price at the draw, as a share of it." : "");
 }
 function renderSummary(){
   const el = $("pSummary"); if(!P.done){ el.hidden = true; return; }
@@ -1110,20 +1124,21 @@ async function renderBoardW(){
   const per = new Map();
   for(const l of W.logs){
     const e = await epoch(l.epoch, false); if(e.status !== 2) continue;
-    if(!per.has(l.player)) per.set(l.player, { won: 0, err: 0, n: 0, draws: new Set() });
+    if(!per.has(l.player)) per.set(l.player, { won: 0, spent: 0, err: 0, n: 0, draws: new Set() });
     const r = per.get(l.player), t = await tierOf(l.id), p = feedUsd(e.price);
     if(t.tier < 3) r.won += usdcN(t.prize);
+    r.spent += usdcN(l.price);
     r.err += Math.abs(stepsUsd(l.pred) - p) / p; r.n++; r.draws.add(l.epoch);
   }
   const keys = [...per.keys()], meKey = W.me.toLowerCase();
-  const won = Float64Array.from(keys, k => per.get(k).won), err = Float64Array.from(keys, k => per.get(k).err);
+  const won = Float64Array.from(keys, k => per.get(k).won), spent = Float64Array.from(keys, k => per.get(k).spent), err = Float64Array.from(keys, k => per.get(k).err);
   const plays = Uint16Array.from(keys, k => per.get(k).draws.size), tix = keys.map(k => per.get(k).n);
   // Accuracy averages over tickets; the draw count gates who is ranked.
   const errAvgBase = Float64Array.from(keys, (k, i) => err[i] / tix[i] * plays[i]);
   const meIdx = keys.indexOf(meKey);
-  const b = boardRows(won, errAvgBase, plays, W.board, +$("wMinDraws").value, meIdx, i => keys[i] === meKey ? "You" : keys[i].slice(0, 6) + "..." + keys[i].slice(-4), 10);
+  const b = boardRows(won, errAvgBase, plays, W.board, +$("wMinDraws").value, meIdx, i => keys[i] === meKey ? "You" : keys[i].slice(0, 6) + "..." + keys[i].slice(-4), 10, spent);
   $("wBoard").innerHTML = boardHTML(b, W.board, meIdx);
-  $("wBoardNote").textContent = !keys.length ? "The board fills once a draw has settled." : (meIdx >= 0 && b.myRank >= 0 ? `You are ${nf(b.myRank + 1)} of ${nf(b.total)}. ` : "") + "Average distance is how far a wallet's tickets were from the price at the draw, as a share of it. Wallets are ranked, not people.";
+  $("wBoardNote").textContent = !keys.length ? "The board fills once a draw has settled." : (meIdx >= 0 && b.myRank >= 0 ? `You are ${nf(b.myRank + 1)} of ${nf(b.total)}. ` : "") + "Spent is what a wallet paid for tickets in settled draws, winnings reused included; profit is won less spent. Average distance is how far a wallet's tickets were from the price at the draw, as a share of it. Wallets are ranked, not people.";
 }
 async function send(label, fn){
   const m = $("wMsg");

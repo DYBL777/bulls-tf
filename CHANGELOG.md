@@ -3,6 +3,17 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.3.16
+
+The game's source is unchanged; the play page changed.
+
+- **The leaderboards ranked wallets by winnings alone.** PROBLEM: a wallet that won $39 on $33
+  spent looked like a runaway winner when it was a 19% gain, and a wallet that bought many tickets
+  looked better than one that bought few. SOLUTION: every board, in the practice season and
+  against a live game, now shows what each wallet spent, its profit (won less spent) and its return
+  on what it spent, and has a Profit tab. Money paid into a draw that is then refunded is taken back
+  off what a wallet spent.
+
 ## 0.3.15
 
 The game's source is unchanged; the play page changed.
