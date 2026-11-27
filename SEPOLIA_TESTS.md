@@ -5,7 +5,7 @@ transaction here can be opened on [sepolia.basescan.org](https://sepolia.basesca
 contract pages list all of them, including each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 6 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 9 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -427,3 +427,139 @@ Times are UTC.
 - The test feed was often 5 to 10 minutes late, which moved later draws and, with the pick window,
   sometimes moved the next slot.
 - Some free-ticket claims failed on wallets that had been drained of ETH, so a few tickets are missing.
+
+## Seasons 7, 8 and 9: free tickets for loyal players, 25 to 27 November 2026
+
+Three 24-draw games on Circle's test USDC, one draw every 20 minutes, a $0.10 ticket at one price all
+season (no late-entry price), the smallest field 34 and up to 100 tickets a wallet. All three ran on a
+test build: a modified copy of this contract kept outside this repository. Nothing in `src/` was
+changed for them. The question was whether free tickets for wallets that keep playing protect loyal
+players from late money (wallets that buy only the rich late draws) without shutting it out.
+
+The test build's rules, by season:
+
+| Rule | Season 7 | Season 8 | Season 9 |
+|---|---|---|---|
+| Opening share | 35% | 35% | 50% |
+| Free tickets from | 10 draws played | 11 draws played | 11 draws played |
+| Free tickets a draw | 1, then 2 from 13 draws played | 1 | up to the wallet's usual buy (see below), at most 20 |
+| Winner places counted on | every ticket | every ticket | paid tickets only |
+| Pick-later | no | yes | yes |
+
+In all three, a wallet gets free tickets only in a draw where it holds a paid ticket, a refunded draw
+does not count towards the gate, and a free ticket brings no money: the draw is sized on paid
+tickets, the smallest field counts paid tickets and a refund returns nothing for it.
+
+- **Pick-later** (seasons 8 and 9): a ticket's prediction may be changed once, by its owner, before
+  picks close. The changed ticket moves to the back of its tie order at the new prediction.
+- **Usual buy** (season 9): a wallet's average tickets a draw over the draws it qualified on,
+  rounded down and fixed from then on. Free tickets in a draw are at most that and at most the paid
+  tickets the wallet holds in the draw. A wallet that qualified on 1 ticket a draw gets 1 free ticket
+  however many it buys later; one that bought 5 a draw from the start gets 5.
+
+The scripted crowd, in all three: 40 loyal wallets (1 or 2 tickets a draw), 11 newcomers joining over
+the first 14 draws, three agents paying by x402, a sniper buying last into the gaps, late money (10
+fresh wallets, 10 tickets each a draw from draw 17) and a farmer (10 wallets, 1 ticket a draw from draw
+1 to pass the gate, then 10 each from draw 17). Season 8 added a small-wallet farmer (10 wallets, 1
+ticket every draw). Season 9 added 4 loyal wallets buying 5 tickets every draw and "prepared" late
+money (5 wallets buying 1 ticket a draw in draws 1 to 11, none in 12 to 16, then 10 a draw), and all
+late money stopped buying after draw 21, so the last three draws test a sudden drop in players.
+
+| Contract | Season 7 | Season 8 | Season 9 |
+|---|---|---|---|
+| Game | [`0x506f...3442`](https://sepolia.basescan.org/address/0x506f0E20Edd862718c0462b3C59a1B834e5d3442) | [`0xbD7A...23cc`](https://sepolia.basescan.org/address/0xbD7ACa502981B4CF2D97e6B8fE587603057223cc) | [`0x2D97...465b`](https://sepolia.basescan.org/address/0x2D9785a30D7AD69300A8ce1171B0eD01C1FD465b) |
+| Receiver | [`0xAc0a...685A`](https://sepolia.basescan.org/address/0xAc0a75Cb22b53D61512b68E6849963eB7cbF685A) | [`0x5c35...59f3`](https://sepolia.basescan.org/address/0x5c3553AE116C56a3F192455F906B22D6e17c59f3) | [`0xc584...848e`](https://sepolia.basescan.org/address/0xc5845DD8E6806459551775ba20D950147715848e) |
+| Agent entry | [`0x6DaE...6fD3`](https://sepolia.basescan.org/address/0x6DaEb14E354c6EAA855E3f6D59fCd14d9a836fD3) | [`0x9bEc...Ddb0`](https://sepolia.basescan.org/address/0x9bEc1296ed04B057d181414c544246Dd4a1DDdb0) | [`0x4B01...9DE4`](https://sepolia.basescan.org/address/0x4B01C14FfaC9464C7F5fBb370135aEb1d9869DE4) |
+
+### Draws
+
+Times are UTC. Season 7 ran on 25 November, season 8 on 26 November, season 9 from the evening of
+26 November into 27 November. Tickets include free tickets.
+
+| Draw | S7 tickets | S7 settled | S7 price | S8 tickets | S8 settled | S8 price | S9 tickets | S9 settled | S9 price |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 82 | 12:03 | $1,635.27 | 92 | 08:19 | $1,685.81 | 115 | 20:24 | $1,702.19 |
+| 2 | 85 | 12:24 | $1,641.57 | 99 | 08:56 | $1,692.37 | 124 | 20:44 | $1,702.97 |
+| 3 | 85 | 12:44 | $1,641.52 | 96 | 09:35 | $1,699.60 | 121 | 21:03 | $1,703.49 |
+| 4 | 85 | 13:16 | $1,641.80 | 97 | 10:17 | $1,702.11 | 122 | 21:24 | $1,703.81 |
+| 5 | 82 | 13:43 | $1,634.27 | 96 | 10:44 | $1,693.55 | 121 | 21:53 | $1,704.41 |
+| 6 | 86 | 14:04 | $1,632.49 | 101 | 11:09 | $1,692.78 | 126 | 22:27 | $1,697.07 |
+| 7 | 81 | 14:24 | $1,637.23 | 95 | 11:41 | $1,698.55 | 120 | 22:54 | $1,695.59 |
+| 8 | 91 | 14:43 | $1,619.87 | 103 | 12:04 | $1,701.16 | 125 | 23:24 | $1,683.62 |
+| 9 | 89 | 15:04 | $1,647.11 | 103 | 12:26 | $1,698.35 | 128 | 23:56 | $1,687.05 |
+| 10 | 90 | 15:24 | $1,629.69 | 103 | 12:44 | $1,708.41 | 127 | 00:24 | $1,690.25 |
+| 11 | 138 | 15:44 | $1,642.56 | 108 | 13:04 | $1,703.06 | 133 | 00:45 | $1,696.75 |
+| 12 | 136 | 16:04 | $1,644.51 | 166 | 13:37 | $1,702.38 | 204 | 01:04 | $1,699.38 |
+| 13 | 128 | 16:24 | $1,648.19 | 165 | 14:17 | $1,702.98 | 204 | 01:38 | $1,696.50 |
+| 14 | 178 | 16:43 | $1,636.32 | 168 | 14:59 | $1,696.62 | 208 | 02:04 | $1,702.55 |
+| 15 | 182 | 17:03 | $1,645.58 | 171 | 15:24 | $1,679.92 | 212 | 02:24 | $1,718.04 |
+| 16 | 180 | 17:24 | $1,661.15 | 163 | 15:43 | $1,687.30 | 208 | 02:44 | $1,727.06 |
+| 17 | 372 | 17:44 | $1,675.94 | 356 | 16:04 | $1,695.87 | 451 | 03:04 | $1,724.90 |
+| 18 | 373 | 18:04 | $1,675.43 | 360 | 16:35 | $1,684.54 | 455 | 03:24 | $1,728.01 |
+| 19 | 374 | 18:24 | $1,689.63 | 360 | 17:03 | $1,691.35 | 462 | 03:57 | $1,726.54 |
+| 20 | 375 | 18:56 | $1,680.41 | 358 | 17:24 | $1,692.73 | 455 | 04:35 | $1,730.21 |
+| 21 | 378 | 19:23 | $1,691.98 | 362 | 17:44 | $1,688.79 | 463 | 05:03 | $1,733.40 |
+| 22 | 379 | 19:44 | $1,685.95 | 363 | 18:04 | $1,694.22 | 193 | 05:24 | $1,743.87 |
+| 23 | 379 | 20:14 | $1,680.58 | 363 | 18:24 | $1,692.33 | 193 | 05:59 | $1,738.67 |
+| 24 | 388 | 20:52 | $1,682.55 | 370 | 18:50 | $1,701.00 | 200 | 06:24 | $1,735.27 |
+
+Top prize per winner, first and last draw: season 7 $0.83 and $2.99, season 8 $0.93 and $3.49,
+season 9 $0.83 and $4.04.
+
+### What it showed
+
+- **All three games finished and closed clean.** Every draw settled, every prize was credited and
+  claimed, the treasury was withdrawn and the residue claimed, leaving each contract empty. Players
+  were paid 80% of what they paid in each season ($274.48 of $343.10, $317.44 of $396.80, $332.24 of
+  $415.30), the treasury took the rest.
+- **Money back per $1 spent, by group** (prize money only; 0.80 is break-even with a 20% treasury
+  share). Late-money draws are 17 to 24 in seasons 7 and 8, 17 to 21 in season 9.
+
+  | Group | S7 season | S7 late draws | S8 season | S8 late draws | S9 season | S9 late draws |
+  |---|---|---|---|---|---|---|
+  | Loyal crowd | 0.75 | 1.28 | 0.79 | 1.54 | 0.76 | 1.48 |
+  | Loyal, 5 a draw | | | | | 1.38 | 3.71 |
+  | Newcomers | 1.33 | | 1.02 | 1.72 | 1.29 | 1.19 |
+  | Small-wallet farmer | | | 1.54 | 2.96 | 1.13 | 1.90 |
+  | Sniper | 0.83 | | 1.12 | 1.43 | 0.52 | 0.00 |
+  | Agents | 0.74 | | 0.51 | 0.77 | 0.60 | 0.68 |
+  | Farmer | 0.82 | | 0.75 | 0.78 | 0.63 | 0.57 |
+  | Prepared late money | | | | | 0.76 | 0.72 |
+  | Late money | 0.74 | 0.74 | 0.66 | 0.66 | 0.49 | 0.49 |
+
+- **Late money finished below loyal players in every season**, and lower each time the rules
+  changed, while still winning prizes: loyal players got back $1.28, $1.54 and $1.48 per $1 in the
+  late-money draws.
+- **The usual-buy cap did what it was built for.** In season 9 the wallets buying 5 a draw received 5
+  free tickets a draw and finished top (1.38). The prepared late money qualified on 1 ticket a draw,
+  then bought 10, and received 1 free ticket a draw, finishing at 0.72 in the draws where it bought
+  big. Under one free ticket per wallet, the earlier simulations put a 5-a-draw loyal wallet at about
+  0.62.
+- **A sudden drop in players (season 9, draws 21 to 24).** When the late money stopped, paid tickets
+  fell from 364 to 114. The draw's total prize fell with them ($33.92 to $12.60), and the prize per
+  paid ticket kept rising: $0.093, $0.111, $0.132, $0.168.
+- **The arc held through a surge too.** When the late money arrived at draw 17 of season 8, paid
+  tickets rose from 99 to 291. The draw was sized at $29.44 against $9.81, almost exactly the change
+  in paid tickets (2.94 times) plus the arc's usual step of about 2%, so the prize per paid ticket
+  went from $0.089 to $0.091 and kept climbing by about 2% a draw after that.
+- **Pick-later was used every draw** (10 to 22 wallets a draw changed a pick) with no effect on the
+  books.
+- **Three seasons with scripted players are not a verdict.** Price paths, luck and the scripted
+  strategies differ between seasons. Treat the direction as strong and the exact figures as one run
+  each.
+
+### Snags met, for anyone repeating this
+
+- The test feed often updated a few minutes after a slot, and a draw needs a round at or after its
+  slot, so many draws settled 5 to 20 minutes late. With the pick window, that sometimes moved the
+  next slot by a whole interval.
+- Scripted wallets ran out of test ETH for gas several times, and the keeper wallet ran out of test
+  USDC to top up the late money once (season 9, draw 19). Check both on every wallet before each
+  late-money draw.
+- The scripted agents read the whole field one ticket at a time and timed out on draws of 300 or more
+  tickets; reading in parallel fixed it.
+- One human tester could not buy from a play page opened as a saved file in Brave: Brave's own wallet
+  answered instead of MetaMask, and MetaMask also needs "Allow access to file URLs" turned on for a
+  saved page. Another outside wallet, using MetaMask, bought without trouble.
+- The machine running the keeper went to sleep once in season 8. The game simply waited, and the draw
+  settled when it woke.

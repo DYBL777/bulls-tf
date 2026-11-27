@@ -412,6 +412,9 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.3.16: SEPOLIA_TESTS.md adds seasons 5 to 9: a control beside test builds of free tickets for
+  wallets that keep playing, pick-later, a usual-buy cap and winner places on paid tickets, with
+  results by player group and a sudden drop in players.
 - 0.3.15: SEPOLIA_TESTS.md notes SeasonArc's Basescan verification.
 - 0.3.14: SEPOLIA_TESTS.md added (the Base Sepolia season, a receiver-driven draw and a stall close,
   and the mainnet deploy rehearsal, with transactions); README and SECURITY status updated;
