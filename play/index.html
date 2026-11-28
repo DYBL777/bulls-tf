@@ -1062,11 +1062,14 @@ function renderW(){
   const st = W.st, pl = st.pl, now = chainNow(), k = W.k, e = st.cur;
   const open = st.phase === 1 && now < st.closeAt;
   const inThis = pl && Number(pl.lastEpoch) === st.epoch ? Number(pl.epochTickets) : 0;
+  // This wallet's tickets from the game's own TicketBought records: what it paid, and the free ones (price 0).
+  const allMine = W.logs.filter(l => l.player === W.me.toLowerCase()), drawMine = allMine.filter(l => l.epoch === st.epoch);
+  const paidOf = ls => ls.reduce((a, l) => a + BigInt(l.price), 0n), freeOf = ls => ls.filter(l => BigInt(l.price) === 0n).length;
   $("wTiles").innerHTML = tilesHTML([
     ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets${e.free ? ` (${nf(e.free)} free)` : ""} from ${nf(new Set(W.logs.filter(l => l.epoch === st.epoch).map(l => l.player)).size)} players` : ""), "gold"],
     ["Prize pot", money(usdcN(st.pot)), "held for prizes", ""],
     ["Picks close in", `<span id="wClock">-</span>`, e ? "draw at " + new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "", ""],
-    ["Your ticket price", money(usdcN(st.quote)), st.quote > k.ticket ? "late-entry price" : `${inThis} of ${k.perWallet} tickets this draw`, ""],
+    ["Your tickets", nf(drawMine.length), `this draw, ${money(usdcN(paidOf(drawMine)))} paid` + (freeOf(drawMine) ? `, ${freeOf(drawMine)} free` : "") + ` · season: ${nf(allMine.length)} for ${money(usdcN(paidOf(allMine)))}` + (st.quote > k.ticket ? ` · late-entry price ${money(usdcN(st.quote))}` : ""), ""],
     ["Your winnings", money(usdcN(pl.unclaimed)), "credited, ready to take out", "pick"],
     ["Your USDC", money(usdcN(st.bal)), `${nf(Number(pl.drawsPlayed))} draw${Number(pl.drawsPlayed) === 1 ? "" : "s"} played` + (k.freeFrom ? ` · free tickets from ${k.freeFrom}` : ""), ""]
   ]);

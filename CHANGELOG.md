@@ -58,7 +58,9 @@ rules on a copy of the contract (SEPOLIA_TESTS.md).
   a reload needed Connect again and re-read every ticket; the chart's crosshair and click-to-pick
   were missing. SOLUTION: reads go through a public Base Sepolia node and the wallet only signs; the
   page reconnects on reload when the wallet has already allowed it and keeps the tickets it has read
-  in the browser; the crosshair and click-to-pick are back. The game's source is unchanged.
+  in the browser; the crosshair and click-to-pick are back; the "Your ticket price" tile, which showed
+  the same price for everyone, shows your tickets and what you paid, this draw and this season. The
+  game's source is unchanged.
 
 ## 0.3.16
 
