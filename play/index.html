@@ -851,6 +851,15 @@ function why(e){
   return (e && (e.shortMessage || e.reason || e.message)) || "Something went wrong.";
 }
 async function safe(p, d){ try{ return await p; }catch(e){ return d; } }
+const READ_RPC = "https://base-sepolia-rpc.publicnode.com";
+// A contract whose view functions read through W.provider and whose other functions send from the wallet.
+function rw(addr, abi){
+  const r = new ethers.Contract(addr, abi, W.provider), w = new ethers.Contract(addr, abi, W.signer);
+  return new Proxy(r, { get(t, p){
+    if(typeof p === "string"){ const f = r.interface.getFunction(p); if(f && !f.constant) return w[p]; }
+    return Reflect.get(t, p);
+  } });
+}
 
 async function connect(){
   const addr = $("wGame").value.trim(), usdcAddr = $("wUsdc").value.trim();
@@ -867,9 +876,13 @@ async function connect(){
     const net = await W.provider.getNetwork();
     if(net.chainId !== CHAIN_ID){ $("wStatus").textContent = "Your wallet is on another network. Switch it to Base Sepolia and connect again."; return; }
     W.signer = await W.provider.getSigner(); W.me = await W.signer.getAddress();
+    // Reads go through a public Base Sepolia node, so a slow or limited wallet connection cannot
+    // stall the page; the wallet only signs. If the public node is unreachable, reads use the wallet.
+    W.wallet = W.provider;
+    try{ const pub = new ethers.JsonRpcProvider(READ_RPC, CHAIN_ID, { staticNetwork: true }); await pub.getBlockNumber(); W.provider = pub; }catch(_){}
     const code = await W.provider.getCode(addr);
     if(code === "0x"){ $("wStatus").textContent = "No contract at that address on Base Sepolia."; return; }
-    W.game = new ethers.Contract(addr, GAME_ABI, W.signer); W.usdc = new ethers.Contract(usdcAddr, ERC20_ABI, W.signer);
+    W.game = rw(addr, GAME_ABI); W.usdc = rw(usdcAddr, ERC20_ABI);
     const g = W.game;
     const [feedAddr, total, ticket, step, maxPred, minField, maxField, perWallet] = await Promise.all([g.PRICE_FEED(), g.TOTAL_DRAWS(), g.TICKET_PRICE(), g.PRICE_STEP(), g.MAX_PREDICTION(), g.MIN_FIELD(), g.MAX_FIELD(), g.MAX_TICKETS_PER_WALLET()]);
     W.feed = new ethers.Contract(feedAddr, FEED_ABI, W.provider);
@@ -877,7 +890,9 @@ async function connect(){
     W.k = { total, ticket, step, maxPred, minField, maxField, perWallet, dec, freeFrom: Number(await safe(g.FREE_FROM(), 0n)) };
     W.logs = []; W.logTo = -1; W.tierCache.clear(); W.epochCache.clear();
     W.deploy = null; const savedDeploy = load("bulls.deploy." + addr.toLowerCase()); if(savedDeploy) W.deploy = +savedDeploy;
+    loadLogs(addr);
     $("wConnect").textContent = "Connected";
+    $("wStatus").textContent = "Connected. Reading the game...";
     wlog("Connected " + W.me);
     if(window.ethereum.on){ window.ethereum.on("accountsChanged", () => location.reload()); window.ethereum.on("chainChanged", () => location.reload()); }
     await refresh();
@@ -908,15 +923,35 @@ async function deployBlock(){
 async function syncLogs(){
   const latest = await W.provider.getBlockNumber();
   let from = W.logTo >= 0 ? W.logTo + 1 : await deployBlock();
-  let span = W.logSpan || 2000;
+  const start = from;
+  let span = W.logSpan || 2000, n = 0;
   while(from <= latest){
     const to = Math.min(latest, from + span - 1);
     try{
       const got = await W.game.queryFilter(W.game.filters.TicketBought(), from, to);
       for(const l of got) W.logs.push({ id: l.args.ticket, player: l.args.player.toLowerCase(), epoch: Number(l.args.epoch), pred: l.args.prediction, price: l.args.price });
       W.logTo = to; from = to + 1; W.logSpan = span;
+      if(latest - start > 5000 && ++n % 10 === 0){
+        $("wStatus").textContent = `Reading the game's tickets: ${Math.round((to - start) / (latest - start) * 100)}% (first visit takes a minute or two; later visits remember).`;
+        saveLogs();
+      }
     }catch(e){ if(span <= 100) throw e; span = Math.max(100, Math.floor(span / 2)); }
   }
+  saveLogs();
+}
+// Remembers the tickets read so far in this browser, so a reload does not read them all again.
+function saveLogs(){
+  try{
+    localStorage.setItem("bulls.logs." + W.game.target.toLowerCase(), JSON.stringify({ to: W.logTo, span: W.logSpan,
+      logs: W.logs.map(l => [String(l.id), l.player, l.epoch, String(l.pred), String(l.price)]) }));
+  }catch(e){}
+}
+function loadLogs(addr){
+  try{
+    const j = JSON.parse(localStorage.getItem("bulls.logs." + addr.toLowerCase()) || "null"); if(!j) return;
+    W.logs = j.logs.map(a => ({ id: BigInt(a[0]), player: a[1], epoch: a[2], pred: BigInt(a[3]), price: BigInt(a[4]) }));
+    W.logTo = j.to; W.logSpan = j.span;
+  }catch(e){ W.logs = []; W.logTo = -1; }
 }
 async function epoch(id, fresh){
   if(!fresh && W.epochCache.has(id)) return W.epochCache.get(id);
@@ -1133,8 +1168,56 @@ function renderChartW(){
   const d = pts.map((q, i) => (i ? "L" : "M") + X(q.t).toFixed(1) + " " + Y(q.p).toFixed(1)).join(" ");
   g += `<path d="${d}" fill="none" stroke="var(--pick)" stroke-width="2"/>`;
   const last = pts[pts.length - 1]; g += `<circle cx="${X(last.t)}" cy="${Y(last.p)}" r="3.5" fill="var(--ink)"/>`;
+  g += `<g id="wCross"></g><rect id="wHit" x="${L}" y="${T}" width="${Wd - L - R}" height="${H - T - B}" fill="transparent" style="cursor:crosshair"/>`;
   svg.setAttribute("viewBox", `0 0 ${Wd} ${H}`); svg.innerHTML = g;
-  $("wChartNote").textContent = `${pts.length} price updates from the feed since ${hhmm(pts[0].t)}; the latest at ${hhmm(last.t)}. Refreshes every 15 seconds.`;
+  W.cg = { L, R, T, B, Wd, H, t0, t1, tNow, lo, hi, X, Y, hhmm, pts, open: st.phase === 1 && chainNow() < st.closeAt };
+  $("wChartNote").textContent = `${pts.length} price updates from the feed since ${hhmm(pts[0].t)}; the latest at ${hhmm(last.t)}. Point at the chart to read a price; click to use it as your pick.`;
+  wireCross(svg);
+  if(W.crossAt) drawCross(W.crossAt[0], W.crossAt[1]);
+}
+// ── The crosshair: a dashed price line and time line under the pointer ────────────
+function crossPos(svg, ev){
+  const r = svg.getBoundingClientRect(), c = W.cg, e = ev.touches ? ev.touches[0] : ev;
+  return [(e.clientX - r.left) / r.width * c.Wd, (e.clientY - r.top) / r.height * c.H];
+}
+function drawCross(x, y){
+  const c = W.cg, layer = $("wCross"); if(!c || !layer) return;
+  x = Math.min(Math.max(x, c.L), c.Wd - c.R); y = Math.min(Math.max(y, c.T), c.H - c.B);
+  const v = c.lo + (1 - (y - c.T) / (c.H - c.T - c.B)) * (c.hi - c.lo);
+  const t = c.t0 + (x - c.L) / (c.Wd - c.L - c.R) * (c.t1 - c.t0);
+  let g = `<line x1="${c.L}" x2="${c.Wd - c.R}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-opacity=".7" stroke-dasharray="3 4"/>`
+        + `<line x1="${x}" x2="${x}" y1="${c.T}" y2="${c.H - c.B}" stroke="var(--muted)" stroke-opacity=".6" stroke-dasharray="2 4"/>`;
+  // The price at the pointer's height, in a tag on the left axis.
+  const tag = "$" + v.toFixed(2), tw = tag.length * 7 + 10;
+  g += `<rect x="${c.L - tw - 2}" y="${y - 9}" width="${tw}" height="18" rx="4" fill="var(--panel-solid)" stroke="var(--pick)"/>`
+     + `<text x="${c.L - 7}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${tag}</text>`;
+  // What ETH was at the pointer's time, or that this part of the chart is still to come.
+  let note;
+  if(t <= c.pts[c.pts.length - 1].t){
+    let q = c.pts[0]; for(const p of c.pts){ if(p.t <= t) q = p; else break; }
+    g += `<circle cx="${c.X(q.t)}" cy="${c.Y(q.p)}" r="4" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+    note = `ETH ${"$" + q.p.toFixed(2)} at ${c.hhmm(q.t)}`;
+  } else {
+    note = `${c.hhmm(t)}, still to come`;
+  }
+  const right = x > (c.L + c.Wd) / 2, nx = right ? x - 6 : x + 6;
+  g += `<text x="${nx}" y="${c.H - c.B - 6}" text-anchor="${right ? "end" : "start"}" style="fill:var(--ink)">${note}</text>`;
+  layer.innerHTML = g;
+}
+function wireCross(svg){
+  if(svg.dataset.cross) return; svg.dataset.cross = "1";
+  const move = ev => { if(!W.cg) return; const [x, y] = crossPos(svg, ev); W.crossAt = [x, y]; drawCross(x, y); };
+  svg.addEventListener("pointermove", move);
+  svg.addEventListener("touchmove", ev => { move(ev); ev.preventDefault(); }, { passive: false });
+  svg.addEventListener("pointerleave", () => { W.crossAt = null; const l = $("wCross"); if(l) l.innerHTML = ""; });
+  svg.addEventListener("click", ev => {
+    const c = W.cg; if(!c) return;
+    const [, y] = crossPos(svg, ev);
+    const v = c.lo + (1 - (Math.min(Math.max(y, c.T), c.H - c.B) - c.T) / (c.H - c.T - c.B)) * (c.hi - c.lo);
+    if(!c.open){ $("wChartNote").textContent = "Picks are closed for this draw; the next draw opens after this one settles."; return; }
+    $("wGuess").value = v.toFixed(2); hintW();
+    $("wChartNote").textContent = `Prediction set to $${v.toFixed(2)}. Check it in the box below, then buy.`;
+  });
 }
 function creditable(){ return (W.mine || []).filter(r => !r.settled && (r.status === 3 || (r.status === 2 && r.tier < 3))).map(r => r.id); }
 async function renderDraws(){
@@ -1240,6 +1323,15 @@ $("wMinDraws").onchange = () => { if(W.st) renderBoardW(); };
 
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if(P) renderChart(); }, 150); });
 setMode(load("bulls.mode") === "wallet" ? "wallet" : "practice");
+// Back on the page in wallet mode with a game saved: reconnect without asking, if this wallet has
+// already allowed the page (eth_accounts answers without a prompt).
+(async () => {
+  try{
+    if(load("bulls.mode") !== "wallet" || !$("wGame").value.trim() || !window.ethereum) return;
+    const acc = await window.ethereum.request({ method: "eth_accounts" });
+    if(acc && acc.length) connect();
+  }catch(_){}
+})();
 </script>
 </body>
 </html>
