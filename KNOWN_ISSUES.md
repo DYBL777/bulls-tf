@@ -8,13 +8,15 @@ about anything here is still welcome: this list records what is known, not what 
 **1. No outside review.** Nobody outside has audited the contract. Everything in SECURITY.md is the
 project's own testing, however thorough, and it cannot stand in for an independent audit.
 
-**2. The fork suite has not been run.** `test/fork/Fork.t.sol` checks the shipped
-feed, sequencer and USDC addresses against Base, Arbitrum One and Base Sepolia and runs the pinned
-read on real round ids. It needs RPC access and has not been run, so the addresses are checked
-against Chainlink's documentation and the block explorer but not yet against the chains themselves.
+**2. The fork suite needs RPC access, so it is run by hand.** `test/fork/Fork.t.sol` checks the
+shipped feed, sequencer and USDC addresses against Base, Arbitrum One and Base Sepolia, runs the
+deploy script's checks and deployment there and the pinned read on real round ids. It passed on all
+three chains for 0.4.0 (27 November 2026, through public RPC nodes). The GitHub run skips it, so a
+change to the addresses or to those chains shows only when it is run again.
 
-**3. No season has run against a live feed.** Every settlement in the suite reads a mock feed that
-follows a Chainlink proxy's round-id packing.
+**3. Seasons have run only against a test network's feed.** Every settlement in the suite reads a
+mock feed that follows a Chainlink proxy's round-id packing. The Base Sepolia seasons settled on
+Chainlink's live ETH/USD feed there (SEPOLIA_TESTS.md); no season has run on Base or Arbitrum One.
 
 ## Oracle and chain
 
@@ -23,8 +25,9 @@ or after the slot, and, where the deployment has a sequencer feed, only while th
 up for an hour. If the feed or the sequencer stops, the draw waits. If neither recovers, or a feed
 upgrade leaves no acceptable round (6), or the first round after the slot is at the feed's bounds
 (7), the game may be closed 14 days after the draw's slot: the draw's tickets are refunded and the
-pot is shared per ticket among the draws that ran, whatever each ticket paid: a ticket bought at the
-late price takes the same share as one at the ticket price.
+pot is shared per paid ticket among the draws that ran, whatever each ticket paid (where a deployment
+sets a late-entry price, a ticket bought at it takes the same share as one at the ticket price);
+free tickets take no share.
 
 **5. The settled price is the first update at or after the slot, not the price at the slot.** A
 Chainlink feed publishes on a heartbeat or when the price moves past a deviation threshold, so the
@@ -73,7 +76,9 @@ is skipped, and a `maxAnswer` of zero or below means no ceiling.
 Three consequences:
 
 - Newer Chainlink aggregators may set the bounds very wide or not expose them. There the check is
-  live but may never refuse an answer. The fork suite logs the real figures for each shipped feed.
+  live but may never refuse an answer. The fork suite logs the real figures for each shipped feed:
+  on 27 November 2026 all three reported a minimum of 1 and a maximum near 9.6e52, so on those
+  feeds the check does not bind.
 - The bounds are those of the proxy's current aggregator. Across a feed upgrade (6), a round from
   the previous aggregator is checked against the new one's bounds.
 - If the first round at or after a slot is at a bound, it is refused, and every later round of the
@@ -91,48 +96,51 @@ the beneficiary's share stays on the books, and `solvency()` reports the gap.
 
 ## Game design
 
-**9. Predictions are public.** Every prediction is visible on-chain from the moment it is bought, so
-a later buyer can see where the crowd sits. The buy-order rule takes the edge off copying an exact
-number (the copy ranks behind the original), but a neighbouring number is open to anyone. Picks
-close 24 hours before the slot, so nobody buys with the last day's price in hand. Whoever sends the
-transaction that resolves a draw can buy the first ticket of the next draw in the same transaction,
-and the first ticket on a number ranks first on an exact tie. On Base and Arbitrum One the
-sequencer orders transactions, so it decides which of two buys of the same number lands first.
+**9. Predictions are public.** Every prediction is visible on-chain from the moment it is bought or
+changed, so a later buyer can see where the crowd sits. The buy-order rule takes the edge off
+copying an exact number (the copy ranks behind the original, and so does a pick changed to it), but
+a neighbouring number is open to anyone. Picks close 24 hours before the slot, so nobody buys with
+the last day's price in hand. Whoever sends the transaction that resolves a draw can buy the first
+ticket of the next draw in the same transaction, and the first ticket on a number ranks first on an
+exact tie. On Base and Arbitrum One the sequencer orders transactions, so it decides which of two
+buys of the same number lands first.
 
-**10. The ticket limit per wallet is per address.** Anyone can make more addresses. The limit (one
-on the shipped games, five on the demo) shapes ordinary play; it does not stop someone who wants
-many tickets.
+**10. The ticket limit per wallet is per address, and so is the free-ticket gate.** Anyone can make
+more addresses. The limit (one on the shipped games, five on the demo) shapes ordinary play; it does
+not stop someone who wants many tickets. The free-ticket gate counts draws played per address too,
+so ten addresses that each buy one ticket every draw each earn a free ticket a draw from draw 12.
+That is the play the gate rewards, done ten times over: each address pays for every draw it plays.
+In the Base Sepolia seasons a scripted small-wallet farm of this kind got back $1.54 and $1.13 per
+$1 (SEPOLIA_TESTS.md, seasons 8 and 9).
 
-**11. The late-entry price holds against a steady crowd, not a shrinking one.** The late price is a
-fixed 2.25x the ticket. What a late ticket is worth is the draw's prize money over its field, and
-the pot behind it was built by the crowd that played earlier. If the crowd shrinks late in the
-season, every late ticket is worth more, and a fresh wallet buying only the last draw comes out
-ahead at average skill. A raid of 1% of the field on draw 30 nets -11.5% against a steady 10,000,
--0.9% if the crowd falls 15% from draw 21, +3.7% if it falls 20%, +10.4% if it loses 2% a draw from
-draw 16, and +52.4% if it falls 50% (ECONOMICS.md, "When the crowd shrinks"). What a raid wins comes
-out of the same draw's prizes, so it is taken from the wallets that stayed; the books are
-unaffected. The same shrinking crowd raises what the loyal wallets' late tickets are worth too, at
-the ticket price they pay.
+**11. Free tickets hold against a steady crowd, not a deep fall.** Late money (wallets that skip the
+early draws and buy only the rich late ones) is answered by free tickets for wallets that keep
+playing: from 11 draws played, each draw a wallet buys into brings free tickets up to its usual buy,
+so a late wallet competes with two tickets for every loyal wallet's one at average skill. What a late
+ticket is worth is the draw's prize money over every ticket in it, and the pot behind it was built
+by the crowd that played earlier. If the crowd shrinks late in the season, every late ticket is
+worth more. A raid of 1% of the field on draw 30 nets -18.1% against a steady 10,000 holding its
+free tickets, -9.8% if the crowd falls 15% from draw 21, -6.3% if it falls 20%, -0.9% if it loses 2%
+a draw from draw 16, +2.4% if it falls 30% and +31.6% if it falls 50% (ECONOMICS.md, "When the crowd
+shrinks"). With no free tickets the same raids net +62.9% to +161.8%. What a raid wins comes out of
+the same draw's prizes, so it is taken from the wallets that stayed; the books are unaffected.
 
-A related effect holds even with a steady crowd: early tickets carry less prize money than late ones
-(about $2.52 a ticket on draw 1 against $19.92 on draw 30 at 10,000 wallets), so a whole season nets
--20% at average skill, the treasury's share, while a wallet that starts at draw 10 nets about -0.1%,
-because by draw 21 it has played enough draws to pay the ticket price.
-
-BullsTF keeps the fixed late price and pays the whole pot on the last draw. Two alternatives, not
-made here: a late price that follows the pot, so that from draw 21 a wallet short of the threshold
-pays the larger of 2.25x and what an average ticket in that draw is expected to win, which closes
-the raid whatever the crowd does; or Lettery TF's per-ticket rebate, which keeps part of the pot
-back from the last draw and returns it to every ticket of the season, so the last draw pays less and
-a whole season is rewarded rather than the end of one.
+The figures assume every wallet that may claim a free ticket does (KNOWN_ISSUES 24). A crowd that
+plays only some draws qualifies later or never, and the raid does better against it. A whole season
+at average skill nets -20%, the treasury's share; starting at draws 2 to 9 nets a little better, and
+buying only the closing draw nets -18.1% (ECONOMICS.md, "Free tickets for wallets that keep
+playing"). The contract still has a late-entry price as a setting; the shipped settings leave it
+off. For comparison, a 2.25x late price from draw 21 at a 35% opening, with no free tickets, held the
+same 1% raid on draw 30 to a loss in two of these six crowds (-11.5% steady, -0.9% at a 15% fall),
+where free tickets at 50% hold it to a loss in four.
 
 **12. Prizes clearing the ticket price is a target, not a guarantee, and small fields miss it.**
 Nothing in the contract checks a prize against the ticket price; the settings are tuned to aim at
 it. In a field that does not divide evenly, rounding the winner counts up adds winners, and in a
-small field that dilutes the tier-three prize: of the field sizes from 100 to 3,000, 50 put draw
-one's tier-three prize under $10, all at 422 tickets or fewer, the lowest $9.32 at 121 tickets
-(ECONOMICS.md, "Small fields and rounding"). In the larger crowds modelled, every tier-three prize
-clears the ticket.
+small field that dilutes the tier-three prize: at the shipped 50% opening, the lowest draw-one
+tier-three prize from 100 to 3,000 tickets is $13.31, at 121 tickets, and at a 35% opening 50 of
+those field sizes would put it under $10 (ECONOMICS.md, "Small fields and rounding"). In every crowd
+modelled, every tier-three prize clears the ticket.
 
 The same rounding makes a tier's prize per winner move less smoothly than the prize per ticket.
 When a small field shrinks without a tier losing a winner, that tier's pool is shared as many
@@ -197,10 +205,10 @@ modelled season that is under a cent.
 
 **21. The demo settings trade the $10 target for a running game.** The Base Sepolia demo runs a draw
 with 50 tickets rather than 100 and lets a wallet hold five tickets in a draw, so that a small group
-of testers keeps draws running. At its smaller fields, rounding the winner counts up puts draw one's
-tier-three prize under the ticket more often: 67 field sizes from 50 to 422, the lowest $8.75 at 71
-tickets (ECONOMICS.md, "Demo settings"). A five-ticket wallet covers more of the price range than a
-one-ticket wallet. The demo has no sequencer check, because Chainlink lists no sequencer feed for
+of testers keeps draws running. At its smaller fields, rounding the winner counts up dilutes draw
+one's tier-three prize further: from 50 to 1,000 tickets the lowest is $12.50, at 71 tickets
+(ECONOMICS.md, "Demo settings"). A five-ticket wallet covers more of the price range than a
+one-ticket wallet, and once past the gate it may claim up to five free tickets a draw. The demo has no sequencer check, because Chainlink lists no sequencer feed for
 Base Sepolia.
 
 **22. Base's ETH/USD feed may be listed with more than one proxy.** BullsETHtf reads the standard
@@ -229,3 +237,37 @@ the receiver behind Chainlink's forwarder contract with test signers (`test/Forw
 have not been run in the CRE simulator or on a CRE network, which forwarder version a network runs
 has not been checked, and deploying a workflow needs Chainlink's approval. The game does not depend
 on any of this: if the workflow stops, anyone makes the same calls (`cre/README.md`).
+
+## Free tickets and changed picks
+
+**24. Free tickets have to be claimed, once a draw, after the paid ones.** Nothing hands them out:
+a qualified wallet calls `claimFreeTickets` with a prediction for each, before picks close. It may
+claim once a draw, up to what `freeTicketsFor` reports at that moment, which counts the paid
+tickets it already holds in the draw; claiming fewer forfeits the rest for that draw, and paid
+tickets bought after a claim bring no more. A wallet that does not claim simply plays with its paid
+tickets. The claim costs gas on top of the buy (GAS.md).
+
+**25. The usual buy is fixed at qualifying.** A wallet's free tickets in a draw are capped at its
+average tickets a draw over the 11 draws it qualified on, rounded down, and never more than the paid
+tickets it holds in the draw. A wallet that qualified buying one ticket a draw keeps a usual buy of
+one however many it buys later, so a wallet cannot qualify cheaply and then take many free tickets in
+the rich draws; a wallet that buys more as it comes to like the game is not rewarded for it either.
+At the shipped one ticket a wallet, every qualified wallet's usual buy is one.
+
+**26. Ranking past changed picks costs gas, so departures are capped.** A changed pick leaves its
+old position in its bucket empty, and ranking a ticket in a tier-line bucket reads every position
+vacated there. Uncapped, enough departures from one prediction would make crediting a single ticket
+there cost more gas than a transaction may use, and that ticket's prize could not be paid. So at
+most `MAX_DEPARTURES` (1,000) picks may leave one prediction in a draw; after that, changing away
+from it is refused (`DeparturesFull`), while tickets may still arrive at it and the tickets there
+still play. At the limit, crediting a ticket with all three tier lines in its bucket cost about 1.6
+million gas in our measurement (`test/PickChange.t.sol`). Free tickets can change too, so filling a
+bucket's departures takes 1,000 tickets, paid or free, all moved away; once it is full, nobody else
+can move a pick away from that prediction in that draw.
+
+**27. Free tickets count towards the field limit.** `MAX_FIELD` bounds the tickets a draw takes,
+free ones included, because every ticket has to be ranked at settlement. A crowd that all qualifies
+for free tickets fills a draw sooner: at one ticket a wallet, 111,111 tickets is about 55,556 paid
+and 55,555 free, and once the field is full, further buys and claims are refused. At the shipped
+settings that needs a draw of more than 55,000 paying wallets.
+

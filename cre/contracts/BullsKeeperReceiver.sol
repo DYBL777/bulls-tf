@@ -214,7 +214,11 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
         if (ph == BullsTF.Phase.SETTLING) return (Action.CONTINUE, 0, false, game, feed);
         if (ph == BullsTF.Phase.OPEN) {
             uint256 n;
-            (, , slot, n, , ) = GAME.epochInfo(GAME.currentEpoch());
+            uint256 epoch = GAME.currentEpoch();
+            (, , slot, n, , ) = GAME.epochInfo(epoch);
+            // Free tickets do not count towards the minimum field: under it, the draw is refunded
+            // and needs no round.
+            n -= GAME.freeTicketsIn(epoch);
             if (block.timestamp >= slot) return (Action.SETTLE, slot, n >= GAME.MIN_FIELD(), game, feed);
         }
         if ((ph == BullsTF.Phase.OPEN || ph == BullsTF.Phase.ENDED) && creditDue()) {

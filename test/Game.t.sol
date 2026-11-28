@@ -46,7 +46,7 @@ contract GameTest is Base {
     }
 
     function _unclaimedOf(address w) internal view returns (uint256 u) {
-        (, , , , , , u) = g.players(w);
+        (, , , , , , , u) = g.players(w);
     }
 
     function test_aPrizeIsClaimedOnceAndASecondClaimIsRefused() public {
@@ -205,12 +205,12 @@ contract GameTest is Base {
         uint256[] memory ids = new uint256[](1);
         ids[0] = id;
         g.settleTickets(ids);
-        (, , , , , , uint256 credit) = g.players(_wallet(1));
+        (, , , , , , , uint256 credit) = g.players(_wallet(1));
         assertGt(credit, 10 * U);
         uint256 before = usdc.balanceOf(_wallet(1));
         vm.prank(_wallet(1));
         g.buyTicketWithWinnings(0);
-        (, , , , , , uint256 after_) = g.players(_wallet(1));
+        (, , , , , , , uint256 after_) = g.players(_wallet(1));
         assertEq(after_, credit - 10 * U);
         assertEq(usdc.balanceOf(_wallet(1)), before, "no transfer");
         _assertBooks();
@@ -218,7 +218,7 @@ contract GameTest is Base {
 
     // ── Draw one, worked by hand ──────────────────────────────────────────────
 
-    function test_drawOneSizesToThirtyFivePercentAndSplitsAsDocumented() public {
+    function test_drawOneSizesToFiftyPercentAndSplitsAsDocumented() public {
         _start();
         uint256 t1 = _buy(1, 300_000);
         _fill(99, 100);
@@ -226,24 +226,24 @@ contract GameTest is Base {
         uint256 slot = _slot();
         vm.warp(slot);
         uint80 rid = feed.push(P0, slot);
-        uint256[3] memory wantHeads = [uint256(100_800_000), 29_866_666, 10_266_666];
+        uint256[3] memory wantHeads = [uint256(144_000_000), 42_666_666, 14_666_666];
         uint256[3] memory wantCounts = [uint256(1), 3, 6];
         vm.expectEmit(true, true, false, true);
         emit BullsTF.DrawResolved(1, 1, wantHeads, wantCounts);
         g.settleDraw(rid);
-        // 35% of $800 is $280. T1 36% = $100.80 to 1 winner, T2 32% = $89.60 over 3,
-        // T3 22% = $61.60 over 6, reseed 10% = $28.00 back to the pot.
+        // 50% of $800 is $400. T1 36% = $144.00 to 1 winner, T2 32% = $128.00 over 3,
+        // T3 22% = $88.00 over 6, reseed 10% = $40.00 back to the pot.
         (, , , , , uint256[3] memory ph) = g.epochInfo(1);
-        assertEq(ph[0], 100_800_000);
-        assertEq(ph[1], 29_866_666);
-        assertEq(ph[2], 10_266_666);
-        uint256 owed = 100_800_000 + 29_866_666 * 3 + 10_266_666 * 6;
+        assertEq(ph[0], 144_000_000);
+        assertEq(ph[1], 42_666_666);
+        assertEq(ph[2], 14_666_666);
+        uint256 owed = 144_000_000 + 42_666_666 * 3 + 14_666_666 * 6;
         assertEq(g.prizesOwed(), owed);
         assertEq(g.prizePot(), 800 * U - owed);
-        assertEq(g.lastPaidAmount(), 280 * U);
+        assertEq(g.lastPaidAmount(), 400 * U);
         (uint256 tier, uint256 prize) = g.tierOf(t1);
         assertEq(tier, 0);
-        assertEq(prize, 100_800_000);
+        assertEq(prize, 144_000_000);
         _assertBooks();
     }
 
@@ -254,7 +254,7 @@ contract GameTest is Base {
         vm.warp(slot);
         uint80 rid = feed.push(P0, slot);
         vm.expectEmit(true, true, false, true);
-        emit BullsTF.DrawSized(1, 1, rid, uint256(P0), 280 * U, SeasonArc.Bind.OPENING);
+        emit BullsTF.DrawSized(1, 1, rid, uint256(P0), 400 * U, SeasonArc.Bind.OPENING);
         g.settleDraw(rid);
     }
 
@@ -305,7 +305,7 @@ contract GameTest is Base {
         }
         assertEq(g.prizesOwed(), 0);
         for (uint256 i; i < 100; i++) {
-            (, , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) { vm.prank(_wallet(i)); g.claimPrize(); }
         }
         assertEq(g.totalUnclaimed(), 0);
@@ -319,6 +319,7 @@ contract GameTest is Base {
     }
 
     // ── Late-entry price ──────────────────────────────────────────────────────
+    // Off in the shipped settings; these tests deploy with one (Base._withLatePrice).
 
     /// @dev Draws 1..20 with wallets 0..99 every draw, wallets 1000..1009 for the first ten, and
     ///      wallet 2000 for the first eleven.
@@ -334,6 +335,7 @@ contract GameTest is Base {
     }
 
     function test_theLatePriceAppliesFromDraw21ToWalletsWithTenOrFewerDraws() public {
+        g = _deploy(_withLatePrice(_params()));
         _toDraw21();
         assertEq(g.quoteTicket(_wallet(9999)), 22_500_000, "fresh wallet");
         assertEq(g.quoteTicket(_wallet(1000)), 22_500_000, "ten draws played");
@@ -347,10 +349,11 @@ contract GameTest is Base {
     /// @dev Both late-price lines exactly on a draw: ten draws, late from 50% (draw 5), for
     ///      wallets that have played fewer than 30% of the draws (fewer than three).
     function test_theLatePriceLinesAreExactWhereTheyFallOnADraw() public {
-        BullsSettings.Params memory p = _params();
+        BullsSettings.Params memory p = _withLatePrice(_params());
         p.totalDraws = 10;
         p.e.lateFromPct = 50;
         p.e.lateBelowBps = 3_000;
+        p.l = BullsTF.FreeRules({freeMax: 0, freeFrom: 0, freeStep: 0});   // no gate in ten draws
         g = _deploy(p);
         _start();
         for (uint256 d = 1; d <= 4; d++) {
@@ -366,6 +369,7 @@ contract GameTest is Base {
     }
 
     function test_theLatePriceIsOffBeforeDraw21() public {
+        g = _deploy(_withLatePrice(_params()));
         _start();
         for (uint256 d = 1; d <= 19; d++) _draw(100, 0);
         assertEq(g.currentDraw(), 20);
@@ -377,15 +381,16 @@ contract GameTest is Base {
         // Wallet 7 buys into a draw that is cancelled; the draw reruns and it buys again.
         _buy(7, 300_000);
         _cancelOpen();
-        (, , uint32 played, uint32 tix, , , ) = g.players(_wallet(7));
+        (, , uint32 played, uint32 tix, , , , ) = g.players(_wallet(7));
         assertEq(played, 1, "counted at the buy, corrected at the next");
         _buy(7, 300_000);
-        (, , played, tix, , , ) = g.players(_wallet(7));
+        (, , played, tix, , , , ) = g.players(_wallet(7));
         assertEq(played, 1);
         assertEq(tix, 1);
     }
 
     function test_theQuoteMatchesTheChargeAfterARefundedDraw() public {
+        g = _deploy(_withLatePrice(_params()));
         _toDraw21();
         // Wallet 2000 has 11 played, wallet 1000 has 10. Both buy into draw 21, which is
         // cancelled. Neither the quote nor the charge counts the cancelled draw as played.
@@ -432,6 +437,7 @@ contract GameTest is Base {
     }
 
     function test_aCancelledDrawRefundsTheLatePriceInFull() public {
+        g = _deploy(_withLatePrice(_params()));
         _toDraw21();
         uint256 id = _buy(9999, 300_000);
         _cancelOpen();
@@ -472,9 +478,9 @@ contract GameTest is Base {
         ids[1] = id;
         vm.prank(makeAddr("stranger"));
         g.settleTickets(ids);
-        (, , , , , , uint256 credit) = g.players(_wallet(1));
-        assertEq(credit, 100_800_000, "credited once");
-        assertEq(g.totalUnclaimed(), 100_800_000);
+        (, , , , , , , uint256 credit) = g.players(_wallet(1));
+        assertEq(credit, 144_000_000, "credited once");
+        assertEq(g.totalUnclaimed(), 144_000_000);
         vm.prank(makeAddr("stranger"));
         vm.expectRevert(BullsTF.NothingToClaim.selector);
         g.claimPrize();
@@ -589,7 +595,7 @@ contract GameTest is Base {
     }
 
     function test_theQuoteForASecondTicketInTheSameDrawIsWhatItCharges() public {
-        BullsSettings.Params memory p = _params();
+        BullsSettings.Params memory p = _withLatePrice(_params());
         p.maxPerWallet = 2;
         g = _deploy(p);
         _toDraw21();
@@ -612,7 +618,7 @@ contract GameTest is Base {
         _settleIds(1, 1);
         vm.prank(_wallet(1));
         g.buyTicketWithWinnings(0);
-        (, , , , , , uint256 credit) = g.players(_wallet(1));
+        (, , , , , , , uint256 credit) = g.players(_wallet(1));
         assertEq(credit, 0);
         _assertBooks();
     }
@@ -661,7 +667,7 @@ contract GameTest is Base {
         assertEq(n, 50);
         uint256[3] memory c = g.winnerCounts(50);
         assertEq(c[0], 1); assertEq(c[1], 1); assertEq(c[2], 3);
-        assertEq(ph[2], 10_266_666, "tier three at 50 tickets clears $10");
+        assertEq(ph[2], 14_666_666, "tier three at 50 tickets clears $10");
         _settleIds(1, 50);
         assertEq(g.prizesOwed(), 0);
         _assertBooks();

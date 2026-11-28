@@ -3,6 +3,57 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.4.0
+
+The game's source changed: free tickets for wallets that keep playing, changing a pick, and a 50%
+opening with no late-entry price in the shipped settings. Base Sepolia seasons 7 to 9 ran these
+rules on a copy of the contract (SEPOLIA_TESTS.md).
+
+- **Late money could out-earn the wallets that played all season.** PROBLEM: prizes rise across a
+  season, so a wallet buying only the late draws got more back per $1 than one that played every
+  draw, and the 2.25x late-entry price held a 1% raid on draw 30 to a loss only while the crowd fell
+  no more than 15% from draw 21 (KNOWN_ISSUES 11). SOLUTION: free tickets. A wallet that has played
+  `FREE_FROM` draws that ran, holding a paid ticket in the open draw, may claim free tickets in it
+  once (`claimFreeTickets`), each on its own prediction, up to `freeTicketsFor`: one, and one more
+  every `FREE_STEP` draws past the gate, at most `FREE_MAX`, never more than its usual buy (its
+  tickets over its first `FREE_FROM` draws played, over `FREE_FROM`, fixed from then on) or the paid
+  tickets it holds in the draw. Shipped: 11 draws, at most 20, no step (with no step a qualified
+  wallet gets the maximum at once, held to its usual buy, so at one ticket a wallet one free ticket
+  a draw). The late-entry price stays a setting and
+  ships off.
+- **A free ticket must not move money.** PROBLEM: a ticket counted for sizing or winner numbers
+  without paying would stretch a draw's size, its winner count and the stall sweep. SOLUTION: the
+  minimum field, income, anchor, winner counts, the stall guard and the sweep count paid tickets
+  only; a free ticket is ranked, pays nothing and is refunded nothing (`Epoch.free`,
+  `freeTicketsIn`).
+- **A prediction could not be changed once bought.** PROBLEM: a player who changed their mind had to
+  buy again. SOLUTION: `changePick` changes a ticket's prediction once, by its owner, before picks
+  close; the ticket keeps what it paid and goes behind every ticket already at its new prediction,
+  and the place it left is skipped in ranking (KNOWN_ISSUES 26 has the gas).
+- **The climb made the late draws the ones to buy.** PROBLEM: at a 35% opening the closing draw was
+  about 7.1 times draw one at a steady crowd. SOLUTION: the shipped opening is 50%, the contract's
+  highest: about 4.1 times. A crowd shrinking 5% a draw now has 8 draws sized below the one before
+  (none at 35%); in our runs the prize per paid ticket did not fall.
+- **The keepers counted free tickets towards the minimum field.** PROBLEM: the CRE receiver's
+  `nextAction` and `script/Settle.s.sol` compared every ticket in the draw with `MIN_FIELD`, so a
+  draw short of paid tickets but over the minimum with free ones would wait for a feed round it does
+  not need. SOLUTION: both take the draw's free tickets off first.
+- **Enough changed picks could make a prize unpayable.** PROBLEM: ranking a ticket reads every
+  position vacated in its bucket, so about 10,000 picks moved away from one prediction would make
+  crediting a ticket there cost more than a transaction's gas limit, and its prize would stay stuck.
+  SOLUTION: `MAX_DEPARTURES` (1,000) picks at most may leave one prediction in a draw
+  (`DeparturesFull`); crediting at the limit costs about 1.6 million gas.
+- **Two free-ticket rules had no test of their own.** PROBLEM: the mutation check found that
+  removing the free-ticket maximum, or the picks-closed check on claims, failed no test. SOLUTION:
+  `test/FreeGate.t.sol` tests the maximum binding below the step and a usual buy, and a claim at and
+  just before the cutoff.
+- Interface: the constructor takes `FreeRules`; `players()` has an eighth field, `qualTickets`,
+  before `unclaimed`; new `FREE_MAX`, `FREE_FROM`, `FREE_STEP`, `lastFreeEpoch`, `pickChanged`,
+  `freeTicketsFor`, `freeTicketsIn`, events `FreeTicketsClaimed` and `PickChanged`, errors
+  `FreeNotAllowed` and `PickNotChangeable`. The play page claims free tickets and changes picks,
+  and its practice season plays the new settings with free tickets. The contract is 21,553 runtime
+  bytes (18,930 before).
+
 ## 0.3.16
 
 The game's source is unchanged; the play page changed.
@@ -412,6 +463,10 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.4.0: ECONOMICS.md (generated) covers free tickets and late money at the 50% opening, with no
+  late-entry price; README, OPERATIONS, SECURITY, VARIANTS, KNOWN_ISSUES (4, 9 to 12, 21, and 24
+  to 27 new) and the Season Lab follow the new settings; SEPOLIA_TESTS.md says late money for
+  what it called whales.
 - 0.3.16: SEPOLIA_TESTS.md adds seasons 5 to 9: a control beside test builds of free tickets for
   wallets that keep playing, pick-later, a usual-buy cap and winner places on paid tickets, with
   results by player group and a sudden drop in players.

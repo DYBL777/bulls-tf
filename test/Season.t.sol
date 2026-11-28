@@ -19,8 +19,8 @@ contract ZeroSizer {
  * @notice Four seasons replayed against sim/bulls.py, one of them closed by the stall hatch. The
  *         model computes every figure in unbounded integers; the files in test/data are its
  *         output (sim/traces.py). Each epoch here seats the same wallets, and every figure the
- *         model wrote must match to the unit: what the field paid (the late-entry price
- *         included), the amount sized, the SeasonArc rule that sized it, each tier's prize per
+ *         model wrote must match to the unit: what the field paid (a late-entry price
+ *         included, in the season that has one), the amount sized, the SeasonArc rule that sized it, each tier's prize per
  *         head, the pot after, the treasury, the refunds owed. Then every ticket is settled and
  *         claimed, and the contract must end holding exactly the treasury.
  */
@@ -97,7 +97,7 @@ contract SeasonTest is Base {
         assertEq(g.prizesOwed(), 0, "prizes owed after every ticket settled");
         assertEq(g.refundsOwed(), 0, "refunds owed after every ticket settled");
         for (uint256 w; w < wallets; w++) {
-            (, , , , , , uint256 credit) = g.players(_wallet(w));
+            (, , , , , , , uint256 credit) = g.players(_wallet(w));
             if (credit > 0) { vm.prank(_wallet(w)); g.claimPrize(); }
             if (g.sweepRate() > 0) {
                 vm.prank(_wallet(w));
@@ -116,7 +116,11 @@ contract SeasonTest is Base {
 
     function test_flatSeasonMatchesTheModel() public { _replay("flat100"); }
     function test_growingSeasonMatchesTheModel() public { _replay("growth"); }
-    function test_bumpySeasonWithCancelsAndALateCrowdMatchesTheModel() public { _replay("bumpy"); }
+    /// @dev Under a late-entry price, as sim/traces.py writes this trace (bulls.LATE_PRICE).
+    function test_bumpySeasonWithCancelsAndALateCrowdMatchesTheModel() public {
+        g = _deploy(_withLatePrice(_params()));
+        _replay("bumpy");
+    }
     function test_stalledSeasonMatchesTheModel() public { _replay("stall"); }
 
     using stdStorage for StdStorage;

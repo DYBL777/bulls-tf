@@ -50,14 +50,16 @@ settings, which building from `foundry.toml` gives.
 | Season | 30 draws, 72 hours apart | same | same |
 | Picks close | 24 hours before the slot | same | same |
 | Treasury | 20% of each ticket | same | same |
-| Draw one | 35% of the pot | same | same |
+| Draw one | 50% of the pot | same | same |
 | Reseed | 10% of each draw but the last | same | same |
 | Tiers | 1% / 3% / 6% of the field; 36% / 32% / 22% of the prize | same | same |
 | Fewest tickets a draw runs with | 100 | same | 50 |
 | Most tickets a draw takes | 111,111 | same | same |
 | Tickets per wallet per draw | 1 | same | 5 |
 | Sequencer check | on | on | off (Chainlink lists no sequencer feed for Base Sepolia) |
-| Late-entry price | 2.25x from draw 21, for wallets with 10 or fewer draws | same | same |
+| Late-entry price | none: one ticket price all season | same | same |
+| Free tickets | from 11 draws played, with a paid ticket in the draw, up to the wallet's usual buy (at most 20; one, at one ticket a wallet) | same | same, so up to five at five tickets a wallet |
+| Changing a pick | once per ticket, before picks close | same | same |
 | Stall | 14 days without a completed draw | same | same |
 | Sales stop | 7 days after the last completed draw (not before draw one) | same | same |
 
@@ -78,7 +80,12 @@ Ties do not stretch a tier, so the counts are exact:
 
 - **Same prediction:** the ticket bought first ranks first. If two tickets on the same number
   straddle the tier-one line, the earlier one wins tier one and the later one tier two. This
-  takes the edge off waiting until the last minute to copy the crowd.
+  takes the edge off waiting until the last minute to copy the crowd. A ticket whose pick was
+  changed ranks after every ticket already at its new prediction, and the place it left counts
+  for nobody.
+
+Free tickets are ranked like any other ticket, but the tier lines are counted on paid tickets only:
+a draw of 10,000 paid tickets has 1,000 winners however many free tickets it holds.
 - **Same distance, either side of the price** (only possible when the price falls exactly half
   way between two steps): the prediction below the price ranks first.
 
@@ -99,16 +106,17 @@ for BTC, which bounds how far the walk can have to look.
 
 ## Choosing a field cap
 
-`MAX_FIELD` is the most tickets one draw accepts: 111,111 as shipped. It is set at deploy, cannot be
-changed afterwards, and the constructor accepts 1 to 1,111,110. A buyer who arrives when the draw is
-full gets `FieldFull` and can buy for the next draw. Any number of wallets can play across a
-season; the cap limits one draw. The fewest tickets a draw runs with (`MIN_FIELD`) and the most one
-wallet may hold in a draw (`MAX_TICKETS_PER_WALLET`) are set at deploy too. The cap is a limit, not a
-forecast: a game whose crowd stays below it runs and pays as that smaller crowd does.
+`MAX_FIELD` is the most tickets one draw accepts, free tickets included: 111,111 as shipped. It is
+set at deploy, cannot be changed afterwards, and the constructor accepts 1 to 1,111,110. A buyer who
+arrives when the draw is full gets `FieldFull` and can buy for the next draw. Any number of wallets
+can play across a season; the cap limits one draw. The fewest tickets a draw runs with (`MIN_FIELD`)
+and the most one wallet may hold in a draw (`MAX_TICKETS_PER_WALLET`) are set at deploy too. The cap
+is a limit, not a forecast: a game whose crowd stays below it runs and pays as that smaller crowd
+does.
 
 **Settling takes a few calls at any size; crediting takes one report per 100 tickets.** Measured on
 the mocks (GAS.md, "Settling"), no settlement call in the fields from 10,000 to 1,111,110 went above
-3.5 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
+3.6 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
 ceiling), and the number of calls follows how thinly the crowd has spread itself, not the tickets
 sold. Crediting (`settleTickets`, which the keeper runs 100 tickets at a time) looks at every
 ticket, so it grows with the field. At the shipped CRE schedule, one report a run every 3 minutes:
@@ -143,14 +151,14 @@ per wallet.
 
     tickets   sales      back to players   treasury   top prize per winner   bottom prize per winner   peak pot
     a draw    a season                                draw 1 to draw 30      draw 1 to draw 30
-    10,000    $3.0M      $2.4M (80.0%)     $600k      $100.80 to $796.90     $10.27 to $81.17          $663k
-    111,111   $33.3M     $26.7M (80.0%)    $6.7M      $100.72 to $796.27     $10.27 to $81.16          $7.4M
-    500,000   $150.0M    $120.0M (80.0%)   $30.0M     $100.80 to $796.90     $10.27 to $81.17          $33.2M
-    1,000,000 $300.0M    $240.0M (80.0%)   $60.0M     $100.80 to $796.90     $10.27 to $81.17          $66.3M
+    10,000    $3.0M      $2.4M (80.0%)     $600k      $144.00 to $655.06     $14.67 to $66.72          $511k
+    111,111   $33.3M     $26.7M (80.0%)    $6.7M      $143.88 to $654.53     $14.67 to $66.72          $5.7M
+    500,000   $150.0M    $120.0M (80.0%)   $30.0M     $144.00 to $655.06     $14.67 to $66.72          $25.6M
+    1,000,000 $300.0M    $240.0M (80.0%)   $60.0M     $144.00 to $655.06     $14.67 to $66.72          $51.1M
 
 - **The prize per winner hardly moves with the size of a steady crowd.** Every tier is a fixed
   share of the field, so a bigger crowd has more winners, not bigger prizes.
-- **The pot held mid-season grows with the crowd**, to about $66M at 1,000,000 tickets a draw. That
+- **The pot held mid-season grows with the crowd**, to about $51M at 1,000,000 tickets a draw. That
   is money in one contract, which is worth weighing against the audit and the keeper.
 - `sim/field_cap.py` takes any crowd size and season length (`python3 sim/field_cap.py 250000`,
   `--draws 52`).
@@ -249,8 +257,9 @@ outside.
 3. `PRICE_FEED`, `SEQUENCER_FEED` and the token match the addresses in `script/BullsSettings.sol`
    for that chain, and Chainlink's [price feed addresses page](https://docs.chain.link/data-feeds/price-feeds/addresses)
    lists the feeds.
-4. `BENEFICIARY`, `TICKET_PRICE`, `PRICE_STEP`, `TOTAL_DRAWS`, `MIN_FIELD` and the other settings
-   read as `script/BullsSettings.sol` sets them.
+4. `BENEFICIARY`, `TICKET_PRICE`, `PRICE_STEP`, `TOTAL_DRAWS`, `MIN_FIELD`, `OPENING_BPS`, the
+   free-ticket rules (`FREE_FROM`, `FREE_MAX`, `FREE_STEP`) and the other settings read as
+   `script/BullsSettings.sol` sets them.
 5. Before the start, `solvency()` reads zero owed. Held reads zero too, unless someone has sent
    USDC to the contract.
 

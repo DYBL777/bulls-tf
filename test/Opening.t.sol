@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {SeasonArc} from "season-arc/SeasonArc.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 
-/// @notice BULLSTF'S OPENING SHARE, pinned. Draw one is sized to 35% of the pot. These tests
+/// @notice BULLSTF'S OPENING SHARE, pinned. Draw one is sized to 50% of the pot. These tests
 ///         run whole seasons through the linked SeasonArc library the way `BullsTF.settleDraw`
 ///         calls it, at the shipped settings: the last prize handed to the library is scaled
 ///         to this draw's field (and floored at 1), the reseed stays in the pot, the closing
@@ -13,7 +13,9 @@ import {BullsSettings} from "../script/BullsSettings.sol";
 ///         rounds up. `test/Season.t.sol` holds the contract to the same arithmetic, to the unit,
 ///         through four seasons.
 ///
-///         Every wallet here plays every draw, so no ticket pays the late-entry price.
+///         The shipped settings have no late-entry price; one test adds one to show its effect.
+///         Free tickets bring no money and are not counted for sizing or winner numbers, so
+///         they change nothing measured here.
 ///
 ///         Two measures. The DRAW'S PRIZE is what a draw is sized to. The PRIZE PER TICKET is
 ///         that divided by the tickets in the draw: when players leave, the draw's prize can
@@ -60,9 +62,10 @@ contract OpeningTest is Test {
         return _run(fields, openingBps, false);
     }
 
-    // The same, with the late-entry price charged as the game charges it, for a crowd that only
-    // grows: wallet w first plays the first draw whose field is above w, so from draw 21 the
-    // wallets that joined in the last ten draws (those above draw d-11's field) pay the late
+    // The same, with a late-entry price (from draw 21 of 30, 2.25x for a wallet with 10 or fewer
+    // draws played; the shipped settings have none) charged as the game charges it, for a crowd
+    // that only grows: wallet w first plays the first draw whose field is above w, so from draw 21
+    // the wallets that joined in the last ten draws (those above draw d-11's field) pay the late
     // price. The premium reaches the pot; the income handed to SeasonArc is at the ticket price.
     function _seasonWithLatePrice(uint256[] memory fields, uint256 openingBps) internal returns (Draw[] memory d) {
         return _run(fields, openingBps, true);
@@ -70,6 +73,10 @@ contract OpeningTest is Test {
 
     function _run(uint256[] memory fields, uint256 openingBps, bool late) internal returns (Draw[] memory d) {
         BullsSettings.Params memory s = _s();
+        if (late) {
+            s.e.lateFromPct = 69;
+            s.e.lateMultBps = 22_500;
+        }
         uint256 draws = fields.length;
         d = new Draw[](draws);
         uint256 pot;
@@ -121,41 +128,49 @@ contract OpeningTest is Test {
 
     // ---------------------------------------------------------------- the shipped opening
 
-    /// @dev 35% is the lowest whole-percent opening at which, at 10,000 wallets, draw one's
-    ///      tier-three prize is above the $10 ticket. Tier three is 22% of the prize shared by
-    ///      6% of the field, so each tier-three prize on draw one is about $29.33 times the
-    ///      opening share. At 34% it falls under the ticket.
+    /// @dev At the shipped 50%, draw one's tier-three prize at 10,000 wallets is $14.67, above
+    ///      the $10 ticket. Tier three is 22% of the prize shared by 6% of the field, so each
+    ///      tier-three prize on draw one is about $29.33 times the opening share: 35% is the
+    ///      lowest whole percent that keeps it above the ticket, and at 34% it falls under.
     function test_theShippedOpeningKeepsDrawOneAboveTheTicket() public {
         BullsSettings.Params memory s = _s();
-        assertEq(s.openingBps, 3_500, "the shipped opening");
+        assertEq(s.openingBps, 5_000, "the shipped opening");
         uint256[] memory f = new uint256[](30);
         for (uint256 i; i < 30; i++) f[i] = 10_000;
-        Draw[] memory at = _season(f, 3_500);
+        Draw[] memory at = _season(f, 5_000);
+        Draw[] memory lowest = _season(f, 3_500);
         Draw[] memory below = _season(f, 3_400);
-        assertEq(at[0].heads[2], 10_266_666, "draw one's tier-three prize at 35%");
-        assertGt(at[0].heads[2], s.ticketPrice, "at 35% it is above the ticket");
+        assertEq(at[0].heads[2], 14_666_666, "draw one's tier-three prize at 50%");
+        assertEq(lowest[0].heads[2], 10_266_666, "at 35%");
+        assertGt(lowest[0].heads[2], s.ticketPrice, "at 35% it is above the ticket");
         assertLt(below[0].heads[2], s.ticketPrice, "at 34% it is under the ticket");
     }
 
-    /// @dev A steady crowd of 10,000 climbs on every draw, from $28,000 to $199,225.71, about
-    ///      7.1 times.
-    function test_aSteadyCrowdClimbsAboutSevenFold() public {
+    /// @dev A steady crowd of 10,000 climbs on every draw, from $40,000 to $163,764.32, about
+    ///      4.1 times.
+    function test_aSteadyCrowdClimbsAboutFourFold() public {
         uint256[] memory f = new uint256[](30);
         for (uint256 i; i < 30; i++) f[i] = 10_000;
         Draw[] memory d = _season(f, _s().openingBps);
         assertEq(_falls(d), 0, "a steady crowd had a draw sized below the one before");
-        assertEq(d[0].amount, 28_000e6, "draw one");
-        assertEq(d[29].amount, 199_225_710_600, "the closing draw");
-        assertEq((d[29].amount * 100) / d[0].amount, 711, "closing over draw one, x100");
+        assertEq(d[0].amount, 40_000e6, "draw one");
+        assertEq(d[29].amount, 163_764_322_600, "the closing draw");
+        assertEq((d[29].amount * 100) / d[0].amount, 409, "closing over draw one, x100");
     }
 
     // ---------------------------------------------------------------- a shrinking crowd
 
-    /// @dev At 35%, a field of 10,000 losing 5% a draw (2,259 left at the close) has no draw
-    ///      sized below the one before. Losing 8% a draw (890 left) it has 12.
-    function test_theShippedOpeningCarriesAFivePercentShrink() public {
-        assertEq(_falls(_season(_shrinking(10_000, 50), 3_500)), 0, "a fall at a 5% shrink");
-        assertEq(_falls(_season(_shrinking(10_000, 80), 3_500)), 12, "falls at an 8% shrink");
+    /// @dev At the shipped 50%, a field of 10,000 losing 3% a draw has no draw sized below the
+    ///      one before; losing 5% a draw (2,259 left at the close) it has 8, and losing 8% (890
+    ///      left) 17. At 35% the 5% shrink has none and the 8% shrink 12. In every one of these
+    ///      the prize per ticket does not fall.
+    function test_theShippedOpeningAndAShrinkingCrowd() public {
+        assertEq(_falls(_season(_shrinking(10_000, 30), 5_000)), 0, "a fall at a 3% shrink");
+        assertEq(_falls(_season(_shrinking(10_000, 50), 5_000)), 8, "falls at a 5% shrink");
+        assertEq(_falls(_season(_shrinking(10_000, 80), 5_000)), 17, "falls at an 8% shrink");
+        assertEq(_falls(_season(_shrinking(10_000, 50), 3_500)), 0, "a fall at 35% and a 5% shrink");
+        assertEq(_falls(_season(_shrinking(10_000, 80), 3_500)), 12, "falls at 35% and an 8% shrink");
+        assertEq(_ticketFalls(_season(_shrinking(10_000, 80), 5_000)), 0, "the prize per ticket fell");
     }
 
     /// @dev The highest opening, to the nearest 1%, at which a field of 10,000 shrinking at a
@@ -194,11 +209,11 @@ contract OpeningTest is Test {
         assertEq(_ticketFalls(_season(f, openingBps)), 0, "players left and the prize per ticket fell");
     }
 
-    /// @dev A crowd that grows 1%, 2%, 3% or 5% a draw, at openings of 10%, 35% and 50%, with
-    ///      the late-entry price charged: no draw's prize per ticket is below the one before.
-    ///      Without the late price, a crowd growing 5% a draw at 35% has one such draw, the
-    ///      closing one, by about 1%: SeasonArc forecasts this draw's income for the rest of the
-    ///      season, so a crowd that keeps growing outruns the forecast a little.
+    /// @dev A crowd that grows 1%, 2%, 3% or 5% a draw, at openings of 10%, 35% and 50%. With a
+    ///      late-entry price charged, no draw's prize per ticket is below the one before. Without
+    ///      one, as shipped, a crowd growing 5% a draw has one such draw, the closing one, by
+    ///      about 1% at 35% and 1.3% at 50%: SeasonArc forecasts this draw's income for the rest
+    ///      of the season, so a crowd that keeps growing outruns the forecast a little.
     function test_aGrowingCrowdDoesNotLowerThePrizePerTicket() public {
         uint256[4] memory rate = [uint256(10), 20, 30, 50];
         uint256[3] memory open = [uint256(1_000), 3_500, 5_000];
@@ -212,8 +227,12 @@ contract OpeningTest is Test {
             for (uint256 k; k < 3; k++) {
                 assertEq(_ticketFalls(_seasonWithLatePrice(f, open[k])), 0, "a growing crowd lowered the prize per ticket");
             }
-            if (rate[i] == 50) {
-                Draw[] memory flat = _season(f, 3_500);
+            for (uint256 k; k < 3; k++) {
+                Draw[] memory flat = _season(f, open[k]);
+                if (rate[i] < 50 || k == 0) {
+                    assertEq(_ticketFalls(flat), 0, "without the late price: a fall");
+                    continue;
+                }
                 assertEq(_ticketFalls(flat), 1, "without the late price: one fall");
                 assertLt(flat[29].amount * flat[28].n, flat[28].amount * flat[29].n, "at the closing draw");
                 assertGe(flat[29].amount * flat[28].n * 100, flat[28].amount * flat[29].n * 98, "of under 2%");

@@ -69,6 +69,7 @@ contract Settle is Script {
         if (_idle(g)) return;
         if (g.phase() == BullsTF.Phase.OPEN) {
             (, , uint256 slot, uint256 n, , ) = g.epochInfo(g.currentEpoch());
+            n -= g.freeTicketsIn(g.currentEpoch());   // free tickets do not count towards the minimum
             if (block.timestamp < slot) {
                 console.log("Not yet: the slot is", slot);
                 return;

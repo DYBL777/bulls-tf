@@ -308,7 +308,7 @@ contract InvariantsTest is Test {
         assertEq(g.prizesOwed(), prizes, "prizes owed");
         assertEq(g.refundsOwed(), refunds, "refunds owed");
         uint256 credited;
-        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
+        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
         assertEq(g.totalUnclaimed(), credited, "credited");
     }
 

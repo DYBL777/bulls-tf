@@ -53,10 +53,22 @@ def _shipped():
         assert read(shared, key) == value, f"sim/bulls.py SHIPPED.{key} differs from BullsSettings"
     return dict(interval_h=read(shared, "drawInterval") // 3_600,
                 halt_d=read(shared, "buyHaltAfter") // 86_400,
-                demo_min=read(demo, "minField"), demo_per_wallet=read(demo, "maxPerWallet"))
+                demo_min=read(demo, "minField"), demo_per_wallet=read(demo, "maxPerWallet"),
+                free_from=read(shared, "freeFrom"), free_max=read(shared, "freeMax"),
+                free_step=read(shared, "freeStep"),
+                per_wallet=read(shared, "maxPerWallet"))
 
 
 SHIP = _shipped()
+# FREE TICKETS. A wallet holding a paid ticket in a draw, that has played FREE_FROM draws that ran
+# before it, may claim free tickets up to its usual buy. Every wallet here buys one ticket a draw,
+# so its usual buy is one and it claims one; every wallet that may claim does. A free ticket brings
+# no money and is not counted for sizing or winner numbers (sim/bulls.py is unchanged by them), but
+# it is ranked, so at average skill a draw's prize money is shared over every ticket, free ones
+# included.
+FREE_FROM = SHIP["free_from"]
+assert SHIP["free_max"] >= 1 and SHIP["free_step"] == 0 and SHIP["per_wallet"] == 1, \
+    "the free-ticket model assumes one ticket a wallet and one free ticket once qualified"
 
 
 def usd(x, cents=True):
@@ -67,12 +79,15 @@ def mult(x):
     return f"{x / T:.2f}x"
 
 
-def season(fields, raid=None, s=S):
-    """raid: dict(draw, wallets) of fresh one-draw wallets added at that draw."""
+def season(fields, raid=None, s=S, free=True):
+    """raid: dict(draw, wallets) of fresh one-draw wallets added at that draw. free: whether
+    wallets past the gate claim their free ticket. Each row gains "free" (free tickets in the
+    draw) and "ranked" (every ticket in it)."""
     g = B.Game(s=s)
     rows = []
     raid_cost = raid_back = 0
     for d, n in enumerate(fields, start=1):
+        nfree = sum(1 for w in range(n) if g.played.get(w, 0) >= FREE_FROM) if free else 0
         paid = sum(g.buy(w) for w in range(n))
         r = 0
         if raid and raid["draw"] == d:
@@ -81,8 +96,10 @@ def season(fields, raid=None, s=S):
             raid_cost = sum(g.buy(10_000_000 + w) for w in range(r))
         row = g.settle()
         row["paid_in"] = paid
+        row["free"] = nfree if row["status"] == "resolved" else 0
+        row["ranked"] = n + r + row["free"]
         if r:
-            raid_back = row["owed"] * r // row["n"]
+            raid_back = row["owed"] * r // row["ranked"]
         rows.append(row)
     return g, rows, raid_cost, raid_back
 
@@ -95,8 +112,7 @@ def flat(n):
 
 
 def settings_table():
-    late_from = next(d for d in range(1, S.draws + 1) if d * 100 >= S.draws * S.late_from_pct)
-    late_played = max(p for p in range(S.draws) if p * B.BPS < S.draws * S.late_below_bps)
+    late = "none: one ticket price all season" if S.late_mult_bps == B.BPS else "set"
     return "\n".join([
         "| Setting | Value |",
         "|---|---|",
@@ -113,8 +129,10 @@ def settings_table():
         f"| Winners | closest {S.t1_win_bps / 100:.0f}% T1, next {S.t2_win_bps / 100:.0f}% T2, "
         f"next {S.t3_win_bps / 100:.0f}% T3 |",
         f"| Fewest tickets a draw runs with | {S.min_field} |",
-        f"| Late-entry price | {S.late_mult_bps / B.BPS:.2f}x from draw {late_from}, for wallets "
-        f"with {late_played} or fewer draws played |",
+        f"| Tickets per wallet per draw | {SHIP['per_wallet']} |",
+        f"| Free tickets | to a wallet that has played {FREE_FROM} draws, with each paid ticket "
+        f"it buys, up to its usual buy (one, at one ticket a wallet) |",
+        f"| Late-entry price | {late} |",
     ])
 
 
@@ -130,7 +148,7 @@ def draw_table(n, rows_to_show=None):
     g, rows, _, _ = season(flat(n))
     show = rows_to_show or [1, 2, 3, 4, 5, 10, 15, 20, 25, 26, 27, 28, 29, 30]
     out = ["| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets "
-           "| Prize money per ticket |",
+           "| Prize money per paid ticket |",
            "|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|"]
     for r in rows:
         if r["draw"] not in show:
@@ -167,18 +185,18 @@ def summary_table(ns):
     return "\n".join(out)
 
 
-def starts(n, s=S):
-    """Net of an average-skill wallet that starts at draw q and buys every draw after, by q."""
-    _, rows, _, _ = season(flat(n), s=s)
-    value = [r["owed"] / r["n"] for r in rows]
+def starts(n, s=S, free=True):
+    """Net of an average-skill wallet that starts at draw q and buys every draw after, by q,
+    beside a crowd of n that plays every draw. Past the gate it claims its free ticket too."""
+    _, rows, _, _ = season(flat(n), s=s, free=free)
+    value = [r["owed"] / r["ranked"] for r in rows]
     res = {}
     for q in range(1, s.draws + 1):
         played = cost = 0
         back = 0.0
         for d in range(q, s.draws + 1):
-            late = d * 100 >= s.draws * s.late_from_pct and played * B.BPS < s.draws * s.late_below_bps
-            cost += s.ticket * s.late_mult_bps // B.BPS if late else s.ticket
-            back += value[d - 1]
+            cost += s.ticket
+            back += value[d - 1] * (2 if free and played >= FREE_FROM else 1)
             played += 1
         res[q] = (cost, back, (back - cost) / cost)
     return res
@@ -186,15 +204,20 @@ def starts(n, s=S):
 
 def start_table(n):
     res = starts(n)
-    out = ["| Starts at draw | Tickets | Pays | Expected back | Net |", "|---:|---:|---:|---:|---:|"]
-    for q in (1, 5, 8, 9, 10, 11, 12, 15, 20, 21, 22, 25, 28, 29, 30):
+    none = starts(n, free=False)
+    out = ["| Starts at draw | Tickets bought | Pays | Expected back | Net | Net with no free tickets |",
+           "|---:|---:|---:|---:|---:|---:|"]
+    for q in (1, 5, 8, 10, 12, 15, 18, 19, 20, 21, 22, 25, 28, 29, 30):
         cost, back, net = res[q]
-        out.append(f"| {q} | {S.draws - q + 1} | {usd(cost)} | {usd(int(back))} | {net * 100:+.1f}% |")
+        out.append(f"| {q} | {S.draws - q + 1} | {usd(cost)} | {usd(int(back))} | {net * 100:+.1f}% | "
+                   f"{none[q][2] * 100:+.1f}% |")
     best_q = max(res, key=lambda q: res[q][2])
-    return "\n".join(out), best_q, res[best_q][2], res[1][2]
+    best_none = max(none, key=lambda q: none[q][2])
+    beat = [q for q in range(2, S.draws + 1) if res[q][2] > res[1][2]]
+    return "\n".join(out), best_q, res[best_q][2], res[1][2], best_none, none[best_none][2], beat
 
 
-NO_LATE = B.Settings(**{**S.__dict__, "late_mult_bps": B.BPS})
+
 # The Base Sepolia demo (script/BullsSettings.sol): a lower minimum field. More tickets per
 # wallet changes who holds the tickets, not the money, so the model needs only the field.
 DEMO = B.Settings(**{**S.__dict__, "min_field": SHIP["demo_min"]})
@@ -202,9 +225,10 @@ DEMO_PER_WALLET = SHIP["demo_per_wallet"]
 
 
 def raid_table(n):
-    out = ["| Draw | Raid of 1% of the field | 10% | 50% | 100% | 200% |", "|---:|---:|---:|---:|---:|---:|"]
+    out = ["| Draw | Raid of 1% of the field | 10% | 50% | 100% | 200% | 1% with no free tickets |",
+           "|---:|---:|---:|---:|---:|---:|---:|"]
     best = None
-    best_at_ticket = None
+    best_none = None
     for d in range(21, S.draws + 1):
         cells = []
         for frac in (1, 10, 50, 100, 200):
@@ -213,12 +237,14 @@ def raid_table(n):
             net = (back - cost) / cost
             best = net if best is None or net > best else best
             cells.append(f"{net * 100:+.1f}%")
-            # The same raid with no late price, run as its own season, for comparison.
-            _, _, cost0, back0 = season(flat(n), raid=dict(draw=d, wallets=w), s=NO_LATE)
-            at_ticket = (back0 - cost0) / cost0
-            best_at_ticket = at_ticket if best_at_ticket is None or at_ticket > best_at_ticket else best_at_ticket
-        out.append(f"| {d} | " + " | ".join(cells) + " |")
-    return "\n".join(out), best, best_at_ticket
+            # The same raid with no free tickets in the season, for comparison.
+            _, _, cost0, back0 = season(flat(n), raid=dict(draw=d, wallets=w), free=False)
+            none = (back0 - cost0) / cost0
+            best_none = none if best_none is None or none > best_none else best_none
+            if frac == 1:
+                none1 = none
+        out.append(f"| {d} | " + " | ".join(cells) + f" | {none1 * 100:+.1f}% |")
+    return "\n".join(out), best, best_none
 
 
 FALLING = [
@@ -232,17 +258,20 @@ FALLING = [
 
 
 def falling_table():
-    """A 1% raid by fresh wallets on draw 30, at the late price, against crowds that shrink."""
-    out = ["| Crowd | Draw 30 prize money per ticket | 1% raid on draw 30 nets |", "|---|---:|---:|"]
+    """A 1% raid by fresh wallets on draw 30 against crowds that shrink, with and without free
+    tickets for the wallets that stayed."""
+    out = ["| Crowd | Draw 30 prize money per paid ticket | 1% raid on draw 30 nets | With no free tickets |",
+           "|---|---:|---:|---:|"]
     nets = {}
     for name, f in FALLING:
         _, rows, _, _ = season(f)
         per = rows[-1]["owed"] // rows[-1]["n"]
         w = f[-1] // 100
         _, _, cost, back = season(f, raid=dict(draw=30, wallets=w))
+        _, _, cost0, back0 = season(f, raid=dict(draw=30, wallets=w), free=False)
         net = (back - cost) / cost
         nets[name] = net
-        out.append(f"| {name} | {usd(per)} | {net * 100:+.1f}% |")
+        out.append(f"| {name} | {usd(per)} | {net * 100:+.1f}% | {(back0 - cost0) / cost0 * 100:+.1f}% |")
     return "\n".join(out), nets
 
 
@@ -278,11 +307,12 @@ def small_fields(lo=100, hi=3_000):
             g.buy(w)
         r = g.settle()
         rows.append((r["heads"][2], n, r["counts"]))
-    under = sorted((x for x in rows if x[0] < T), key=lambda x: x[0])
+    lowest = sorted(rows, key=lambda x: x[0])
+    under = [x for x in lowest if x[0] < T]
     out = ["| Field | Winners T1 / T2 / T3 | Share winning | Draw one T3 prize |", "|---:|---|---:|---:|"]
-    for h, n, c in under[:8]:
+    for h, n, c in lowest[:8]:
         out.append(f"| {n} | {c[0]} / {c[1]} / {c[2]} | {sum(c) * 100 / n:.2f}% | {usd(h)} |")
-    return under, "\n".join(out)
+    return under, lowest, "\n".join(out)
 
 
 def small_fields_at(opening_bps, lo=100, hi=3_000):
@@ -322,23 +352,33 @@ def economics_md():
     _, _, t1000 = draw_table(1_000)
     _, _, t10000 = draw_table(10_000)
     _, _, t111 = draw_table(111_111)
-    start_rows, best_q, best_start, full_season = start_table(10_000)
+    start_rows, best_q, best_start, full_season, best_q_none, best_start_none, beat = start_table(10_000)
+    runs = []
+    for q in beat:
+        if runs and q == runs[-1][1] + 1:
+            runs[-1][1] = q
+        else:
+            runs.append([q, q])
+    parts = [f"draw {a}" if a == b else f"draws {a} to {b}" for a, b in runs]
+    beat_text = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + ", or at " + parts[-1]
     fall_rows, fall_nets = falling_table()
-    # Where the late price gives way: the deepest fall from draw 21 a raid still loses on, and the
-    # shallowest it gains on.
+    # Where free tickets give way: the deepest fall from draw 21 a raid still loses on, and the
+    # shallowest it gains on (none, if every fall shown still loses).
     falls = sorted((int(k.split()[1].rstrip('%')), v) for k, v in fall_nets.items()
                    if k.startswith("Falls ") and k.endswith("from draw 21"))
     holds_at = max(pct for pct, net in falls if net < 0)
-    gives_at = min(pct for pct, net in falls if net >= 0)
-    assert holds_at < gives_at, "the late price holds at a deeper fall than one it gives way at"
-    first_late = (S.draws * S.late_from_pct + 99) // 100
-    late_most_played = (S.draws * S.late_below_bps - 1) // B.BPS
-    raids, best_raid, best_raid_at_ticket = raid_table(10_000)
+    gives = [pct for pct, net in falls if net >= 0]
+    gives_at = min(gives) if gives else None
+    assert gives_at is None or holds_at < gives_at, "free tickets hold at a deeper fall than one they give way at"
+    raids, best_raid, best_raid_none = raid_table(10_000)
+    s35 = season(flat(10_000), s=B.Settings(**{**S.__dict__, "opening_bps": 3_500}))[1]
+    shrink5 = [round(10_000 * 0.95 ** k) for k in range(S.draws)]
+    shrink5_falls = sum(1 for a, b in zip(season(shrink5)[1], season(shrink5)[1][1:]) if b["amount"] < a["amount"])
     thr = opening_threshold()
-    under, small = small_fields()
+    under, lowest, small = small_fields()
     d_under = []
     d_worst = None
-    small_top = max(n for _, n, _ in under)
+    small_top = 1_000
     for n in range(DEMO.min_field, small_top + 1):
         g = B.Game(s=DEMO)
         for w in range(n):
@@ -348,12 +388,10 @@ def economics_md():
             d_under.append(n)
         if d_worst is None or r["heads"][2] < d_worst[0]:
             d_worst = (r["heads"][2], n, r["counts"])
-    d_flat = max(sum(1 for r in season(flat(n), s=DEMO)[1] if r["heads"][2] < T) for n in d_under)
-    alt_open = 3_760
+    d_flat = max((sum(1 for r in season(flat(n), s=DEMO)[1] if r["heads"][2] < T) for n in d_under), default=0)
+    alt_open = 3_500
     alt_under = small_fields_at(alt_open)
-    w_h, w_n, w_c = under[0]
-    flat_under = max(sum(1 for r in season(flat(n))[1] if r["heads"][2] < T) for _, n, _ in under)
-    flat_under_text = "draw one is the only draw" if flat_under == 1 else f"at most {flat_under} draws are"
+    w_h, w_n, w_c = lowest[0]
     return f"""# Economics
 
 Every figure on this page is generated by `sim/economics.py` from `sim/bulls.py`, a model of the
@@ -368,6 +406,12 @@ by wallets that predict no better than anyone else. A good predictor does better
 figures and a poor one worse, and nothing here prices skill. Where a T3 prize clears the ticket
 price below, that is the settings tuned to aim at it for the crowds shown, not a property the
 contract guarantees.
+
+Free tickets (below) bring no money and are not counted for sizing or winner numbers, so every
+draw's size and every prize per winner on this page is the same with or without them. What they
+change is who is likely to win: a ticket's expected prize is its draw's prize money over every
+ranked ticket, free ones included, and a wallet past the gate holds two tickets a draw for the
+price of one.
 
 ## The settings these figures use
 
@@ -394,8 +438,9 @@ same distance either side of the price the one below ranks first.
 SeasonArc gives the draw, and "share of pot" is that as a share of the pot: {S.opening_bps / 100:.0f}% on draw one by
 setting, then whatever the arc solves, and the whole pot on the last draw. "Rule" is which of
 SeasonArc's rules decided it. Tier prizes
-are per winner. "Prize money per ticket" is the draw's prize money over the field, which is what
-an average-skill ticket is worth.
+are per winner. "Prize money per paid ticket" is the draw's prize money over its paid tickets,
+which is what an average-skill wallet gets back for its ticket when every wallet holds the same
+tickets, free ones included.
 
 {t10000}
 
@@ -423,7 +468,15 @@ prizes scale with the field.
 Draw one has no earlier draw to grow from, so SeasonArc sizes it to a fixed share of the pot.
 With a flat field of 10,000 at these settings, the lowest opening share at which draw one's T3
 prize reaches the {usd(T, False)} ticket is {thr / 100:.2f}%. The shipped {S.opening_bps / 100:.0f}% clears it by {(S.opening_bps - thr) / 100:.2f}
-percentage points: draw one's T3 prize is {usd(s10['rows'][0]['heads'][2])}.
+percentage points: draw one's T3 prize is {usd(s10['rows'][0]['heads'][2])}. {S.opening_bps / 100:.0f}% is also the highest opening
+the contract accepts.
+
+A higher opening makes the climb shallower: with a steady 10,000, the closing draw is
+{s10['rows'][-1]['amount'] / s10['rows'][0]['amount']:.1f} times draw one at {S.opening_bps / 100:.0f}%, against {s35[-1]['amount'] / s35[0]['amount']:.1f} times at 35%. The late draws are then less
+rich beside the early ones, which narrows what a wallet gains by buying only the late draws (see
+"Late money", below). The cost is a shrinking crowd: at {S.opening_bps / 100:.0f}%, a field of 10,000 losing 5%
+a draw has {shrink5_falls} draws sized below the one before, where at 35% it has none. In every case run, the
+prize per paid ticket did not fall when players left (test/Opening.t.sol).
 
 ## Small fields and rounding
 
@@ -432,26 +485,21 @@ than {S.t1_win_bps / 100:.0f}%, {S.t2_win_bps / 100:.0f}% and {S.t3_win_bps / 10
 at {w_n} tickets the closest {sum(w_c)} win ({w_c[0]}, {w_c[1]} and {w_c[2]}), which is {sum(w_c) * 100 / w_n:.2f}% of the
 field, and draw one's tier-three pool is shared {w_c[2]} ways where {S.t3_win_bps / 100:.0f}% of the field is {w_n * S.t3_win_bps / B.BPS:.2f}.
 
-Of the field sizes from 100 to 3,000, {len(under)} put draw one's tier-three prize under the {usd(T, False)}
-ticket, all of them at {max(x[1] for x in under)} tickets or fewer. The lowest:
+Of the field sizes from 100 to 3,000, {'none puts' if not under else f'{len(under)} put'} draw one's tier-three prize under the {usd(T, False)}
+ticket at the shipped {S.opening_bps / 100:.0f}%. The lowest draw-one tier-three prizes:
 
 {small}
 
-Later draws grow away from it: in a flat season at any of these sizes, {flat_under_text} under
-the ticket. A larger opening share, a higher minimum field or rounding the tier-three count
-down would each move it. At an opening of {alt_open / 100:.1f}%, {'none' if alt_under == 0 else alt_under} of these field sizes would be
-under the ticket, but the first draws would take more of the pot and the last ones less; the shipped
-settings keep {S.opening_bps / 100:.0f}% and accept the small-field shortfall.
+At an opening of {alt_open / 100:.0f}%, {'none' if alt_under == 0 else alt_under} of these field sizes would be under the ticket.
 
 ## Demo settings
 
 The demo on Base Sepolia keeps every money rule and changes three settings: a draw runs with
 {DEMO.min_field} tickets rather than {S.min_field}, a wallet may hold {DEMO_PER_WALLET} tickets in a draw, and there is no
-sequencer check. The lower minimum lets a small group of testers keep draws running. Its cost is
-the rounding above, reaching further down: from {DEMO.min_field} to {small_top} tickets, {len(d_under)} field sizes put draw
-one's tier-three prize under the {usd(T, False)} ticket, the lowest {usd(d_worst[0])} at {d_worst[1]} tickets
-({d_worst[2][0]} / {d_worst[2][1]} / {d_worst[2][2]} winners), and in a flat season at any of these sizes at most {d_flat} draws are
-under the ticket.
+sequencer check. The lower minimum lets a small group of testers keep draws running, and takes the
+rounding above further down: from {DEMO.min_field} to {small_top:,} tickets, {f'{len(d_under)} field sizes put' if d_under else 'no field size puts'} draw
+one's tier-three prize under the {usd(T, False)} ticket; the lowest is {usd(d_worst[0])}, at {d_worst[1]} tickets
+({d_worst[2][0]} / {d_worst[2][1]} / {d_worst[2][2]} winners){f', and in a flat season at any of these sizes at most {d_flat} draws are under the ticket' if d_under else ''}.
 
 ## Different crowds
 
@@ -461,46 +509,50 @@ field, but the pot was built by the larger crowd.
 
 {shapes_table()}
 
-## The late-entry price
+## Free tickets for wallets that keep playing
 
-The rising arc makes a late ticket worth more than an early one, so a wallet could skip the
-cheap early draws and buy only the rich ones. The late-entry price is there to make that cost
-more: from draw {first_late}, a wallet that has played {late_most_played} or fewer draws pays {S.late_mult_bps / B.BPS:.2f}x.
+A season's late draws are its richest, so a wallet could skip the early draws and buy only the
+late ones. We call that late money. The shipped answer is a reward for staying, not a charge for
+arriving: once a wallet has played {FREE_FROM} draws that ran, each draw it buys into brings free
+tickets up to its usual buy (its average tickets a draw over the {FREE_FROM} draws it qualified on,
+fixed from then on). At one ticket a wallet, that is one free ticket a draw, on its own prediction.
+There is no late-entry price: every ticket costs the same all season.
 
-An average-skill wallet that starts at a given draw and buys every draw after it:
+An average-skill wallet that starts at a given draw and buys every draw after it, beside a crowd of
+10,000 that plays every draw and claims its free tickets (every wallet that may claim one does):
 
 {start_rows}
 
-A whole season nets {full_season * 100:+.1f}%, the treasury's share: across a season, average-skill
-tickets get back what the crowd as a whole gets back. The best start over every draw is draw {best_q}, at
-{best_start * 100:+.1f}%. That wallet skips the early draws, whose tickets are worth least, and has still
-played enough draws by draw {first_late} to pay the ticket price. Starting later than that costs more,
-because the late price applies.
+A whole season nets {full_season * 100:+.1f}%, the treasury's share: when every wallet plays every
+draw, every wallet holds a free ticket from draw {FREE_FROM + 1} and they share the prizes as before.
+Starting at {beat_text}, does a little better than a whole season (the best start is draw {best_q},
+which nets {best_start * 100:+.1f}%), and every other start does worse. With no free tickets the best start would be
+draw {best_q_none}, at {best_start_none * 100:+.1f}%: the climb alone rewards skipping the early draws, and the free
+tickets take most of that away from a wallet that starts too late to qualify.
 
-One-draw raids: fresh wallets, each buying one ticket at the late price into a single late draw,
-sized against a field of 10,000. Net is the raid's average-skill share of that draw's prizes
-against what it paid.
+## Late money
+
+One-draw raids: fresh wallets, each buying one ticket into a single late draw, sized against a
+field of 10,000 that holds its free tickets. Net is the raid's average-skill share of that draw's
+prizes against what it paid.
 
 {raids}
 
-Against this steady crowd {'every cell is a loss' if best_raid < 0 else 'not every cell is a loss'}; the best is {best_raid * 100:+.1f}%. At the ticket price
-instead of the late price, the best of the same raids would net {best_raid_at_ticket * 100:+.1f}%, which is what the
-late price is there to remove.
+Against this steady crowd {'every cell is a loss' if best_raid < 0 else 'not every cell is a loss'}; the best is {best_raid * 100:+.1f}%. With no free
+tickets in the season, the best of the same raids would net {best_raid_none * 100:+.1f}%.
 
 ## When the crowd shrinks
 
-The late price is a fixed multiple of the ticket. What a late ticket is worth is the draw's prize
-money over its field, and the pot those prizes come from was built by the crowd that played
-earlier. When the crowd shrinks late in the season, that pot is shared by fewer tickets, so every
-late ticket is worth more: the loyal wallets' tickets at the ticket price, and a fresh wallet's at
-the late price. Past a point the fresh wallet comes out ahead at average skill. What a raid wins
-comes out of the same draw's prizes, so it is taken from the wallets that stayed; the contract's
-books are unaffected.
+What a late ticket is worth is the draw's prize money over its field, and the pot those prizes
+come from was built by the crowd that played earlier. When the crowd shrinks late in the season,
+that pot is shared by fewer tickets, so every late ticket is worth more: the loyal wallets' and a
+fresh wallet's. What a raid wins comes out of the same draw's prizes, so it is taken from the
+wallets that stayed; the contract's books are unaffected.
 
 {fall_rows}
 
-In these runs the late price holds while the crowd falls {holds_at}% from draw {first_late} and gives way at {gives_at}%.
-KNOWN_ISSUES 11 lists alternatives.
+{f"In these runs free tickets hold a raid to a loss while the crowd falls {holds_at}% from draw 21 and give way at {gives_at}%." if gives_at else f"In these runs a raid lost in every fall from draw 21 shown, up to {holds_at}%."}
+KNOWN_ISSUES 11 has the limits.
 
 ## What is not modelled
 

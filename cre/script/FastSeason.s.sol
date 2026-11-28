@@ -21,6 +21,9 @@ import {TestUSDC} from "../contracts/TestUSDC.sol";
  *         smallest the tier shares allow) and one wallet may hold 34 tickets, so one wallet can
  *         fill a draw. The token is a TestUSDC anyone can mint.
  *
+ *         FREE TICKETS follow the shipped rules in a season longer than their gate (11 draws
+ *         played), and are off in a shorter one, the default 6 draws included.
+ *
  *         THREE STEPS, each a forge script entry point.
  *
  *         DEPLOY. Deploys the token (or uses TEST_USDC), the game and the CRE receiver. Reads
@@ -58,6 +61,9 @@ contract FastSeason is Script {
             stallTimeout: 14 hours,
             buyHaltAfter: 7 hours
         });
+        // The constructor refuses a gate at or past the season's length, so a season too short
+        // for the shipped gate runs without free tickets.
+        if (draws <= p.l.freeFrom) p.l = BullsTF.FreeRules({freeMax: 0, freeFrom: 0, freeStep: 0});
     }
 
     function deploy() external returns (BullsTF g, BullsKeeperReceiver receiver, address token) {
@@ -104,7 +110,7 @@ contract FastSeason is Script {
 
         vm.startBroadcast();
         (, address me, ) = vm.readCallers();
-        (uint32 lastEpoch, uint32 held, , , , , ) = g.players(me);
+        (uint32 lastEpoch, uint32 held, , , , , , ) = g.players(me);
         uint256 have = lastEpoch == g.currentEpoch() ? held : 0;
         if (have >= want) {
             vm.stopBroadcast();

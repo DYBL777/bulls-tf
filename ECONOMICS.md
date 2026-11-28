@@ -12,6 +12,12 @@ that predict no better than anyone else. A good predictor does better than these
 one worse, and nothing here prices skill. Where a T3 prize clears the ticket price below, that is
 the settings tuned to aim at it for the crowds shown, not a property the contract guarantees.
 
+Free tickets (below) bring no money and are not counted for sizing or winner numbers, so every
+draw's size and every prize per winner on this page is the same with or without them. What they
+change is who is likely to win: a ticket's expected prize is its draw's prize money over every
+ranked ticket, free ones included, and a wallet past the gate holds two tickets a draw for the price
+of one.
+
 ## The settings these figures use
 
 | Setting | Value |
@@ -19,12 +25,14 @@ the settings tuned to aim at it for the crowds shown, not a property the contrac
 | Ticket | $10.00 |
 | Draws in a season | 30, one every 72 hours |
 | Treasury share of every ticket | 20% |
-| Draw one sized to | 35% of the pot |
+| Draw one sized to | 50% of the pot |
 | Reseed, every draw but the last | 10% of what the draw sizes |
 | Tier shares of a draw | T1 36%, T2 32%, T3 22% (last draw: 40.00%, 35.56%, 24.44%) |
 | Winners | closest 1% T1, next 3% T2, next 6% T3 |
 | Fewest tickets a draw runs with | 100 |
-| Late-entry price | 2.25x from draw 21, for wallets with 10 or fewer draws played |
+| Tickets per wallet per draw | 1 |
+| Free tickets | to a wallet that has played 11 draws, with each paid ticket it buys, up to its usual buy (one, at one ticket a wallet) |
+| Late-entry price | none: one ticket price all season |
 
 ## Winners per draw
 
@@ -50,27 +58,28 @@ season. $2,400,000 goes to players (80.00%), $600,000 to the treasury, and $0.00
 for the beneficiary.
 
 "Pot" is the prize pot when the draw is sized, this draw's tickets included. "Sized" is what
-SeasonArc gives the draw, and "share of pot" is that as a share of the pot: 35% on draw one by
+SeasonArc gives the draw, and "share of pot" is that as a share of the pot: 50% on draw one by
 setting, then whatever the arc solves, and the whole pot on the last draw. "Rule" is which of
-SeasonArc's rules decided it. Tier prizes are per winner. "Prize money per ticket" is the draw's
-prize money over the field, which is what an average-skill ticket is worth.
+SeasonArc's rules decided it. Tier prizes are per winner. "Prize money per paid ticket" is the
+draw's prize money over its paid tickets, which is what an average-skill wallet gets back for its
+ticket when every wallet holds the same tickets, free ones included.
 
-| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per ticket |
+| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per paid ticket |
 |---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
-| 1 | $80,000 | $28,000 | 35.00% | opening | $100.80 | $29.87 | $10.27 | 1.03x | $2.52 |
-| 2 | $134,800 | $29,957 | 22.22% | arc | $107.85 | $31.95 | $10.98 | 1.10x | $2.70 |
-| 3 | $187,839 | $32,051 | 17.06% | arc | $115.38 | $34.19 | $11.75 | 1.18x | $2.88 |
-| 4 | $238,992 | $34,295 | 14.35% | arc | $123.46 | $36.58 | $12.57 | 1.26x | $3.09 |
-| 5 | $288,127 | $36,695 | 12.74% | arc | $132.10 | $39.14 | $13.45 | 1.35x | $3.30 |
-| 10 | $498,204 | $51,467 | 10.33% | arc | $185.28 | $54.90 | $18.87 | 1.89x | $4.63 |
-| 15 | $631,827 | $72,185 | 11.42% | arc | $259.87 | $77.00 | $26.47 | 2.65x | $6.50 |
-| 20 | $658,219 | $101,244 | 15.38% | arc | $364.48 | $107.99 | $37.12 | 3.71x | $9.11 |
-| 25 | $534,215 | $142,000 | 26.58% | arc | $511.20 | $151.47 | $52.07 | 5.21x | $12.78 |
-| 26 | $486,415 | $151,940 | 31.24% | arc | $546.98 | $162.07 | $55.71 | 5.57x | $13.67 |
-| 27 | $429,669 | $162,575 | 37.84% | arc | $585.27 | $173.41 | $59.61 | 5.96x | $14.63 |
-| 28 | $363,351 | $173,972 | 47.88% | arc | $626.30 | $185.57 | $63.79 | 6.38x | $15.66 |
-| 29 | $286,776 | $186,167 | 64.92% | arc | $670.20 | $198.58 | $68.26 | 6.83x | $16.76 |
-| 30 | $199,226 | $199,226 | 100.00% | closing | $796.90 | $236.12 | $81.17 | 8.12x | $19.92 |
+| 1 | $80,000 | $40,000 | 50.00% | opening | $144.00 | $42.67 | $14.67 | 1.47x | $3.60 |
+| 2 | $124,000 | $41,992 | 33.86% | arc | $151.17 | $44.79 | $15.40 | 1.54x | $3.78 |
+| 3 | $166,207 | $44,083 | 26.52% | arc | $158.70 | $47.02 | $16.16 | 1.62x | $3.97 |
+| 4 | $206,532 | $46,279 | 22.41% | arc | $166.60 | $49.36 | $16.97 | 1.70x | $4.17 |
+| 5 | $244,882 | $48,583 | 19.84% | arc | $174.90 | $51.82 | $17.81 | 1.78x | $4.37 |
+| 10 | $403,370 | $61,947 | 15.36% | arc | $223.01 | $66.08 | $22.71 | 2.27x | $5.58 |
+| 15 | $495,428 | $78,986 | 15.94% | arc | $284.35 | $84.25 | $28.96 | 2.90x | $7.11 |
+| 20 | $502,780 | $100,713 | 20.03% | arc | $362.57 | $107.43 | $36.93 | 3.69x | $9.06 |
+| 25 | $402,129 | $128,416 | 31.93% | arc | $462.30 | $136.98 | $47.09 | 4.71x | $11.56 |
+| 26 | $366,555 | $134,811 | 36.78% | arc | $485.32 | $143.80 | $49.43 | 4.94x | $12.13 |
+| 27 | $325,225 | $141,524 | 43.52% | arc | $509.49 | $150.96 | $51.89 | 5.19x | $12.74 |
+| 28 | $277,853 | $148,572 | 53.47% | arc | $534.86 | $158.48 | $54.48 | 5.45x | $13.37 |
+| 29 | $224,138 | $155,971 | 69.59% | arc | $561.50 | $166.37 | $57.19 | 5.72x | $14.04 |
+| 30 | $163,764 | $163,764 | 100.00% | closing | $655.06 | $194.09 | $66.72 | 6.67x | $16.38 |
 
 The prize rises draw on draw, and the last draw is the largest: it is sized to the whole pot and
 withholds no reseed, so the 10% every other draw returns is paid out across the three tiers in their
@@ -80,58 +89,65 @@ usual proportions.
 
 1,000 wallets each draw:
 
-| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per ticket |
+| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per paid ticket |
 |---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
-| 1 | $8,000 | $2,800 | 35.00% | opening | $100.80 | $29.87 | $10.27 | 1.03x | $2.52 |
-| 2 | $13,480 | $2,996 | 22.22% | arc | $107.85 | $31.95 | $10.98 | 1.10x | $2.70 |
-| 3 | $18,784 | $3,205 | 17.06% | arc | $115.38 | $34.19 | $11.75 | 1.18x | $2.88 |
-| 4 | $23,899 | $3,429 | 14.35% | arc | $123.46 | $36.58 | $12.57 | 1.26x | $3.09 |
-| 5 | $28,813 | $3,670 | 12.74% | arc | $132.10 | $39.14 | $13.45 | 1.35x | $3.30 |
-| 10 | $49,820 | $5,147 | 10.33% | arc | $185.28 | $54.90 | $18.87 | 1.89x | $4.63 |
-| 15 | $63,183 | $7,219 | 11.42% | arc | $259.87 | $77.00 | $26.47 | 2.65x | $6.50 |
-| 20 | $65,822 | $10,124 | 15.38% | arc | $364.48 | $107.99 | $37.12 | 3.71x | $9.11 |
-| 25 | $53,421 | $14,200 | 26.58% | arc | $511.20 | $151.47 | $52.07 | 5.21x | $12.78 |
-| 26 | $48,641 | $15,194 | 31.24% | arc | $546.98 | $162.07 | $55.71 | 5.57x | $13.67 |
-| 27 | $42,967 | $16,258 | 37.84% | arc | $585.27 | $173.41 | $59.61 | 5.96x | $14.63 |
-| 28 | $36,335 | $17,397 | 47.88% | arc | $626.30 | $185.57 | $63.79 | 6.38x | $15.66 |
-| 29 | $28,678 | $18,617 | 64.92% | arc | $670.20 | $198.58 | $68.26 | 6.83x | $16.76 |
-| 30 | $19,923 | $19,923 | 100.00% | closing | $796.90 | $236.12 | $81.17 | 8.12x | $19.92 |
+| 1 | $8,000 | $4,000 | 50.00% | opening | $144.00 | $42.67 | $14.67 | 1.47x | $3.60 |
+| 2 | $12,400 | $4,199 | 33.86% | arc | $151.17 | $44.79 | $15.40 | 1.54x | $3.78 |
+| 3 | $16,621 | $4,408 | 26.52% | arc | $158.70 | $47.02 | $16.16 | 1.62x | $3.97 |
+| 4 | $20,653 | $4,628 | 22.41% | arc | $166.60 | $49.36 | $16.97 | 1.70x | $4.17 |
+| 5 | $24,488 | $4,858 | 19.84% | arc | $174.90 | $51.82 | $17.81 | 1.78x | $4.37 |
+| 10 | $40,337 | $6,195 | 15.36% | arc | $223.01 | $66.08 | $22.71 | 2.27x | $5.58 |
+| 15 | $49,543 | $7,899 | 15.94% | arc | $284.35 | $84.25 | $28.96 | 2.90x | $7.11 |
+| 20 | $50,278 | $10,071 | 20.03% | arc | $362.57 | $107.43 | $36.93 | 3.69x | $9.06 |
+| 25 | $40,213 | $12,842 | 31.93% | arc | $462.30 | $136.98 | $47.09 | 4.71x | $11.56 |
+| 26 | $36,655 | $13,481 | 36.78% | arc | $485.32 | $143.80 | $49.43 | 4.94x | $12.13 |
+| 27 | $32,522 | $14,152 | 43.52% | arc | $509.49 | $150.96 | $51.89 | 5.19x | $12.74 |
+| 28 | $27,785 | $14,857 | 53.47% | arc | $534.86 | $158.48 | $54.48 | 5.45x | $13.37 |
+| 29 | $22,414 | $15,597 | 69.59% | arc | $561.50 | $166.37 | $57.19 | 5.72x | $14.04 |
+| 30 | $16,376 | $16,376 | 100.00% | closing | $655.06 | $194.09 | $66.72 | 6.67x | $16.38 |
 
 111,111 wallets each draw, the field cap:
 
-| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per ticket |
+| Draw | Pot | Sized | Share of pot | Rule | T1 each | T2 each | T3 each | T3 as tickets | Prize money per paid ticket |
 |---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
-| 1 | $888,888 | $311,111 | 35.00% | opening | $100.72 | $29.87 | $10.27 | 1.03x | $2.52 |
-| 2 | $1,497,776 | $332,857 | 22.22% | arc | $107.76 | $31.96 | $10.98 | 1.10x | $2.70 |
-| 3 | $2,087,093 | $356,124 | 17.06% | arc | $115.29 | $34.19 | $11.75 | 1.18x | $2.88 |
-| 4 | $2,655,469 | $381,053 | 14.35% | arc | $123.36 | $36.58 | $12.57 | 1.26x | $3.09 |
-| 5 | $3,201,409 | $407,727 | 12.74% | arc | $132.00 | $39.15 | $13.45 | 1.35x | $3.30 |
-| 10 | $5,535,593 | $571,858 | 10.33% | arc | $185.13 | $54.90 | $18.87 | 1.89x | $4.63 |
-| 15 | $7,020,290 | $802,060 | 11.42% | arc | $259.66 | $77.01 | $26.47 | 2.65x | $6.50 |
-| 20 | $7,313,536 | $1,124,930 | 15.38% | arc | $364.19 | $108.00 | $37.12 | 3.71x | $9.11 |
-| 25 | $5,935,713 | $1,577,773 | 26.58% | arc | $510.79 | $151.48 | $52.06 | 5.21x | $12.78 |
-| 26 | $5,404,605 | $1,688,217 | 31.24% | arc | $546.55 | $162.09 | $55.71 | 5.57x | $13.67 |
-| 27 | $4,774,097 | $1,806,393 | 37.84% | arc | $584.80 | $173.43 | $59.61 | 5.96x | $14.63 |
-| 28 | $4,037,232 | $1,933,021 | 47.88% | arc | $625.80 | $185.59 | $63.79 | 6.38x | $15.66 |
-| 29 | $3,186,402 | $2,068,525 | 64.92% | arc | $669.67 | $198.60 | $68.26 | 6.83x | $16.76 |
-| 30 | $2,213,617 | $2,213,617 | 100.00% | closing | $796.27 | $236.14 | $81.16 | 8.12x | $19.92 |
+| 1 | $888,888 | $444,444 | 50.00% | opening | $143.88 | $42.67 | $14.67 | 1.47x | $3.60 |
+| 2 | $1,377,776 | $466,577 | 33.86% | arc | $151.05 | $44.80 | $15.40 | 1.54x | $3.78 |
+| 3 | $1,846,745 | $489,813 | 26.52% | arc | $158.57 | $47.03 | $16.16 | 1.62x | $3.97 |
+| 4 | $2,294,801 | $514,206 | 22.41% | arc | $166.47 | $49.37 | $16.97 | 1.70x | $4.17 |
+| 5 | $2,720,904 | $539,813 | 19.84% | arc | $174.76 | $51.83 | $17.81 | 1.78x | $4.37 |
+| 10 | $4,481,890 | $688,297 | 15.36% | arc | $222.83 | $66.08 | $22.71 | 2.27x | $5.58 |
+| 15 | $5,504,747 | $877,625 | 15.94% | arc | $284.12 | $84.26 | $28.96 | 2.90x | $7.11 |
+| 20 | $5,586,441 | $1,119,030 | 20.03% | arc | $362.28 | $107.44 | $36.93 | 3.69x | $9.06 |
+| 25 | $4,468,090 | $1,426,838 | 31.93% | arc | $461.93 | $136.99 | $47.08 | 4.71x | $11.56 |
+| 26 | $4,072,824 | $1,497,895 | 36.78% | arc | $484.93 | $143.81 | $49.43 | 4.94x | $12.13 |
+| 27 | $3,613,607 | $1,572,490 | 43.52% | arc | $509.08 | $150.97 | $51.89 | 5.19x | $12.74 |
+| 28 | $3,087,254 | $1,650,800 | 53.47% | arc | $534.43 | $158.49 | $54.47 | 5.45x | $13.37 |
+| 29 | $2,490,422 | $1,733,010 | 69.59% | arc | $561.05 | $166.39 | $57.19 | 5.72x | $14.04 |
+| 30 | $1,819,602 | $1,819,602 | 100.00% | closing | $654.53 | $194.11 | $66.72 | 6.67x | $16.38 |
 
 The shape does not depend on the crowd's size: with the same number of wallets every draw, the
 prizes scale with the field.
 
 | Wallets each draw | Ticket money a draw | A season | To players | To treasury | Left as rounding | Smallest T3 prize |
 |---:|---:|---:|---:|---:|---:|---:|
-| 100 | $1,000 | $30,000 | $24,000 (80.00%) | $6,000 | $0.00 | $10.27 (draw 1) |
-| 1,000 | $10,000 | $300,000 | $240,000 (80.00%) | $60,000 | $0.00 | $10.27 (draw 1) |
-| 10,000 | $100,000 | $3,000,000 | $2,400,000 (80.00%) | $600,000 | $0.00 | $10.27 (draw 1) |
-| 111,111 | $1,111,110 | $33,333,300 | $26,666,640 (80.00%) | $6,666,660 | $0.00 | $10.27 (draw 1) |
+| 100 | $1,000 | $30,000 | $24,000 (80.00%) | $6,000 | $0.00 | $14.67 (draw 1) |
+| 1,000 | $10,000 | $300,000 | $240,000 (80.00%) | $60,000 | $0.00 | $14.67 (draw 1) |
+| 10,000 | $100,000 | $3,000,000 | $2,400,000 (80.00%) | $600,000 | $0.00 | $14.67 (draw 1) |
+| 111,111 | $1,111,110 | $33,333,300 | $26,666,640 (80.00%) | $6,666,660 | $0.01 | $14.67 (draw 1) |
 
-## Why draw one is sized to 35%
+## Why draw one is sized to 50%
 
 Draw one has no earlier draw to grow from, so SeasonArc sizes it to a fixed share of the pot. With a
 flat field of 10,000 at these settings, the lowest opening share at which draw one's T3 prize
-reaches the $10 ticket is 34.10%. The shipped 35% clears it by 0.90 percentage points: draw one's T3
-prize is $10.27.
+reaches the $10 ticket is 34.10%. The shipped 50% clears it by 15.90 percentage points: draw one's
+T3 prize is $14.67. 50% is also the highest opening the contract accepts.
+
+A higher opening makes the climb shallower: with a steady 10,000, the closing draw is 4.1 times draw
+one at 50%, against 7.1 times at 35%. The late draws are then less rich beside the early ones, which
+narrows what a wallet gains by buying only the late draws (see "Late money", below). The cost is a
+shrinking crowd: at 50%, a field of 10,000 losing 5% a draw has 8 draws sized below the one before,
+where at 35% it has none. In every case run, the prize per paid ticket did not fall when players
+left (test/Opening.t.sol).
 
 ## Small fields and rounding
 
@@ -140,34 +156,29 @@ Winner counts round up, so in a field that does not divide evenly the tiers take
 tickets the closest 13 win (2, 3 and 8), which is 10.74% of the field, and draw one's tier-three
 pool is shared 8 ways where 6% of the field is 7.26.
 
-Of the field sizes from 100 to 3,000, 50 put draw one's tier-three prize under the $10 ticket, all
-of them at 422 tickets or fewer. The lowest:
+Of the field sizes from 100 to 3,000, none puts draw one's tier-three prize under the $10 ticket at
+the shipped 50%. The lowest draw-one tier-three prizes:
 
 | Field | Winners T1 / T2 / T3 | Share winning | Draw one T3 prize |
 |---:|---|---:|---:|
-| 121 | 2 / 3 / 8 | 10.74% | $9.32 |
-| 122 | 2 / 3 / 8 | 10.66% | $9.39 |
-| 123 | 2 / 3 / 8 | 10.57% | $9.47 |
-| 124 | 2 / 3 / 8 | 10.48% | $9.55 |
-| 171 | 2 / 5 / 11 | 10.53% | $9.58 |
-| 125 | 2 / 3 / 8 | 10.40% | $9.62 |
-| 172 | 2 / 5 / 11 | 10.47% | $9.63 |
-| 141 | 2 / 4 / 9 | 10.64% | $9.65 |
+| 121 | 2 / 3 / 8 | 10.74% | $13.31 |
+| 122 | 2 / 3 / 8 | 10.66% | $13.42 |
+| 123 | 2 / 3 / 8 | 10.57% | $13.53 |
+| 124 | 2 / 3 / 8 | 10.48% | $13.64 |
+| 171 | 2 / 5 / 11 | 10.53% | $13.68 |
+| 125 | 2 / 3 / 8 | 10.40% | $13.75 |
+| 172 | 2 / 5 / 11 | 10.47% | $13.76 |
+| 141 | 2 / 4 / 9 | 10.64% | $13.79 |
 
-Later draws grow away from it: in a flat season at any of these sizes, at most 2 draws are under the
-ticket. A larger opening share, a higher minimum field or rounding the tier-three count down would
-each move it. At an opening of 37.6%, none of these field sizes would be under the ticket, but the
-first draws would take more of the pot and the last ones less; the shipped settings keep 35% and
-accept the small-field shortfall.
+At an opening of 35%, 50 of these field sizes would be under the ticket.
 
 ## Demo settings
 
 The demo on Base Sepolia keeps every money rule and changes three settings: a draw runs with 50
 tickets rather than 100, a wallet may hold 5 tickets in a draw, and there is no sequencer check. The
-lower minimum lets a small group of testers keep draws running. Its cost is the rounding above,
-reaching further down: from 50 to 422 tickets, 67 field sizes put draw one's tier-three prize under
-the $10 ticket, the lowest $8.75 at 71 tickets (1 / 2 / 5 winners), and in a flat season at any of
-these sizes at most 2 draws are under the ticket.
+lower minimum lets a small group of testers keep draws running, and takes the rounding above further
+down: from 50 to 1,000 tickets, no field size puts draw one's tier-three prize under the $10 ticket;
+the lowest is $12.50, at 71 tickets (1 / 2 / 5 winners).
 
 ## Different crowds
 
@@ -177,88 +188,92 @@ the pot was built by the larger crowd.
 
 | Crowd | Season ticket money | To players | Draws where a T3 prize is under the ticket |
 |---|---:|---:|---|
-| Grows evenly, 1,000 to 10,000 | $2,076,572 | 80.00% | none |
-| Triples at draw 20, 3,000 to 9,000 | $2,310,000 | 80.00% | none |
-| Triples at draw 28, 3,000 to 9,000 | $1,305,000 | 80.00% | none |
+| Grows evenly, 1,000 to 10,000 | $1,649,860 | 80.00% | none |
+| Triples at draw 20, 3,000 to 9,000 | $1,560,000 | 80.00% | none |
+| Triples at draw 28, 3,000 to 9,000 | $1,080,000 | 80.00% | none |
 | Halves at draw 15, 10,000 to 5,000 | $2,200,000 | 80.00% | none |
 | Falls 90% at draw 10, 10,000 to 1,000 | $1,110,000 | 80.00% | none |
-| Starts at 100, grows to 10,000 | $1,234,482 | 80.00% | none |
+| Starts at 100, grows to 10,000 | $675,220 | 80.00% | none |
 | Flat at the minimum, 100 | $30,000 | 80.00% | none |
 
-## The late-entry price
+## Free tickets for wallets that keep playing
 
-The rising arc makes a late ticket worth more than an early one, so a wallet could skip the cheap
-early draws and buy only the rich ones. The late-entry price is there to make that cost more: from
-draw 21, a wallet that has played 10 or fewer draws pays 2.25x.
+A season's late draws are its richest, so a wallet could skip the early draws and buy only the late
+ones. We call that late money. The shipped answer is a reward for staying, not a charge for
+arriving: once a wallet has played 11 draws that ran, each draw it buys into brings free tickets up
+to its usual buy (its average tickets a draw over the 11 draws it qualified on, fixed from then on).
+At one ticket a wallet, that is one free ticket a draw, on its own prediction. There is no
+late-entry price: every ticket costs the same all season.
 
-An average-skill wallet that starts at a given draw and buys every draw after it:
+An average-skill wallet that starts at a given draw and buys every draw after it, beside a crowd of
+10,000 that plays every draw and claims its free tickets (every wallet that may claim one does):
 
-| Starts at draw | Tickets | Pays | Expected back | Net |
-|---:|---:|---:|---:|---:|
-| 1 | 30 | $300.00 | $240.00 | -20.0% |
-| 5 | 26 | $260.00 | $228.81 | -12.0% |
-| 8 | 23 | $230.00 | $218.20 | -5.1% |
-| 9 | 22 | $220.00 | $214.15 | -2.7% |
-| 10 | 21 | $210.00 | $209.82 | -0.1% |
-| 11 | 20 | $212.50 | $205.19 | -3.4% |
-| 12 | 19 | $215.00 | $200.23 | -6.9% |
-| 15 | 16 | $222.50 | $183.18 | -17.7% |
-| 20 | 11 | $235.00 | $145.82 | -37.9% |
-| 21 | 10 | $225.00 | $136.71 | -39.2% |
-| 22 | 9 | $202.50 | $126.96 | -37.3% |
-| 25 | 6 | $135.00 | $93.42 | -30.8% |
-| 28 | 3 | $67.50 | $52.34 | -22.5% |
-| 29 | 2 | $45.00 | $36.68 | -18.5% |
-| 30 | 1 | $22.50 | $19.92 | -11.5% |
-
-A whole season nets -20.0%, the treasury's share: across a season, average-skill
-tickets get back what the crowd as a whole gets back. The best start over every draw is draw 10, at
--0.1%. That wallet skips the early draws, whose tickets are worth least, and has still
-played enough draws by draw 21 to pay the ticket price. Starting later than that costs more,
-because the late price applies.
-
-One-draw raids: fresh wallets, each buying one ticket at the late price into a single late draw,
-sized against a field of 10,000. Net is the raid's average-skill share of that draw's prizes against
-what it paid.
-
-| Draw | Raid of 1% of the field | 10% | 50% | 100% | 200% |
+| Starts at draw | Tickets bought | Pays | Expected back | Net | Net with no free tickets |
 |---:|---:|---:|---:|---:|---:|
-| 21 | -56.7% | -56.9% | -57.5% | -58.0% | -58.5% |
-| 22 | -53.7% | -53.9% | -54.7% | -55.3% | -55.9% |
-| 23 | -50.4% | -50.7% | -51.7% | -52.4% | -53.2% |
-| 24 | -47.0% | -47.3% | -48.5% | -49.5% | -50.5% |
-| 25 | -43.3% | -43.7% | -45.2% | -46.4% | -49.2% |
-| 26 | -39.3% | -39.9% | -41.8% | -43.2% | -47.6% |
-| 27 | -35.1% | -35.8% | -38.2% | -41.1% | -45.6% |
-| 28 | -30.5% | -31.5% | -34.5% | -38.3% | -42.7% |
-| 29 | -25.7% | -26.8% | -30.3% | -34.0% | -37.8% |
-| 30 | -11.5% | -12.2% | -14.3% | -15.7% | -17.2% |
+| 1 | 30 | $300.00 | $240.00 | -20.0% | -20.0% |
+| 5 | 26 | $260.00 | $211.25 | -18.7% | -13.7% |
+| 8 | 23 | $230.00 | $185.71 | -19.3% | -8.4% |
+| 10 | 21 | $210.00 | $166.49 | -20.7% | -4.6% |
+| 12 | 19 | $190.00 | $145.31 | -23.5% | -0.6% |
+| 15 | 16 | $160.00 | $119.10 | -25.6% | +6.0% |
+| 18 | 13 | $130.00 | $88.78 | -31.7% | +13.2% |
+| 19 | 12 | $120.00 | $77.64 | -35.3% | +15.8% |
+| 20 | 11 | $110.00 | $65.14 | -40.8% | +18.4% |
+| 21 | 10 | $100.00 | $60.61 | -39.4% | +21.2% |
+| 22 | 9 | $90.00 | $55.85 | -37.9% | +24.1% |
+| 25 | 6 | $60.00 | $40.11 | -33.2% | +33.7% |
+| 28 | 3 | $30.00 | $21.89 | -27.0% | +46.0% |
+| 29 | 2 | $20.00 | $15.21 | -24.0% | +52.1% |
+| 30 | 1 | $10.00 | $8.19 | -18.1% | +63.8% |
 
-Against this steady crowd every cell is a loss; the best is -11.5%. At the ticket price instead of
-the late price, the best of the same raids would net +98.0%, which is what the late price is there
-to remove.
+A whole season nets -20.0%, the treasury's share: when every wallet plays every draw, every wallet
+holds a free ticket from draw 12 and they share the prizes as before. Starting at draws 2 to 9, or
+at draw 30, does a little better than a whole season (the best start is draw 30, which nets -18.1%),
+and every other start does worse. With no free tickets the best start would be draw 30, at +63.8%:
+the climb alone rewards skipping the early draws, and the free tickets take most of that away from a
+wallet that starts too late to qualify.
+
+## Late money
+
+One-draw raids: fresh wallets, each buying one ticket into a single late draw, sized against a field
+of 10,000 that holds its free tickets. Net is the raid's average-skill share of that draw's prizes
+against what it paid.
+
+| Draw | Raid of 1% of the field | 10% | 50% | 100% | 200% | 1% with no free tickets |
+|---:|---:|---:|---:|---:|---:|---:|
+| 21 | -52.2% | -50.4% | -44.1% | -38.6% | -31.7% | -4.9% |
+| 22 | -49.8% | -48.0% | -41.5% | -35.8% | -29.8% | -0.2% |
+| 23 | -47.3% | -45.5% | -38.8% | -33.1% | -29.2% | +4.8% |
+| 24 | -44.7% | -42.8% | -36.1% | -31.0% | -28.6% | +10.0% |
+| 25 | -42.0% | -40.1% | -33.4% | -30.1% | -27.9% | +15.4% |
+| 26 | -39.1% | -37.2% | -30.6% | -29.1% | -27.3% | +21.2% |
+| 27 | -36.1% | -34.3% | -29.4% | -28.2% | -26.7% | +27.2% |
+| 28 | -33.0% | -31.4% | -28.3% | -27.4% | -26.2% | +33.4% |
+| 29 | -29.7% | -28.6% | -27.2% | -26.7% | -26.1% | +39.9% |
+| 30 | -18.1% | -18.2% | -18.5% | -18.7% | -19.1% | +62.9% |
+
+Against this steady crowd every cell is a loss; the best is -18.1%. With no free tickets in the
+season, the best of the same raids would net +62.9%.
 
 ## When the crowd shrinks
 
-The late price is a fixed multiple of the ticket. What a late ticket is worth is the draw's prize
-money over its field, and the pot those prizes come from was built by the crowd that played earlier.
-When the crowd shrinks late in the season, that pot is shared by fewer tickets, so every late ticket
-is worth more: the loyal wallets' tickets at the ticket price, and a fresh wallet's at the late
-price. Past a point the fresh wallet comes out ahead at average skill. What a raid wins comes out of
-the same draw's prizes, so it is taken from the wallets that stayed; the contract's books are
-unaffected.
+What a late ticket is worth is the draw's prize money over its field, and the pot those prizes come
+from was built by the crowd that played earlier. When the crowd shrinks late in the season, that pot
+is shared by fewer tickets, so every late ticket is worth more: the loyal wallets' and a fresh
+wallet's. What a raid wins comes out of the same draw's prizes, so it is taken from the wallets that
+stayed; the contract's books are unaffected.
 
-| Crowd | Draw 30 prize money per ticket | 1% raid on draw 30 nets |
-|---|---:|---:|
-| Flat 10,000 | $19.92 | -11.5% |
-| Falls 15% from draw 21 | $22.35 | -0.9% |
-| Falls 20% from draw 21 | $23.37 | +3.7% |
-| Falls 30% from draw 21 | $25.92 | +14.9% |
-| Falls 50% from draw 21 | $34.46 | +52.4% |
-| Loses 2% a draw from draw 16 | $24.91 | +10.4% |
+| Crowd | Draw 30 prize money per paid ticket | 1% raid on draw 30 nets | With no free tickets |
+|---|---:|---:|---:|
+| Flat 10,000 | $16.38 | -18.1% | +62.9% |
+| Falls 15% from draw 21 | $18.05 | -9.8% | +79.5% |
+| Falls 20% from draw 21 | $18.76 | -6.3% | +86.5% |
+| Falls 30% from draw 21 | $20.51 | +2.4% | +103.8% |
+| Falls 50% from draw 21 | $26.36 | +31.6% | +161.8% |
+| Loses 2% a draw from draw 16 | $19.83 | -0.9% | +97.2% |
 
-In these runs the late price holds while the crowd falls 15% from draw 21 and gives way at 20%.
-KNOWN_ISSUES 11 lists alternatives.
+In these runs free tickets hold a raid to a loss while the crowd falls 20% from draw 21 and give way
+at 30%. KNOWN_ISSUES 11 has the limits.
 
 ## What is not modelled
 

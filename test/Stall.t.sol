@@ -13,7 +13,7 @@ contract StallTest is Base {
 
     function _claimAll(uint256 from, uint256 to) internal {
         for (uint256 i = from; i < to; i++) {
-            (, , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) { vm.prank(_wallet(i)); g.claimPrize(); }
         }
     }

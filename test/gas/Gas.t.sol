@@ -132,7 +132,7 @@ contract GasTest is Base {
         g.settleTickets(one);
         emit log_named_uint("settleTickets, 1 ticket, gas", vm.lastCallGas().gasTotalUsed);
         for (uint256 i; i < 100; i++) {
-            (, , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) {
                 vm.prank(_wallet(i));
                 g.claimPrize();
@@ -140,5 +140,24 @@ contract GasTest is Base {
                 break;
             }
         }
+    }
+
+    /// @dev A free ticket claimed by a wallet past the gate, and a pick changed, in draw 12.
+    function test_gas_freeTicketAndChangedPick() public {
+        _start();
+        for (uint256 d; d < 11; d++) {
+            for (uint256 w; w < 100; w++) _buy(w, 299_950 + w);
+            _settleAt(P0);
+        }
+        uint256 id = _buy(0, 300_000);
+        uint256[] memory preds = new uint256[](1);
+        preds[0] = 300_050;
+        vm.prank(_wallet(0));
+        g.claimFreeTickets(preds);
+        emit log_named_uint("claimFreeTickets, 1 ticket, gas", vm.lastCallGas().gasTotalUsed);
+        vm.prank(_wallet(0));
+        g.changePick(id, 300_100);
+        emit log_named_uint("changePick, gas", vm.lastCallGas().gasTotalUsed);
+        assertEq(g.freeTicketsIn(g.currentEpoch()), 1);
     }
 }

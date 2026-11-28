@@ -16,7 +16,7 @@ interface AggregatorMinMax {
 contract BullsHarness is BullsTF {
     constructor(BullsSettings.Params memory p) BullsTF(
         p.usdc, p.priceFeed, p.sequencerFeed, p.beneficiary, p.ticketPrice, p.totalDraws,
-        p.openingBps, p.maxField, p.minField, p.maxPerWallet, p.priceStep, p.maxPrediction, p.t, p.e
+        p.openingBps, p.maxField, p.minField, p.maxPerWallet, p.priceStep, p.maxPrediction, p.t, p.e, p.l
     ) {}
 
     function readPinned(uint80 roundId, uint256 slot) external view returns (uint256) {

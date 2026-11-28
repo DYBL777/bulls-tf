@@ -318,10 +318,10 @@ Times are UTC.
 ## Seasons 5 and 6: a control and a test build, side by side, 24 November 2026
 
 Two 24-draw games run the same day on Circle's test USDC, one draw every 20 minutes, a $0.10 ticket,
-the smallest field 34 and up to 100 tickets a wallet. They ran against the same feed, with a crowd of
-scripted wallets, scripted agent entries (x402) and three "whale" wallets that each tried to buy 100
-tickets at the late price from draw 17 (70% of the season, with the late price 2.25 times for wallets
-that had played fewer than 34.5% of the draws).
+the smallest field 34 and up to 100 tickets a wallet. They ran against the same feed, with a crowd
+of scripted wallets, scripted agent entries (x402) and three late-money wallets that each tried to
+buy 100 tickets at the late price from draw 17 (70% of the season, with the late price 2.25 times
+for wallets that had played fewer than 34.5% of the draws).
 
 - **Season 5 (control)** is the shipped 0.3.15 contract, unchanged.
 - **Season 6 (test build)** is a modified copy with two extra rules, kept outside this repository: a
@@ -401,25 +401,26 @@ Times are UTC.
 - **Cancelled draws followed the rules.** When feed delays pushed a slot back and fewer than the
   smallest field had bought, the draw was cancelled and the pot carried on: draw 21 of season 5 twice
   (2 and 6 tickets) and draw 16 of season 6 once (0 tickets). Each was re-run and completed.
-- **Whales and the late price (control).** In the four draws where whales bought at the late price,
-  they held 100 of 155, 90 of 148, 22 of 74 and 192 of 259 tickets. Their winnings per ticket in those
-  draws were $0.057, against $0.186 for the paid tickets of ordinary wallets (prize money only, before
-  the price paid). One whale draw was weak data: a whale was short of USDC and got 22 of 100 tickets in.
-- **Season 6 (allowance and free tickets).** The allowance made the whales' late tickets cost more
-  per ticket than in the control. Free tickets for qualifying wallets won about par per ticket
-  (free $0.102, paid $0.092, whale $0.092 in the whale draws, draws 17 to 24) while adding many more
-  tickets to each draw (up to 427, against 259 in the control), which spread each prize wider.
+- **Late money and the late price (control).** In the four draws where late money bought at the late
+  price, they held 100 of 155, 90 of 148, 22 of 74 and 192 of 259 tickets. Their winnings per ticket
+  in those draws were $0.057, against $0.186 for the paid tickets of ordinary wallets (prize money
+  only, before the price paid). One late-money draw was weak data: a late-money wallet was short of
+  USDC and got 22 of 100 tickets in.
+- **Season 6 (allowance and free tickets).** The allowance made the late money's tickets cost more
+  per ticket than in the control. Free tickets for qualifying wallets won about par per ticket (free
+  $0.102, paid $0.092, late money $0.092 in the late-money draws, draws 17 to 24) while adding many
+  more tickets to each draw (up to 427, against 259 in the control), which spread each prize wider.
 - **One run each is not a verdict.** The two games used different crowds and different price moves, so
   the gap between them is not a measured effect of either rule. Replaying the real draws with one rule
   at a time is the next step.
 - **Per-wallet cap.** These games used a cap of 100 tickets a wallet. The shipped variants cap at 1
-  (weekly-style), 5 (demo) and 10 (hourly and 3-hourly), which makes a whale on one wallet much
-  smaller than here. A cap does not stop a whale using several wallets; the loyalty gate on the late
-  price raises what each extra wallet costs.
+  (weekly-style), 5 (demo) and 10 (hourly and 3-hourly), which makes late money on one wallet much
+  smaller than here. A cap does not stop late money using several wallets; the loyalty gate on the
+  late price raises what each extra wallet costs.
 
 ### Snags met, for anyone repeating this
 
-- A whale script that read the price quote as a list failed on its first run; fixed and rerun.
+- A late-money script that read the price quote as a list failed on its first run; fixed and rerun.
 - Settlement transactions failed for lack of test ETH on the keeper wallet more than once. Check gas
   balances on every wallet before a run, the keeper first.
 - Background jobs started from a shell ended when the call returned, so crowd buys did not happen and

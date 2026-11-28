@@ -208,6 +208,31 @@ contract ReceiverTest is Base {
         assertTrue(need, "at the minimum field: a settlement, with a round");
     }
 
+    /// @dev Free tickets do not count towards the minimum field: 60 paid tickets and 60 free ones
+    ///      make a draw that is refunded, so the settle needs no round.
+    function test_freeTicketsDoNotCountTowardsTheRoundBeingNeeded() public {
+        _start();
+        for (uint256 d; d < 11; d++) {
+            _fill(100, d);
+            _settleAt(P0);
+        }
+        _fill(60, 99);
+        uint256[] memory one = new uint256[](1);
+        for (uint256 i; i < 60; i++) {
+            one[0] = 300_100 + i;
+            vm.prank(_wallet(i));
+            g.claimFreeTickets(one);
+        }
+        _toSlot();
+        (BullsKeeperReceiver.Action a, , bool need, , ) = r.nextAction();
+        assertEq(uint8(a), uint8(SETTLE));
+        assertFalse(need, "60 paid tickets are under the minimum, whatever the free ones");
+        uint256 ep = g.currentEpoch();
+        _send(SETTLE, 0);
+        (, BullsTF.Status st, , , , ) = g.epochInfo(ep);
+        assertEq(uint8(st), uint8(BullsTF.Status.REFUNDED));
+    }
+
     function test_aPinOfZeroLetsAnyMetadataThrough() public {
         _start();
         _fill(10, 0);
@@ -405,7 +430,7 @@ contract ReceiverTest is Base {
         view
         returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 t, uint64 lastBucket, bool swept, uint256 unclaimed)
     {
-        (lastEpoch, epochTickets, drawsPlayed, t, lastBucket, swept, unclaimed) = g.players(w);
+        (lastEpoch, epochTickets, drawsPlayed, t, lastBucket, swept, , unclaimed) = g.players(w);
     }
 
     function test_theCreditCursorStopsAtADrawStillOpen() public {

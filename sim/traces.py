@@ -18,7 +18,8 @@ import bulls as B  # noqa: E402
 TRACES = {
     "flat100": [100] * 30,
     "growth": [100 + (500 * e) // 29 for e in range(30)],
-    # Two cancelled epochs (60 and 90 tickets), and a late crowd of fresh wallets at the end.
+    # Two cancelled epochs (60 and 90 tickets), and a late crowd of fresh wallets at the end,
+    # under a late-entry price (bulls.LATE_PRICE), which the shipped settings leave off.
     "bumpy": [150] * 7 + [60] + [140] * 12 + [90] + [160] * 8 + [700] * 3,
     # Twelve draws, then a thirteenth that is never settled and is closed by the stall hatch.
     "stall": [200] * 13,
@@ -26,7 +27,7 @@ TRACES = {
 
 
 def write(name, fields, out_dir):
-    s = B.SHIPPED
+    s = B.LATE_PRICE if name == "bumpy" else B.SHIPPED
     g = B.Game(s=s)
     lines = []
     stall = name == "stall"

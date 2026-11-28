@@ -46,7 +46,8 @@ next draw moves an hour. Three-hourly: 30 minutes, an hour, and 90 minutes. The 
 the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, draw after draw.
 
 - Wallets cost an automated player nothing, so a limit per wallet does not limit play; the ticket
-  price does. The late-entry price still applies to a wallet that joins late.
+  price does. The free-ticket gate is the same 11 draws played, which an hourly season reaches in
+  its first half day, and a wallet's usual buy can be up to its ten tickets.
 - A draw settles on the first feed update at or after its slot (KNOWN_ISSUES 5). On a quiet
   market a feed may wait for its heartbeat, its slowest regular update, which on some feeds is a
   large part of an hour. Draws shorter than an hour would need Chainlink Data Streams, which the

@@ -6,11 +6,13 @@ traces written by traces.py on the compiled contract and requires every figure t
 unit, so a disagreement between this file and src/BullsTF.sol on any path the traces cover fails
 the suite.
 
-What it models: ticket prices (the late-entry price included), the treasury escrow, sizing by
-SeasonArc, the tier split, per-head division, cancelled draws, the closing draw, the stall close
-and its per-ticket sweep. What it does not model: who wins. Prize money depends on the field
-size, not on where anyone predicted, so a draw's winner counts and prize per head are fixed
-before its price is known.
+What it models: ticket prices (with a late-entry price where the settings have one; the shipped
+settings do not), the treasury escrow, sizing by SeasonArc, the tier split, per-head division,
+cancelled draws, the closing draw, the stall close and its per-ticket sweep. What it does not
+model: who wins, or free tickets. Prize money depends on the paid field, not on where anyone
+predicted, so a draw's winner counts and prize per head are fixed before its price is known; a
+free ticket brings no money and is not counted for sizing or winner numbers, so it changes no
+figure here, only who may win.
 """
 import os
 import sys
@@ -27,7 +29,7 @@ U = 10 ** 6
 class Settings:
     ticket: int = 10 * U
     draws: int = 30
-    opening_bps: int = 3_500
+    opening_bps: int = 5_000
     min_field: int = 100
     treasury_bps: int = 2_000
     reseed_bps: int = 1_000
@@ -36,12 +38,15 @@ class Settings:
     t1_win_bps: int = 100
     t2_win_bps: int = 300
     t3_win_bps: int = 600
-    late_from_pct: int = 69
-    late_below_bps: int = 3_450
-    late_mult_bps: int = 22_500
+    late_from_pct: int = 100     # no late-entry price: one ticket price all season
+    late_below_bps: int = 0
+    late_mult_bps: int = 10_000
 
 
 SHIPPED = Settings()
+# A late-entry price, for the trace that tests one (test/Season.t.sol deploys with the same):
+# from draw 21 of 30, a wallet that has played 10 or fewer draws pays 2.25x.
+LATE_PRICE = Settings(late_from_pct=69, late_below_bps=3_450, late_mult_bps=22_500)
 
 
 def ceil_div(a, b):

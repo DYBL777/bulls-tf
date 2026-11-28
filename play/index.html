@@ -153,6 +153,7 @@ code{font-family:var(--mono);font-size:.92em}
         <button class="btn" type="button" id="pAtNow">Reset to now</button>
         <button class="btn go" type="button" id="pBuy">Buy ticket</button>
       </div>
+      <div class="row"><button class="btn go" type="button" id="pFree" hidden>Claim my free ticket at this price</button><button class="btn" type="button" id="pChange" hidden>Change my ticket to this price</button></div>
       <label class="check" for="pFromWin"><input type="checkbox" id="pFromWin"> Pay from my winnings when they cover it</label>
       <div class="msg" id="pMsg" hidden></div>
     </div>
@@ -193,7 +194,7 @@ code{font-family:var(--mono);font-size:.92em}
   </div>
 
   <div class="note section">
-    <p><strong>How practice works.</strong> You play a 30-draw season against a crowd that predicts every draw. As the game ships, there is a draw every 72 hours and picks close 24 hours before each one; the dates shown are a simulated calendar starting from today. ETH's price moves at random, about 3% a day, the size of its usual moves, and everyone predicts from the price at picks close, a day before the price that counts. Each player in the crowd has their own steadiness, so some are better than others. Tickets are ranked by distance from the price at the draw: the nearest 1% share the top tier, the next 3% the middle and the next 6% the bottom, an exact tie going to the ticket below the price, then to the earlier ticket. The pot, each draw's size, the tier prizes, the late-entry price and the closing draw follow BullsTF's money rules exactly, at its shipped settings ($10 ticket, 20% treasury, 35% opening, 10% reseed). The price and the crowd are made up, so this is a model of the contract, not the contract.</p>
+    <p><strong>How practice works.</strong> You play a 30-draw season against a crowd that predicts every draw. As the game ships, there is a draw every 72 hours and picks close 24 hours before each one; the dates shown are a simulated calendar starting from today. ETH's price moves at random, about 3% a day, the size of its usual moves, and everyone predicts from the price at picks close, a day before the price that counts. Each player in the crowd has their own steadiness, so some are better than others. Tickets are ranked by distance from the price at the draw: the nearest 1% share the top tier, the next 3% the middle and the next 6% the bottom, an exact tie going to the ticket below the price, then to the earlier ticket. From your 12th draw played (11 played draws that ran), each ticket you buy brings a free ticket on its own prediction; the crowd claims theirs too. A free ticket is ranked like any other but pays nothing in, so the draw's size and the number of winners come from the paid tickets only. Each ticket's prediction can be changed once before the draw. The pot, each draw's size, the tier prizes and the closing draw follow BullsTF's money rules exactly, at its shipped settings ($10 ticket, one price all season, 20% treasury, 50% opening, 10% reseed). The price and the crowd are made up, so this is a model of the contract, not the contract.</p>
   </div>
 </section>
 
@@ -225,6 +226,8 @@ code{font-family:var(--mono);font-size:.92em}
         <button class="btn" type="button" id="wAtNow">Reset to now</button>
         <button class="btn go" type="button" id="wBuy" disabled>Buy ticket</button>
       </div>
+      <div class="row"><button class="btn go" type="button" id="wFree" hidden>Claim free tickets</button></div>
+      <p class="note" style="margin-top:8px">Free tickets: once a wallet has played the game's set number of draws, each draw it buys into brings free tickets, up to its usual buy, each on its own prediction from the box. Changed your mind? Put the new prediction in the box, then press <b>Change</b> on the ticket under Your tickets. Each ticket can be changed once before picks close, and a changed ticket goes behind any already at its new price.</p>
       <label class="check" for="wFromWin"><input type="checkbox" id="wFromWin"> Pay from my winnings when they cover it</label>
       <div class="msg" id="wMsg" hidden></div>
     </div>
@@ -339,9 +342,9 @@ function arcSize(pot, last, dl, inc, ret, open){
 }
 
 // The shipped settings (script/BullsSettings.sol, BullsETHtf on Base).
-const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 3500n, minField: 100n, treasuryBps: 2000n,
+const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 5000n, minField: 100n, treasuryBps: 2000n,
   reseedBps: 1000n, t1PrizeBps: 3600n, t2PrizeBps: 3200n, t1WinBps: 100n, t2WinBps: 300n, t3WinBps: 600n,
-  lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+  lateFromPct: 100n, lateBelowBps: 0n, lateMultBps: 10000n, freeFrom: 11n };
 
 function ceilDiv(a, b){ return (a + b - 1n) / b; }
 function winnerCounts(s, n){
@@ -520,16 +523,20 @@ function newSeason(){
   // A simulated calendar, as the game ships: a draw every 72 hours, picks closing 24 hours before
   // each. The first draw is two days from the next whole hour.
   const t0 = new Date(); t0.setMinutes(0, 0, 0); t0.setHours(t0.getHours() + 1 + 48);
-  P = { crowd, d: 1, t0: t0.getTime(), g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false,
+  P = { crowd, d: 1, t0: t0.getTime(), g: new BullsGame(PS), close: 300000 /* cents */, prevSettle: null, ticket: null, paid: 0n, done: false, free: null, changed: false,
         skill: Float64Array.from({ length: N }, (_, i) => i === 0 ? 0 : 0.006 + Math.random() * 0.03),
         won: new Float64Array(N), spent: new Float64Array(N), err: new Float64Array(N), plays: new Uint16Array(N),
-        log: [], paidAll: 0n, me: { tickets: 0, spent: 0, won: 0, refunds: 0, unclaimed: 0, out: 0 } };
+        log: [], paidAll: 0n, me: { tickets: 0, free: 0, spent: 0, won: 0, refunds: 0, unclaimed: 0, out: 0 } };
   $("pGuess").value = (P.close / 100).toFixed(2);
   $("pMsg").hidden = true; $("pResult").hidden = true; $("pPrizes").hidden = true; $("pSummary").hidden = true; $("pCrowdBox").hidden = true;
   $("pSettled").textContent = "?"; $("pSettledChg").innerHTML = "";
   renderP();
 }
 function myPrice(){ return Number(P.g.priceFor(0)) / 1e6; }
+// A free ticket: to a wallet holding a paid ticket in this draw that has played PS.freeFrom draws
+// that ran (refunded draws do not count). One ticket a wallet a draw here, so its usual buy is one.
+const FREE_FROM = Number(PS.freeFrom);
+function freeDueP(){ return !P.done && P.ticket !== null && P.free === null && P.plays[0] >= FREE_FROM; }
 const HOUR = 3600 * 1000, INTERVAL_H = 72, CUTOFF_H = 24;
 function slotOf(d){ return P.t0 + (d - 1) * INTERVAL_H * HOUR; }
 function when(ms){ return new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
@@ -553,31 +560,41 @@ function runP(){
   for(let i = 1; i < N; i++) preds[i] = Math.max(1, Math.round(P.close * Math.exp(gauss() * P.skill[i])));
   const mine = P.ticket !== null;
   if(mine) preds[0] = P.ticket;
-  // Buying order: the crowd in a random order, you somewhere among them.
+  // Buying order: the crowd in a random order, you somewhere among them. A changed ticket moves
+  // to the back of its new price's tie order.
   const order = []; for(let i = 1; i < N; i++) order.push(i);
   for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  if(mine) order.splice(Math.floor(Math.random() * (order.length + 1)), 0, 0);
+  if(mine){ if(P.changed) order.push(0); else order.splice(Math.floor(Math.random() * (order.length + 1)), 0, 0); }
+  // Free tickets, each on its own pick: the crowd plays every draw, so a crowd wallet past the
+  // gate claims one around its own reading of the price. They are ranked after the paid tickets.
+  const tp = Array.from(preds), owner = Array.from({ length: N }, (_, i) => i), torder = order.slice();
+  for(let i = 1; i < N; i++) if(P.plays[i] >= FREE_FROM){ tp.push(Math.max(1, Math.round(P.close * Math.exp(gauss() * P.skill[i])))); owner.push(i); torder.push(tp.length - 1); }
+  let myFree = -1;
+  if(mine && P.free !== null){ tp.push(P.free); owner.push(0); myFree = tp.length - 1; torder.push(myFree); P.me.free++; }
   // What each player paid into this draw, taken back off if the draw is refunded.
   const drawSpend = new Float64Array(N); if(mine) drawSpend[0] = Number(P.paid) / 1e6;
   for(let i = 1; i < N; i++){ const pd = P.g.buy(i); P.paidAll += pd; drawSpend[i] = Number(pd) / 1e6; P.spent[i] += drawSpend[i]; }
   const row = P.g.settle();
-  const rec = { d: Number(row.draw), close: P.close, settle, mine, ticket: P.ticket, paid: Number(P.paid) / 1e6, status: row.status, n: Number(row.n) };
+  const rec = { d: Number(row.draw), close: P.close, settle, mine, ticket: P.ticket, free: mine ? P.free : null, paid: Number(P.paid) / 1e6, status: row.status, n: Number(row.n), field: tp.length };
   if(row.status === "resolved"){
-    const ranked = rankOrder(preds, order, settle);
+    // Every ticket, paid or free, is ranked; the number of winners comes from the paid tickets.
+    const ranked = rankOrder(tp, torder, settle);
     const c = row.counts.map(Number), heads = row.heads.map(h => Number(h) / 1e6);
     const lines = [c[0], c[0] + c[1], c[0] + c[1] + c[2]];
     const tierAt = r => r < lines[0] ? 0 : r < lines[1] ? 1 : r < lines[2] ? 2 : 3;
+    rec.prize = 0;
     for(let r = 0; r < ranked.length; r++){
-      const w = ranked[r], t = tierAt(r);
+      const k = ranked[r], w = owner[k], t = tierAt(r);
       if(t < 3) P.won[w] += heads[t];
-      P.err[w] += Math.abs(preds[w] - settle) / settle; P.plays[w]++;
-      if(w === 0){ rec.rank = r + 1; rec.tier = t; rec.prize = t < 3 ? heads[t] : 0; }
+      if(k < N){ P.err[w] += Math.abs(preds[w] - settle) / settle; P.plays[w]++; }
+      if(k === 0){ rec.rank = r + 1; rec.tier = t; rec.prize += t < 3 ? heads[t] : 0; }
+      if(k === myFree){ rec.freeRank = r + 1; rec.freeTier = t; rec.freePrize = t < 3 ? heads[t] : 0; rec.prize += rec.freePrize; }
     }
     const allPreds = mine ? Array.from(preds) : Array.from(preds.subarray(1));
     rec.median = Math.round(median(allPreds));
     // Where the crowd's middle prediction would have ranked, against every ticket.
     const md = Math.abs(rec.median - settle);
-    let better = 0; for(let i = mine ? 0 : 1; i < N; i++) if(Math.abs(preds[i] - settle) < md) better++;
+    let better = 0; for(let i = mine ? 0 : 1; i < tp.length; i++) if(Math.abs(tp[i] - settle) < md) better++;
     rec.medianRank = better + 1; rec.medianTier = tierAt(better);
     // What the draw paid: the prizes credited (per winner times winners in each tier). The sized
     // amount also holds the reseed, which goes back to the pot, and the division's leftover.
@@ -589,7 +606,7 @@ function runP(){
     if(mine){ P.me.refunds += rec.paid; P.me.unclaimed += rec.paid; }
   }
   P.log.push(rec);
-  P.ticket = null; P.paid = 0n; P.prevSettle = settle;
+  P.ticket = null; P.paid = 0n; P.free = null; P.changed = false; P.prevSettle = settle;
   P.done = P.g.ended;
   if(!P.done) P.close = walk(settle, 2);                // two days on to the next picks close
   P.d = Number(P.g.draw);
@@ -626,24 +643,27 @@ function boardHTML(b, mode, meIdx){
 }
 let pBoard = "won";
 function renderP(){
-  const me = P.me, price = myPrice(), late = price > TICKET, last = P.log[P.log.length - 1];
+  const me = P.me, price = myPrice(), last = P.log[P.log.length - 1];
+  const toGo = FREE_FROM - P.plays[0];
   const drawNo = Math.min(P.d, Number(PS.draws));
   const back = me.spent ? (me.won + me.refunds) / me.spent : 0;
   $("pTiles").innerHTML = tilesHTML([
     ["Draw", P.done ? "Season over" : `${drawNo} of ${PS.draws}`, P.done ? "30 draws played" : (drawNo === 30 ? "the closing draw" : `${30 - drawNo} after this`), "gold"],
     ["Prize pot", money(Number(P.g.pot) / 1e6), "held for prizes", ""],
     ["Paid last draw", last && last.amount ? money(last.amount) : "-", last && last.amount ? `bottom tier ${money(last.heads[2])} each` : "no draw run yet", ""],
-    ["Your ticket price", money(price), late ? "late-entry price (2.25x)" : "the ticket price", ""],
+    ["Free tickets", toGo > 0 ? `${toGo} draw${toGo === 1 ? "" : "s"} to go` : "1 a draw", toGo > 0 ? `one a draw once you've played ${FREE_FROM}` : "with each ticket you buy", ""],
     ["Your winnings", money(me.unclaimed), me.out ? `${money(me.out)} taken out` : "credited, ready to take out", "pick"],
     ["Season so far", `${money(me.won + me.refunds)} back`, `${money(me.spent)} spent${me.spent ? ", " + Math.round(back * 100) + "%" : ""}`, ""]
   ]);
   const slot = slotOf(drawNo);
   $("pWhen").innerHTML = P.done ? "" : `<span>Picks close <b>${when(slot - CUTOFF_H * HOUR)}</b></span><span>Draw <b>${when(slot)}</b>, ${CUTOFF_H} hours later</span>`;
   $("pDrawTitle").textContent = P.done ? "Season over" : (drawNo === 30 ? `Draw ${drawNo}, the closing draw` : `Draw ${drawNo}`);
-  $("pDrawSub").innerHTML = P.done ? "Every draw has run." : `The price is read at ${when(slotOf(drawNo))}. ` + (P.ticket !== null ? `Your prediction: <strong style="font-family:var(--mono)">${px(P.ticket / 100)}</strong>. Run the draw when you're ready.` : `Buy a ticket, or run the draw without one. Your price this draw: ${money(price)}.`);
+  $("pDrawSub").innerHTML = P.done ? "Every draw has run." : `The price is read at ${when(slotOf(drawNo))}. ` + (P.ticket !== null ? `Your prediction: <strong style="font-family:var(--mono)">${px(P.ticket / 100)}</strong>${P.free !== null ? `, and your free ticket <strong style="font-family:var(--mono)">${px(P.free / 100)}</strong>` : ""}. Run the draw when you're ready.` : `Buy a ticket, or run the draw without one. Your price this draw: ${money(price)}.`);
   $("pTicketSub").textContent = P.done ? "The season is over." : "Where will ETH be at the draw? Picks close a day before it.";
   $("pBuy").textContent = P.ticket !== null ? "Ticket bought" : `Buy ticket (${money(price)})`;
   $("pBuy").disabled = P.ticket !== null || P.done; $("pAtNow").disabled = P.done;
+  $("pFree").hidden = !freeDueP();
+  $("pChange").hidden = P.done || P.ticket === null || P.changed;
   $("pRun").disabled = P.done; $("pAuto").disabled = P.done;
   hintP(); renderChart(); renderHistory(); renderBoard(); renderSummary();
 }
@@ -658,16 +678,17 @@ function renderResult(rec){
   const r = $("pResult"); r.hidden = false;
   const tag = rec.closing ? '<span class="pill">closing draw</span>' : "";
   if(rec.refunded){ r.innerHTML = `<div class="note">Fewer than ${PS.minField} tickets: the draw was refunded and runs again.</div>`; $("pCrowdBox").hidden = true; $("pPrizes").hidden = true; return; }
+  const freeLine = rec.free !== null && rec.free !== undefined ? `<div class="note">Free ticket ${px(rec.free / 100)}: ${nf(rec.freeRank)} of ${nf(rec.field)}, ${rec.freeTier < 3 ? TIERS[rec.freeTier].toLowerCase() + ", " + money(rec.freePrize) : "no prize"}.</div>` : "";
   if(!rec.mine) r.innerHTML = `<div class="note">No ticket this draw.${tag}</div>`;
-  else if(rec.tier < 3) r.innerHTML = `<div class="big ${TCLS[rec.tier]}">${money(rec.prize)}</div><div>${TIERS[rec.tier]}: ${nf(rec.rank)} of ${nf(rec.n)}, ${px(Math.abs(rec.ticket - rec.settle) / 100)} away. Credited to your winnings.${tag}</div>`;
-  else r.innerHTML = `<div class="big">${nf(rec.rank)} of ${nf(rec.n)}</div><div class="note">${px(Math.abs(rec.ticket - rec.settle) / 100)} away. The nearest ${nf(rec.counts[0] + rec.counts[1] + rec.counts[2])} won.${tag}</div>`;
+  else if(rec.prize > 0) r.innerHTML = `<div class="big ${TCLS[Math.min(rec.tier, rec.freeTier === undefined ? 3 : rec.freeTier)]}">${money(rec.prize)}</div><div>${rec.tier < 3 ? TIERS[rec.tier] : "No prize"}: ${nf(rec.rank)} of ${nf(rec.field)}, ${px(Math.abs(rec.ticket - rec.settle) / 100)} away. Credited to your winnings.${tag}</div>${freeLine}`;
+  else r.innerHTML = `<div class="big">${nf(rec.rank)} of ${nf(rec.field)}</div><div class="note">${px(Math.abs(rec.ticket - rec.settle) / 100)} away. The nearest ${nf(rec.counts[0] + rec.counts[1] + rec.counts[2])} won.${tag}</div>${freeLine}`;
   const box = $("pCrowdBox"); box.hidden = false;
   box.innerHTML = `<div><div class="k">The crowd's middle prediction</div><div class="v">${px(rec.median / 100)}</div></div>`
     + `<div><div class="k">It was off by</div><div class="v">${px(Math.abs(rec.median - rec.settle) / 100)}</div></div>`
     + `<div><div class="k">As a ticket it would rank</div><div class="v">${nf(rec.medianRank)} · ${rec.medianTier < 3 ? TIERS[rec.medianTier].toLowerCase() : "no prize"}</div></div>`;
   const rows = [0, 1, 2].map(t => `<tr class="${rec.mine && rec.tier === t ? "win" : ""}"><td>${TIERS[t]}</td><td>${nf(rec.counts[t])}</td><td>${money(rec.heads[t])}</td></tr>`).join("");
   $("pPrizes").hidden = false;
-  $("pPrizes").innerHTML = `<table><thead><tr><th>Tier</th><th>Winners</th><th>Each</th></tr></thead><tbody>${rows}</tbody></table><p class="note" style="margin-top:8px">This draw paid ${money(rec.amount)} across ${nf(rec.n)} tickets.</p>`;
+  $("pPrizes").innerHTML = `<table><thead><tr><th>Tier</th><th>Winners</th><th>Each</th></tr></thead><tbody>${rows}</tbody></table><p class="note" style="margin-top:8px">This draw paid ${money(rec.amount)}, sized on ${nf(rec.n)} paid tickets${rec.field > rec.n ? `; ${nf(rec.field - rec.n)} free tickets were ranked too, and the number of winners comes from the paid tickets` : ""}.</p>`;
 }
 function renderChart(){
   const svg = $("pChart"), W = Math.max(300, Math.round(svg.parentElement.clientWidth - 36) || 720), H = W < 520 ? 180 : 220, L = 54, R = 10, T = 12, B = 30, n = 30, log = P.log.filter(r => !r.refunded);
@@ -688,7 +709,8 @@ function renderHistory(){
   const mine = P.log.filter(r => r.mine).slice().reverse();
   $("pHistory").innerHTML = `<thead><tr><th>Draw</th><th>Your prediction</th><th>Price at the draw</th><th>Off by</th><th>Rank</th><th>Result</th><th>Paid</th><th>Won</th></tr></thead><tbody>${
     mine.length ? mine.map(r => r.refunded ? `<tr><td>${r.d}</td><td class="mono">${px(r.ticket / 100)}</td><td class="mono">-</td><td>-</td><td>-</td><td>refunded</td><td>${money(r.paid)}</td><td>${money(r.paid)}</td></tr>`
-      : `<tr class="${r.tier < 3 ? "win" : ""}"><td>${r.d}</td><td class="mono">${px(r.ticket / 100)}</td><td class="mono">${px(r.settle / 100)}</td><td>${px(Math.abs(r.ticket - r.settle) / 100)}</td><td>${nf(r.rank)} of ${nf(r.n)}</td><td>${r.tier < 3 ? TIERS[r.tier] : "no prize"}</td><td>${money(r.paid)}</td><td>${r.prize ? money(r.prize) : "-"}</td></tr>`).join("")
+      : `<tr class="${r.tier < 3 ? "win" : ""}"><td>${r.d}</td><td class="mono">${px(r.ticket / 100)}</td><td class="mono">${px(r.settle / 100)}</td><td>${px(Math.abs(r.ticket - r.settle) / 100)}</td><td>${nf(r.rank)} of ${nf(r.field)}</td><td>${r.tier < 3 ? TIERS[r.tier] : "no prize"}</td><td>${money(r.paid)}</td><td>${r.prize - (r.freePrize || 0) ? money(r.prize - (r.freePrize || 0)) : "-"}</td></tr>`
+        + (r.free !== null && r.free !== undefined ? `<tr class="${r.freeTier < 3 ? "win" : ""}"><td>${r.d}</td><td class="mono">${px(r.free / 100)} <span class="note">free</span></td><td class="mono">${px(r.settle / 100)}</td><td>${px(Math.abs(r.free - r.settle) / 100)}</td><td>${nf(r.freeRank)} of ${nf(r.field)}</td><td>${r.freeTier < 3 ? TIERS[r.freeTier] : "no prize"}</td><td>${money(0)}</td><td>${r.freePrize ? money(r.freePrize) : "-"}</td></tr>` : "")).join("")
     : `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No tickets yet. Enter a price and buy, or tap Use the price now.</td></tr>`}</tbody>`;
 }
 function renderBoard(){
@@ -705,7 +727,7 @@ function renderSummary(){
   const bw = boardRows(P.won, P.err, P.plays, "won", 1, 0, String, 1), ba = boardRows(P.won, P.err, P.plays, "acc", 1, 0, String, 1);
   el.hidden = false;
   el.innerHTML = `<h3>Your season</h3><div class="tiles">${tilesHTML([
-    ["Tickets", nf(me.tickets), "of 30 draws", "gold"],
+    ["Tickets", nf(me.tickets), me.free ? `of 30 draws, and ${nf(me.free)} free` : "of 30 draws", "gold"],
     ["Spent", money(me.spent), "ticket money in", ""],
     ["Prizes won", money(me.won), me.refunds ? `and ${money(me.refunds)} refunded` : "across the season", "pick"],
     ["Rank", bw.myRank >= 0 ? `${nf(bw.myRank + 1)} · ${nf(ba.myRank + 1)}` : "-", "by winnings · by accuracy", ""]
@@ -720,12 +742,24 @@ $("pBuy").onclick = () => {
   if(err){ showMsg($("pMsg"), err, "warn"); return; }
   showMsg($("pMsg"), `Ticket bought: ${px(P.ticket / 100)} for ${money(Number(P.paid) / 1e6)}.`, "ok"); renderP();
 };
+$("pFree").onclick = () => {
+  const cents = parseUsd($("pGuess").value);
+  if(!freeDueP()) return;
+  if(cents === null || cents <= 0){ showMsg($("pMsg"), "Enter a price for your free ticket first.", "warn"); return; }
+  P.free = cents; showMsg($("pMsg"), `Free ticket claimed at ${px(cents / 100)}. It ranks like any ticket; it pays nothing in and is not counted for the size of the draw.`, "ok"); renderP();
+};
+$("pChange").onclick = () => {
+  const cents = parseUsd($("pGuess").value);
+  if(P.done || P.ticket === null || P.changed) return;
+  if(cents === null || cents <= 0){ showMsg($("pMsg"), "Enter the new price first.", "warn"); return; }
+  P.ticket = cents; P.changed = true; showMsg($("pMsg"), `Ticket changed to ${px(cents / 100)}. Each ticket can be changed once, and a changed ticket ranks behind any already at its new price.`, "ok"); renderP();
+};
 $("pRun").onclick = () => { if(P.done) return; const rec = runP(); $("pMsg").hidden = true; renderResult(rec); $("pGuess").value = (P.close / 100).toFixed(2); renderP(); };
 $("pAuto").onclick = () => {
   if(P.done) return; let last = null;
-  while(!P.done){ if(P.ticket === null) buyP(P.close); last = runP(); }
+  while(!P.done){ if(P.ticket === null) buyP(P.close); if(freeDueP()) P.free = P.close + 1; last = runP(); }
   renderResult(last); renderP();
-  showMsg($("pMsg"), "Played every remaining draw, predicting the price at picks close each time.", "ok");
+  showMsg($("pMsg"), "Played every remaining draw, predicting the price at picks close each time (and a free ticket a cent above it once you qualified).", "ok");
 };
 $("pNew").onclick = newSeason; $("pCrowd").onchange = newSeason;
 document.querySelectorAll("[data-pboard]").forEach(b => b.addEventListener("click", () => { pBoard = b.dataset.pboard; document.querySelectorAll("[data-pboard]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderBoard(); }));
@@ -753,7 +787,10 @@ const GAME_ABI = [
   "function picksCloseAt() view returns (uint256)", "function quoteTicket(address who) view returns (uint256)",
   "function epochInfo(uint256 id) view returns (uint256 draw, uint8 status, uint256 slot, uint256 ticketsSold, uint256 price, uint256[3] perHead)",
   "function winnerCounts(uint256 n) view returns (uint256[3])",
-  "function players(address) view returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 tickets, uint64 lastBucket, bool sweepClaimed, uint256 unclaimed)",
+  "function players(address) view returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 tickets, uint64 lastBucket, bool sweepClaimed, uint32 qualTickets, uint256 unclaimed)",
+  "function FREE_FROM() view returns (uint256)", "function freeTicketsFor(address who) view returns (uint256)", "function freeTicketsIn(uint256 id) view returns (uint256)",
+  "function claimFreeTickets(uint256[] predictions)", "function pickChanged(uint256) view returns (bool)", "function changePick(uint256 ticketId, uint256 prediction)",
+  "error PickNotChangeable()", "error FreeNotAllowed()", "error DeparturesFull()",
   "function tickets(uint256) view returns (address owner, uint32 epoch, uint32 pos, bool settled, uint64 bucket, uint64 paid)",
   "function tierOf(uint256 ticketId) view returns (uint256 tier, uint256 prize)",
   "function buyTicket(uint256 prediction) returns (uint256)", "function buyTicketWithWinnings(uint256 prediction) returns (uint256)",
@@ -775,7 +812,10 @@ const FRIENDLY = {
   WalletLimit: "You already hold the most tickets one wallet may have in this draw.", BadPrediction: "That prediction is outside what the game takes.",
   BadRound: "The game refused that price round: it isn't the first at or after the draw time.", SequencerNotReady: "Base's sequencer check isn't passing yet. Try again shortly.",
   InsufficientBalance: "Your winnings don't cover a ticket.", NothingToClaim: "Nothing to take out yet.", AlreadyClaimed: "Already claimed.",
-  DrawNotResolved: "That draw hasn't settled yet.", StillSettleable: "The open draw can still be settled, so the game can't be closed yet."
+  DrawNotResolved: "That draw hasn't settled yet.", StillSettleable: "The open draw can still be settled, so the game can't be closed yet.",
+  FreeNotAllowed: "No free tickets are due to this wallet in this draw (or they were already claimed).",
+  PickNotChangeable: "That ticket can't be changed: it isn't yours, its draw has closed, or it was already changed once.",
+  DeparturesFull: "Too many picks have already moved away from that price this draw; the ticket stays where it is."
 };
 const PHASE = ["Not started", "Open", "Settling", "Over"], STATUS = ["-", "open", "settled", "refunded"];
 const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed: null, k: null, st: null, timer: null, tick: null,
@@ -834,7 +874,7 @@ async function connect(){
     const [feedAddr, total, ticket, step, maxPred, minField, maxField, perWallet] = await Promise.all([g.PRICE_FEED(), g.TOTAL_DRAWS(), g.TICKET_PRICE(), g.PRICE_STEP(), g.MAX_PREDICTION(), g.MIN_FIELD(), g.MAX_FIELD(), g.MAX_TICKETS_PER_WALLET()]);
     W.feed = new ethers.Contract(feedAddr, FEED_ABI, W.provider);
     const dec = Number(await W.feed.decimals());
-    W.k = { total, ticket, step, maxPred, minField, maxField, perWallet, dec };
+    W.k = { total, ticket, step, maxPred, minField, maxField, perWallet, dec, freeFrom: Number(await safe(g.FREE_FROM(), 0n)) };
     W.logs = []; W.logTo = -1; W.tierCache.clear(); W.epochCache.clear();
     W.deploy = null; const savedDeploy = load("bulls.deploy." + addr.toLowerCase()); if(savedDeploy) W.deploy = +savedDeploy;
     $("wConnect").textContent = "Connected";
@@ -880,8 +920,8 @@ async function syncLogs(){
 }
 async function epoch(id, fresh){
   if(!fresh && W.epochCache.has(id)) return W.epochCache.get(id);
-  const e = await W.game.epochInfo(id);
-  const v = { draw: Number(e.draw), status: Number(e.status), slot: Number(e.slot), sold: Number(e.ticketsSold), price: e.price, perHead: e.perHead.map(x => x) };
+  const [e, free] = await Promise.all([W.game.epochInfo(id), safe(W.game.freeTicketsIn(id), 0n)]);
+  const v = { draw: Number(e.draw), status: Number(e.status), slot: Number(e.slot), sold: Number(e.ticketsSold), free: Number(free), price: e.price, perHead: e.perHead.map(x => x) };
   if(v.status >= 2) W.epochCache.set(id, v);
   return v;
 }
@@ -935,7 +975,9 @@ async function refreshOnce(){
     for(const l of mine){
       const e = await epoch(l.epoch, l.epoch === epNo);
       const t = await W.game.tickets(l.id);
-      const row = { ...l, status: e.status, settled: t.settled, drawNo: e.draw, priceAt: e.price };
+      // The ticket's current pick: it may have been changed since it was bought.
+      const row = { ...l, pred: t.bucket, status: e.status, settled: t.settled, drawNo: e.draw, priceAt: e.price,
+        changed: e.status === 1 ? await safe(W.game.pickChanged(l.id), true) : true };
       if(e.status === 2){ const r = await tierOf(l.id); row.tier = r.tier; row.prize = r.prize; }
       W.mine.push(row);
     }
@@ -956,7 +998,7 @@ async function nextStep(){
   if(st.phase === 2) return { label: "Carry the settlement on", fn: () => W.game.continueSettle() };
   const e = st.cur;
   if(!e || now < e.slot) return { label: "Next draw not due yet", fn: null };
-  if(BigInt(e.sold) < W.k.minField) return { label: `Refund this draw (under ${W.k.minField} tickets)`, fn: () => W.game.settleDraw(0) };
+  if(BigInt(e.sold - e.free) < W.k.minField) return { label: `Refund this draw (under ${W.k.minField} tickets)`, fn: () => W.game.settleDraw(0) };
   const f = await findRound(e.slot);
   if(f.wait) return { label: "Waiting: " + f.wait, fn: null };
   return { label: `Settle the draw at ${px(feedUsd(f.answer))}`, fn: () => W.game.settleDraw(f.round) };
@@ -986,18 +1028,20 @@ function renderW(){
   const open = st.phase === 1 && now < st.closeAt;
   const inThis = pl && Number(pl.lastEpoch) === st.epoch ? Number(pl.epochTickets) : 0;
   $("wTiles").innerHTML = tilesHTML([
-    ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets from ${nf(new Set(W.logs.filter(l => l.epoch === st.epoch).map(l => l.player)).size)} players` : ""), "gold"],
+    ["Draw", st.phase === 1 || st.phase === 2 ? `${st.draw} of ${k.total}` : PHASE[st.phase], st.phase === 2 ? "settling" : (e ? `${nf(e.sold)} tickets${e.free ? ` (${nf(e.free)} free)` : ""} from ${nf(new Set(W.logs.filter(l => l.epoch === st.epoch).map(l => l.player)).size)} players` : ""), "gold"],
     ["Prize pot", money(usdcN(st.pot)), "held for prizes", ""],
     ["Picks close in", `<span id="wClock">-</span>`, e ? "draw at " + new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "", ""],
     ["Your ticket price", money(usdcN(st.quote)), st.quote > k.ticket ? "late-entry price" : `${inThis} of ${k.perWallet} tickets this draw`, ""],
     ["Your winnings", money(usdcN(pl.unclaimed)), "credited, ready to take out", "pick"],
-    ["Your USDC", money(usdcN(st.bal)), `${nf(Number(pl.drawsPlayed))} draw${Number(pl.drawsPlayed) === 1 ? "" : "s"} played`, ""]
+    ["Your USDC", money(usdcN(st.bal)), `${nf(Number(pl.drawsPlayed))} draw${Number(pl.drawsPlayed) === 1 ? "" : "s"} played` + (k.freeFrom ? ` · free tickets from ${k.freeFrom}` : ""), ""]
   ]);
   renderClock();
   $("wStatus").textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game ${W.game.target.slice(0, 8)}...`;
   if(!$("wGuess").value && st.latest) $("wGuess").value = feedUsd(st.latest.answer).toFixed(2);
   hintW();
   const canBuy = open && inThis < Number(k.perWallet);
+  // Free tickets, on games built with them; an older game has no such call.
+  safe(W.game.freeTicketsFor(W.me), 0n).then(n => { const b = $("wFree"); b.hidden = !(open && n > 0n); b.dataset.n = String(n); b.textContent = `Claim ${n} free ticket${n === 1n ? "" : "s"} at my prediction`; });
   $("wBuy").disabled = !canBuy;
   $("wBuy").textContent = `Buy ticket (${money(usdcN(st.quote))})`;
   $("wTicketSub").textContent = st.phase === 0 ? "The game hasn't started." : st.phase === 3 ? "The season is over." : open ? `Where will ETH be at the draw? Picks close ${cutoffText()} before it.` : "Picks are closed for this draw.";
@@ -1015,7 +1059,9 @@ function renderW(){
     const res = r.status === 3 ? "refunded" : r.status === 2 ? (r.tier < 3 ? TIERS[r.tier] : "no prize") : "waiting for the draw";
     const off = r.status === 2 ? px(Math.abs(stepsUsd(r.pred) - feedUsd(r.priceAt))) : "-";
     const won = r.status === 2 && r.tier < 3 ? money(usdcN(r.prize)) : r.status === 3 ? money(usdcN(r.price)) : "-";
-    return `<tr class="${r.status === 2 && r.tier < 3 ? "win" : ""}"><td>${r.drawNo}</td><td class="mono">${px(stepsUsd(r.pred))}</td><td class="mono">${r.status === 2 ? px(feedUsd(r.priceAt)) : "-"}</td><td>${off}</td><td>${res}</td><td>${money(usdcN(r.price))}</td><td>${won}</td><td>${r.status >= 2 ? (r.settled ? "credited" : (r.status === 3 || r.tier < 3 ? "to credit" : "-")) : "-"}</td></tr>`;
+    const canChange = r.status === 1 && r.epoch === st.epoch && !r.changed && open;
+    const chg = canChange ? ` <button class="btn small" type="button" data-chg="${r.id}">Change to my prediction</button>` : (r.status === 1 && r.changed && r.epoch === st.epoch ? ` <span class="note">changed</span>` : "");
+    return `<tr class="${r.status === 2 && r.tier < 3 ? "win" : ""}"><td>${r.drawNo}</td><td class="mono">${px(stepsUsd(r.pred))}${chg}</td><td class="mono">${r.status === 2 ? px(feedUsd(r.priceAt)) : "-"}</td><td>${off}</td><td>${res}</td><td>${BigInt(r.price) === 0n ? "free" : money(usdcN(r.price))}</td><td>${won}</td><td>${r.status >= 2 ? (r.settled ? "credited" : (r.status === 3 || r.tier < 3 ? "to credit" : "-")) : "-"}</td></tr>`;
   }).join("");
   $("wMine").innerHTML = `<thead><tr><th>Draw</th><th>Your prediction</th><th>Price at the draw</th><th>Off by</th><th>Result</th><th>Paid</th><th>Won</th><th>Credit</th></tr></thead><tbody>${rows || `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No tickets yet.</td></tr>`}</tbody>`;
 }
@@ -1106,7 +1152,7 @@ async function renderDraws(){
       if(mine.length){ const b = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(b.pred) - p))} off` + (b.tier < 3 ? " · " + TIERS[b.tier].toLowerCase() : ""); }
     }
     const t = e.perHead;
-    out.push(`<tr><td>${e.draw}</td><td>${STATUS[e.status] || "-"}</td><td>${new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>${nf(e.sold)}</td>`
+    out.push(`<tr><td>${e.draw}</td><td>${STATUS[e.status] || "-"}</td><td>${new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>${nf(e.sold)}${e.free ? ` <span class="note">(${nf(e.free)} free)</span>` : ""}</td>`
       + `<td class="mono">${e.status === 2 ? px(feedUsd(e.price)) : "-"}</td><td>${crowd}</td>`
       + `<td>${e.status === 2 ? `${money(usdcN(t[0]))} · ${money(usdcN(t[1]))} · ${money(usdcN(t[2]))}` : "-"}</td><td>${best}</td></tr>`);
   }
@@ -1169,6 +1215,24 @@ $("wBuy").onclick = async () => {
 $("wStep").onclick = async () => { const s = await nextStep(); if(s.fn) await send(s.label, s.fn); else await refresh(); };
 $("wCredit").onclick = () => { const ids = creditable(); if(ids.length) send(`Credit ${ids.length} ticket${ids.length > 1 ? "s" : ""}`, () => W.game.settleTickets(ids)); };
 $("wClaim").onclick = () => send("Take out winnings", () => W.game.claimPrize());
+// Free tickets: one at the prediction in the box, and any more a step apart around it.
+$("wFree").onclick = async () => {
+  const cents = parseUsd($("wGuess").value);
+  const steps = cents === null ? null : predSteps(cents);
+  if(steps === null || steps === 0n){ showMsg($("wMsg"), "Enter the prediction for your free tickets first.", "warn"); return; }
+  const n = Number($("wFree").dataset.n || 0); if(!n) return;
+  const preds = []; for(let i = 0; i < n; i++) preds.push(steps + BigInt(((i + 1) >> 1) * (i % 2 ? 1 : -1)));
+  await send(`Claim ${n} free ticket${n === 1 ? "" : "s"} at ${px(cents / 100)}`, () => W.game.claimFreeTickets(preds));
+};
+// Change a ticket's pick to the prediction in the box: once per ticket, before picks close. The
+// changed ticket ranks after every ticket already at its new price.
+$("wMine").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-chg]"); if(!b) return;
+  const cents = parseUsd($("wGuess").value);
+  const steps = cents === null ? null : predSteps(cents);
+  if(steps === null || steps === 0n){ showMsg($("wMsg"), "Enter the new prediction in the box first, then press Change.", "warn"); return; }
+  await send(`Change ticket ${b.dataset.chg} to ${px(cents / 100)}`, () => W.game.changePick(BigInt(b.dataset.chg), steps));
+});
 $("wStall").onclick = () => send("Close the stalled game", () => W.game.closeStalledGame());
 $("wSweep").onclick = () => send("Claim my share of the pot", () => W.game.claimSweep());
 document.querySelectorAll("[data-wboard]").forEach(b => b.addEventListener("click", () => { W.board = b.dataset.wboard; document.querySelectorAll("[data-wboard]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); if(W.st) renderBoardW(); }));

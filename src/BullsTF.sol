@@ -112,6 +112,14 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     error StillSettleable();
     error RenounceDisabled();
     error BadSetting();
+    /// @notice Free tickets are off, none are due to this wallet in this draw, or more were asked
+    ///         for than are due.
+    error FreeNotAllowed();
+    /// @notice Only the ticket's owner may change its pick, once, in the open draw before picks
+    ///         close.
+    error PickNotChangeable();
+    /// @notice MAX_DEPARTURES picks have already left this ticket's prediction in this draw.
+    error DeparturesFull();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -151,6 +159,12 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     event StalledOut(uint256 indexed epoch, uint256 refunded, uint256 sweepPool, uint256 toBeneficiary);
     event SweepClaimed(address indexed player, uint256 amount);
     event ResidueClaimed(uint256 amount);
+    /// @notice Free tickets claimed by a wallet past the played-draws gate; each is also a
+    ///         TicketBought with a price of zero.
+    event FreeTicketsClaimed(address indexed player, uint256 indexed epoch, uint256 count);
+    /// @notice A ticket's pick was changed; it now ranks after every ticket already at its new
+    ///         prediction.
+    event PickChanged(uint256 indexed ticketId, uint256 from, uint256 to);
 
     // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -171,6 +185,15 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint16 lateMultBps;   // late-entry price as a multiple of the ticket price, 1x to 3x
     }
 
+    /// @notice Free tickets for wallets that keep playing, off at zero.
+    struct FreeRules {
+        uint8 freeMax;    // most free tickets a wallet may claim in a draw
+        uint8 freeFrom;   // draws a wallet must have played before it gets free tickets, which
+                          // come only alongside a paid ticket in the same draw
+        uint8 freeStep;   // draws played past freeFrom for each further free ticket, up to
+                          // freeMax; zero gives freeMax at once
+    }
+
     /// @notice The season clock, set at deploy so a test deployment runs the same bytecode faster.
     struct Timings {
         uint256 drawInterval;   // between slots
@@ -184,7 +207,8 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint32  draw;       // the draw number this epoch was for
         Status  status;
         uint64  slot;       // the settlement instant
-        uint32  tickets;
+        uint32  tickets;    // every ticket in the draw, free tickets included
+        uint32  free;       // free tickets: in the field and ranked, but no money and not sized on
         uint128 price;      // the settled feed answer, set when settlement starts
         uint256[3] perHead; // prize per winner, by tier
         uint64[3] bBucket;  // tier lines: the bucket ...
@@ -201,9 +225,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     }
 
     /// @notice A wallet's record.
-    /// @dev    drawsPlayed and tickets still count lastEpoch if it was refunded, until the
-    ///         wallet's next buy corrects them; quoteTicket and claimSweep allow for this, and any
-    ///         new reader of these counters must too.
+    /// @dev    drawsPlayed, tickets and qualTickets still count lastEpoch if it was refunded,
+    ///         until the wallet's next buy corrects them; quoteTicket, claimSweep and
+    ///         freeTicketsFor (which needs a buy in the open draw) allow for this, and any new
+    ///         reader of these counters must too.
     struct Player {
         uint32  lastEpoch;      // the most recent epoch this wallet bought into
         uint32  epochTickets;   // tickets it holds in lastEpoch
@@ -211,6 +236,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint32  tickets;        // tickets in those epochs (see @dev)
         uint64  lastBucket;     // its last prediction, reused by a buy that passes zero
         bool    sweepClaimed;
+        uint32  qualTickets;    // tickets bought in its first FREE_FROM draws played (see @dev)
         uint256 unclaimed;      // credited prizes and refunds, not yet withdrawn
     }
 
@@ -237,6 +263,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     /// @notice Work units one settlement call may spend: each scan step and each occupied bucket
     ///         ranked is one unit.
     uint256 public constant WALK_BUDGET = 1_200;
+    /// @notice The most picks that may change away from one prediction in one draw. Ranking a
+    ///         ticket reads every position vacated in its bucket, so this bounds what crediting
+    ///         one ticket can cost: about 1.6 million gas at the limit, in our measurement.
+    uint256 public constant MAX_DEPARTURES = 1_000;
 
     // ── Immutables ────────────────────────────────────────────────────────────
 
@@ -268,6 +298,9 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     uint256 public immutable LATE_FROM_PCT;
     uint256 public immutable LATE_BELOW_BPS;
     uint256 public immutable LATE_MULT_BPS;
+    uint256 public immutable FREE_MAX;
+    uint256 public immutable FREE_FROM;
+    uint256 public immutable FREE_STEP;
 
     uint256 public immutable DRAW_INTERVAL;
     uint256 public immutable PICK_CUTOFF;
@@ -331,6 +364,13 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     mapping(uint256 => Epoch) internal epochs;
     mapping(uint256 => Ticket) public tickets;
     mapping(address => Player) public players;
+    /// @notice The epoch a wallet last claimed free tickets in.
+    mapping(address => uint256) public lastFreeEpoch;
+    /// @notice Tickets whose pick has been changed (once each).
+    mapping(uint256 => bool) public pickChanged;
+    /// @notice Positions left empty in a bucket by changed picks, per epoch and bucket. A ticket's
+    ///         rank in its bucket is its position less the empty positions before it.
+    mapping(uint256 => mapping(uint256 => uint32[])) internal vacated;
     mapping(uint256 => mapping(uint256 => uint256)) internal bucketCount;
     /// @notice One bit per bucket, 256 buckets to a word.
     mapping(uint256 => mapping(uint256 => uint256)) internal bitmap;
@@ -363,6 +403,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
      *                       stall timeout and sales stop.
      * @param e              The money settings: treasury, reseed, tier shares of the prize and
      *                       of the field, and the late-entry price.
+     * @param l              Free tickets for wallets that keep playing, off at zero.
      */
     constructor(
         address usdc,
@@ -378,7 +419,8 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint256 priceStep,
         uint256 maxPrediction,
         Timings memory t,
-        Economics memory e
+        Economics memory e,
+        FreeRules memory l
     ) {
         if (usdc == address(0) || priceFeed == address(0)) revert InvalidAddress();
         if (beneficiary == address(0) || beneficiary == address(this)) revert InvalidAddress();
@@ -420,6 +462,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
             uint256 firstLate = (totalDraws * e.lateFromPct + 99) / 100;
             if (uint256(e.lateBelowBps) * totalDraws > (firstLate - 1) * BPS) revert BadSetting();
         }
+        // THE GATE OPENS INSIDE THE SEASON. Free tickets need a gate and a gate needs free
+        // tickets; a step means nothing without a gate.
+        if (l.freeMax > 100 || l.freeFrom >= totalDraws || (l.freeFrom == 0) != (l.freeMax == 0)
+            || (l.freeFrom == 0 && l.freeStep != 0)) revert BadSetting();
 
         if (t.drawInterval == 0 || t.pickCutoff == 0 || t.minPickWindow == 0
             || t.stallTimeout == 0 || t.buyHaltAfter == 0) revert BadSetting();
@@ -459,6 +505,9 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         LATE_FROM_PCT = e.lateFromPct;
         LATE_BELOW_BPS = e.lateBelowBps;
         LATE_MULT_BPS = e.lateMultBps;
+        FREE_MAX = l.freeMax;
+        FREE_FROM = l.freeFrom;
+        FREE_STEP = l.freeStep;
         DRAW_INTERVAL = t.drawInterval;
         PICK_CUTOFF = t.pickCutoff;
         MIN_PICK_WINDOW = t.minPickWindow;
@@ -550,6 +599,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
             // A REFUNDED DRAW WAS NOT PLAYED. Counted at the buy, corrected here at the next one,
             // so a wallet cannot qualify for the ticket price on draws that never ran.
             if (p.lastEpoch != 0 && epochs[p.lastEpoch].status == Status.REFUNDED) {
+                if (p.drawsPlayed <= FREE_FROM) p.qualTickets -= p.epochTickets;
                 p.drawsPlayed -= 1;
                 p.tickets -= p.epochTickets;
             }
@@ -575,15 +625,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
 
         p.epochTickets += 1;
         p.tickets += 1;
+        if (p.drawsPlayed <= FREE_FROM) p.qualTickets += 1;
         p.lastBucket = uint64(prediction);
 
-        uint256 pos = ++bucketCount[epochId][prediction];
-        {
-            uint256 wIdx = prediction >> 8;
-            uint256 word = bitmap[epochId][wIdx];
-            if (word == 0) summary[epochId][wIdx >> 8] |= uint256(1) << (wIdx & 255);
-            bitmap[epochId][wIdx] = word | (uint256(1) << (prediction & 255));
-        }
+        uint256 pos = _place(epochId, prediction);
         e.tickets += 1;
         id = ++ticketCount;
         tickets[id] = Ticket({
@@ -614,6 +659,103 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         return TICKET_PRICE;
     }
 
+    /// @notice Free tickets `who` may claim in the open draw: to a wallet holding a paid ticket in
+    ///         it that played at least FREE_FROM draws before it, one, and one more for each
+    ///         FREE_STEP draws played past FREE_FROM, up to FREE_MAX. Once a draw. Never more
+    ///         than its usual buy (its average tickets a draw over the FREE_FROM draws it
+    ///         qualified on, rounded down) or the paid tickets it holds in this draw, so a wallet
+    ///         that qualified on small buys cannot take many free tickets by buying big later.
+    function freeTicketsFor(address who) public view returns (uint256) {
+        if (FREE_MAX == 0 || lastFreeEpoch[who] == currentEpoch) return 0;
+        Player storage p = players[who];
+        // FREE TICKETS COME WITH A PAID ONE. A wallet that stops paying stops getting them, and
+        // its first buy in a draw has already taken a refunded draw off its count.
+        if (p.lastEpoch != currentEpoch || p.epochTickets == 0) return 0;
+        uint256 played = p.drawsPlayed - 1;
+        if (played < FREE_FROM) return 0;
+        uint256 n = FREE_STEP == 0 ? FREE_MAX : 1 + (played - FREE_FROM) / FREE_STEP;
+        if (n > FREE_MAX) n = FREE_MAX;
+        uint256 usual = p.qualTickets / FREE_FROM;
+        if (n > usual) n = usual;
+        if (n > p.epochTickets) n = p.epochTickets;
+        return n;
+    }
+
+    /**
+     * @notice Claims free tickets in a draw, one per prediction, up to freeTicketsFor(caller),
+     *         once a draw. A free ticket ranks and wins like any other, but brings no money: the
+     *         draw is sized on its paid tickets, the minimum field counts paid tickets, a refund
+     *         returns nothing for it, and a stall sweep does not count it.
+     */
+    function claimFreeTickets(uint256[] calldata predictions) external nonReentrant {
+        if (phase != Phase.OPEN) revert WrongPhase();
+        uint256 epochId = currentEpoch;
+        Epoch storage e = epochs[epochId];
+        if (block.timestamp >= uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();
+        if (totalTicketsSold > 0 && block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();
+        uint256 count = predictions.length;
+        if (count == 0 || count > freeTicketsFor(msg.sender)) revert FreeNotAllowed();
+        if (e.tickets + count > MAX_FIELD) revert FieldFull();
+        lastFreeEpoch[msg.sender] = epochId;
+        for (uint256 i; i < count; i++) {
+            uint256 prediction = predictions[i];
+            if (prediction == 0 || prediction > MAX_PREDICTION) revert BadPrediction();
+            uint256 pos = _place(epochId, prediction);
+            uint256 id = ++ticketCount;
+            tickets[id] = Ticket({
+                owner: msg.sender, epoch: uint32(epochId), pos: uint32(pos), settled: false,
+                bucket: uint64(prediction), paid: 0
+            });
+            emit TicketBought(id, msg.sender, epochId, prediction, 0, false);
+        }
+        e.tickets += uint32(count);
+        e.free += uint32(count);
+        emit FreeTicketsClaimed(msg.sender, epochId, count);
+    }
+
+    /// @notice Puts a prediction at the back of its bucket and marks the bucket occupied.
+    /// @dev    POSITIONS ARE NEVER REUSED. A changed pick leaves its old position empty (vacated),
+    ///         so a new position counts the live tickets and the empty positions both.
+    function _place(uint256 epochId, uint256 prediction) internal returns (uint256 pos) {
+        pos = ++bucketCount[epochId][prediction] + vacated[epochId][prediction].length;
+        uint256 wIdx = prediction >> 8;
+        uint256 word = bitmap[epochId][wIdx];
+        if (word == 0) summary[epochId][wIdx >> 8] |= uint256(1) << (wIdx & 255);
+        bitmap[epochId][wIdx] = word | (uint256(1) << (prediction & 255));
+    }
+
+    /**
+     * @notice Changes a ticket's pick, once, in the open draw before picks close. The ticket keeps
+     *         what it paid and moves to the back of the tie order at its new prediction, after
+     *         every ticket already there; a pick changed to the same prediction moves it to the
+     *         back as well. At most MAX_DEPARTURES picks may leave one prediction in a draw.
+     */
+    function changePick(uint256 ticketId, uint256 prediction) external nonReentrant {
+        if (phase != Phase.OPEN) revert WrongPhase();
+        uint256 epochId = currentEpoch;
+        Epoch storage e = epochs[epochId];
+        if (block.timestamp >= uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();
+        Ticket storage t = tickets[ticketId];
+        if (t.owner != msg.sender || t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();
+        if (prediction == 0 || prediction > MAX_PREDICTION) revert BadPrediction();
+        uint256 from = t.bucket;
+        if (vacated[epochId][from].length >= MAX_DEPARTURES) revert DeparturesFull();
+        pickChanged[ticketId] = true;
+        vacated[epochId][from].push(t.pos);
+        bucketCount[epochId][from] -= 1;
+        t.pos = uint32(_place(epochId, prediction));
+        t.bucket = uint64(prediction);
+        emit PickChanged(ticketId, from, prediction);
+    }
+
+    /// @notice A ticket's rank within its bucket: its position less the positions vacated
+    ///         before it.
+    function _rankInBucket(uint256 epochId, uint256 bucket, uint256 pos) internal view returns (uint256 r) {
+        uint32[] storage v = vacated[epochId][bucket];
+        r = pos;
+        for (uint256 i; i < v.length; i++) if (v[i] < pos) r--;
+    }
+
     // ── Settlement ────────────────────────────────────────────────────────────
 
     /**
@@ -633,7 +775,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         Epoch storage e = epochs[epochId];
         if (block.timestamp < e.slot) revert TooEarly();
         uint256 n = e.tickets;
-        if (n < MIN_FIELD) {
+        // FREE TICKETS ARE RANKED BUT NOT SIZED ON. The minimum field, the income, the anchor's
+        // scaling and the tier counts all count paid tickets; the walk ranks every ticket.
+        uint256 paid = n - e.free;
+        if (paid < MIN_FIELD) {
             _cancelOpen(epochId, e);
             return;
         }
@@ -644,10 +789,10 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
 
         // SIZING. Income is what the field paid at the ticket price, net of the treasury; the
         // late-entry premium reaches players through the pot rather than speeding the arc.
-        uint256 income = (n * TICKET_PRICE * (BPS - TREASURY_BPS)) / BPS;
+        uint256 income = (paid * TICKET_PRICE * (BPS - TREASURY_BPS)) / BPS;
         uint256 anchor = lastPaidAmount;
         if (anchor > 0 && lastFieldSize > 0) {
-            anchor = (anchor * n) / lastFieldSize;
+            anchor = (anchor * paid) / lastFieldSize;
             // A scaled anchor of zero would read to SeasonArc as the season's first draw.
             if (anchor == 0) anchor = 1;
         }
@@ -662,7 +807,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         }
         emit DrawSized(epochId, draw, roundId, price, amount, bind);
         lastPaidAmount = amount;
-        lastFieldSize = n;
+        lastFieldSize = paid;
 
         // THE SPLIT. Every draw but the last withholds the reseed; the last pays it out across
         // the tiers in the same proportions, so the closing draw keeps the season's shape.
@@ -673,7 +818,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         pools[1] = (amount * T2_PRIZE_BPS) / base;
         pools[2] = amount - reseed - pools[0] - pools[1];
 
-        uint256[3] memory counts = winnerCounts(n);
+        uint256[3] memory counts = winnerCounts(paid);
         uint256 owed;
         for (uint256 i; i < 3; i++) {
             uint256 each = pools[i] / counts[i];
@@ -731,7 +876,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint256 price = e.price;
         uint256[3] memory k;
         {
-            uint256[3] memory c = winnerCounts(n);
+            uint256[3] memory c = winnerCounts(n - e.free);
             k[0] = c[0];
             k[1] = c[0] + c[1];
             k[2] = k[1] + c[2];
@@ -827,14 +972,14 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     function _resolve(uint256 epochId, Epoch storage e, uint256 n) internal {
         e.status = Status.RESOLVED;
         phase = Phase.OPEN;
-        totalTicketsSold += n;
+        totalTicketsSold += n - e.free;
         lastCompletedAt = block.timestamp;
         openPaid = 0;
         uint256 released = treasuryEscrow;
         treasuryEscrow = 0;
         treasuryBalance += released;
         emit TreasuryReleased(epochId, released);
-        emit DrawResolved(epochId, e.draw, e.perHead, winnerCounts(n));
+        emit DrawResolved(epochId, e.draw, e.perHead, winnerCounts(n - e.free));
 
         if (currentDraw >= TOTAL_DRAWS) {
             // The last draw paid the pot out; what is left is rounding.
@@ -881,7 +1026,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         for (uint256 i; i < 3; i++) {
             uint256 B = e.bBucket[i];
             bool inside = t.bucket == B
-                ? t.pos <= e.bPos[i]
+                ? _rankInBucket(t.epoch, B, t.pos) <= e.bPos[i]
                 : _nearer(t.bucket, B, price);
             if (inside) return (i, e.perHead[i]);
         }
@@ -970,7 +1115,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         if (block.timestamp < lastCompletedAt + STALL_TIMEOUT) revert TooEarly();
         uint256 epochId = currentEpoch;
         Epoch storage e = epochs[epochId];
-        if (e.tickets >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {
+        if (e.tickets - e.free >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {
             revert StillSettleable();
         }
 
@@ -1033,6 +1178,11 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     ) {
         Epoch storage e = epochs[id];
         return (e.draw, e.status, e.slot, e.tickets, e.price, e.perHead);
+    }
+
+    /// @notice Free tickets in epoch `id`: ranked, but not counted for sizing or winner numbers.
+    function freeTicketsIn(uint256 id) external view returns (uint256) {
+        return epochs[id].free;
     }
 
     /// @notice Tier lines of epoch `id`: for each tier, the bucket holding its last winner

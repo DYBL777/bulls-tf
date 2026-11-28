@@ -29,6 +29,7 @@ library BullsSettings {
         uint256 maxPrediction;
         BullsTF.Timings t;
         BullsTF.Economics e;
+        BullsTF.FreeRules l;    // free tickets for wallets that keep playing
     }
 
     // Base mainnet
@@ -50,7 +51,7 @@ library BullsSettings {
     function shared() internal pure returns (Params memory p) {
         p.ticketPrice = 10e6;          // $10
         p.totalDraws = 30;
-        p.openingBps = 3_500;          // draw one is sized to 35% of the pot
+        p.openingBps = 5_000;          // draw one is sized to 50% of the pot
         p.maxField = 111_111;
         p.minField = 100;
         p.maxPerWallet = 1;
@@ -69,9 +70,15 @@ library BullsSettings {
             t1WinBps: 100,             // winners: the closest 1%, the next 3%, the next 6%
             t2WinBps: 300,
             t3WinBps: 600,
-            lateFromPct: 69,           // from draw 21 of 30 ...
-            lateBelowBps: 3_450,       // ... a wallet that has played 10 or fewer draws ...
-            lateMultBps: 22_500        // ... pays 2.25x
+            lateFromPct: 100,          // no late-entry price: one ticket price all season
+            lateBelowBps: 0,
+            lateMultBps: 10_000
+        });
+        p.l = BullsTF.FreeRules({
+            freeMax: 20,               // free tickets in a draw, at most ...
+            freeFrom: 11,              // ... for a wallet that has played 11 draws ...
+            freeStep: 0                // ... up to its usual buy and its paid tickets in that draw
+                                       // (one, at one ticket a wallet, so the 20 does not bind)
         });
     }
 
@@ -208,7 +215,7 @@ library BullsSettings {
         return new BullsTF(
             p.usdc, p.priceFeed, p.sequencerFeed, p.beneficiary, p.ticketPrice, p.totalDraws,
             p.openingBps, p.maxField, p.minField, p.maxPerWallet, p.priceStep, p.maxPrediction,
-            p.t, p.e
+            p.t, p.e, p.l
         );
     }
 }

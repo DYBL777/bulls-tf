@@ -39,6 +39,15 @@ abstract contract Base is Test {
         p.sequencerFeed = address(seq);
     }
 
+    /// @dev A late-entry price, which the shipped settings leave off: from draw 21 of 30, a
+    ///      wallet that has played 10 or fewer draws pays 2.25x.
+    function _withLatePrice(BullsSettings.Params memory p) internal pure returns (BullsSettings.Params memory) {
+        p.e.lateFromPct = 69;
+        p.e.lateBelowBps = 3_450;
+        p.e.lateMultBps = 22_500;
+        return p;
+    }
+
     function _deploy(BullsSettings.Params memory p) internal returns (BullsTF d) {
         vm.prank(owner);
         d = BullsSettings.deploy(p);

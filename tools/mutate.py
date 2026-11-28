@@ -25,13 +25,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src", "BullsTF.sol")
 
 M = [
-    ("picks close one second late", "if (block.timestamp >= uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();",
-     "if (block.timestamp > uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();"),
-    ("buy halt one second early", "block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();",
-     "block.timestamp >= lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();"),
-    ("buy halt removed", "if (totalTicketsSold > 0 && block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();", ""),
+    ("picks close one second late", "if (block.timestamp >= uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();\n        // A GAME NOBODY",
+     "if (block.timestamp > uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();\n        // A GAME NOBODY"),
+    ("buy halt one second early", "block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();\n        if (e.tickets >= MAX_FIELD)",
+     "block.timestamp >= lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();\n        if (e.tickets >= MAX_FIELD)"),
+    ("buy halt removed", "if (totalTicketsSold > 0 && block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();\n        if (e.tickets >= MAX_FIELD)",
+     "if (e.tickets >= MAX_FIELD)"),
     ("field cap off by one", "if (e.tickets >= MAX_FIELD) revert FieldFull();", "if (e.tickets > MAX_FIELD) revert FieldFull();"),
-    ("ceiling excluded", "prediction > MAX_PREDICTION) revert BadPrediction();", "prediction >= MAX_PREDICTION) revert BadPrediction();"),
+    ("ceiling excluded", "prediction > MAX_PREDICTION) revert BadPrediction();\n\n        if (p.lastEpoch",
+     "prediction >= MAX_PREDICTION) revert BadPrediction();\n\n        if (p.lastEpoch"),
     ("refunded draw still counts as played", "                p.drawsPlayed -= 1;\n                p.tickets -= p.epochTickets;",
      "                p.tickets -= p.epochTickets;"),
     ("refunded tickets still count for the sweep", "                p.drawsPlayed -= 1;\n                p.tickets -= p.epochTickets;",
@@ -46,9 +48,9 @@ M = [
     ("late price a draw late", "if (currentDraw * 100 >= TOTAL_DRAWS * LATE_FROM_PCT", "if (currentDraw * 100 > TOTAL_DRAWS * LATE_FROM_PCT"),
     ("late threshold inclusive", "played * BPS < TOTAL_DRAWS * LATE_BELOW_BPS", "played * BPS <= TOTAL_DRAWS * LATE_BELOW_BPS"),
     ("winnings check inclusive", "if (p.unclaimed < price) revert InsufficientBalance();", "if (p.unclaimed <= price) revert InsufficientBalance();"),
-    ("minimum field off by one", "if (n < MIN_FIELD) {", "if (n <= MIN_FIELD) {"),
-    ("income ignores the treasury", "uint256 income = (n * TICKET_PRICE * (BPS - TREASURY_BPS)) / BPS;", "uint256 income = n * TICKET_PRICE;"),
-    ("anchor not scaled by the field", "anchor = (anchor * n) / lastFieldSize;", "anchor = anchor;"),
+    ("minimum field off by one", "if (paid < MIN_FIELD) {", "if (paid <= MIN_FIELD) {"),
+    ("income ignores the treasury", "uint256 income = (paid * TICKET_PRICE * (BPS - TREASURY_BPS)) / BPS;", "uint256 income = paid * TICKET_PRICE;"),
+    ("anchor not scaled by the field", "anchor = (anchor * paid) / lastFieldSize;", "anchor = anchor;"),
     ("no closing draw", "bool closing = draw >= TOTAL_DRAWS;", "bool closing = draw > TOTAL_DRAWS;"),
     ("closing split not respread", "uint256 base = closing ? BPS - RESEED_BPS : BPS;", "uint256 base = BPS;"),
     ("closing draw withholds the reseed", "uint256 reseed = closing ? 0 : (amount * RESEED_BPS) / BPS;", "uint256 reseed = (amount * RESEED_BPS) / BPS;"),
@@ -71,7 +73,7 @@ M = [
     ("treasury not released", "treasuryBalance += released;", "treasuryBalance += 0;"),
     ("ending dust not owed", "beneficiaryOwed += left;\n            phase = Phase.ENDED;", "phase = Phase.ENDED;"),
     ("refund takes the escrow from the pot", "prizePot -= paid - escrow;", "prizePot -= paid - escrow / 2;"),
-    ("tier boundary position exclusive", "? t.pos <= e.bPos[i]", "? t.pos < e.bPos[i]"),
+    ("tier boundary position exclusive", "? _rankInBucket(t.epoch, B, t.pos) <= e.bPos[i]", "? _rankInBucket(t.epoch, B, t.pos) < e.bPos[i]"),
     ("equal-distance tie goes above in tierOf", "        return a < b;\n    }", "        return a > b;\n    }"),
     ("nearer inverted", "if (da != db) return da < db;", "if (da != db) return da > db;"),
     ("a ticket settles twice", "if (t.settled || t.owner == address(0)) continue;", "if (t.owner == address(0)) continue;"),
@@ -80,7 +82,7 @@ M = [
     ("sweep claimable twice", "if (p.sweepClaimed) revert AlreadyClaimed();", ""),
     ("draw's own timeout ignored", "&& block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {",
      "&& block.timestamp < uint256(e.slot)) {"),
-    ("guard misses a field at the minimum", "if (e.tickets >= MIN_FIELD && block.timestamp", "if (e.tickets > MIN_FIELD && block.timestamp"),
+    ("guard misses a field at the minimum", "if (e.tickets - e.free >= MIN_FIELD && block.timestamp", "if (e.tickets - e.free > MIN_FIELD && block.timestamp"),
     ("stall timeout one second early", "if (block.timestamp < lastCompletedAt + STALL_TIMEOUT) revert TooEarly();",
      "if (block.timestamp <= lastCompletedAt + STALL_TIMEOUT - 1 - 1) revert TooEarly();"),
     ("sweep rate rounds up", "sweepRate = left / sold;", "sweepRate = left / sold + 1;"),
@@ -104,8 +106,8 @@ M = [
     ("tier two count rounds down", "uint256 k2 = (n * (T1_WIN_BPS + T2_WIN_BPS) + BPS - 1) / BPS;", "uint256 k2 = (n * (T1_WIN_BPS + T2_WIN_BPS)) / BPS;"),
     ("winner share cap off by one", "e.t2WinBps + e.t3WinBps > 1_000) revert BadSetting();",
      "e.t2WinBps + e.t3WinBps > 1_001) revert BadSetting();"),
-    ("full-draw guard only after the slot", "if (e.tickets >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {",
-     "if (block.timestamp >= e.slot && e.tickets >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {"),
+    ("full-draw guard only after the slot", "if (e.tickets - e.free >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {",
+     "if (block.timestamp >= e.slot && e.tickets - e.free >= MIN_FIELD && block.timestamp < uint256(e.slot) + STALL_TIMEOUT) {"),
     ("pinned: max bound ignored", "if (ok && bound > 0 && answer >= bound) return 0;", ""),
     ("sweep with no resolved tickets allowed", "        if (count == 0) revert NothingToClaim();\n        p.sweepClaimed = true;",
      "        p.sweepClaimed = true;"),
@@ -132,7 +134,7 @@ M = [
     ("sequencer feed with no code accepted", "if (sequencerFeed != address(0) && sequencerFeed.code.length == 0) revert InvalidAddress();", ""),
     ("SeasonArc link with no code accepted", "if (address(SeasonArc).code.length == 0) revert InvalidAddress();", ""),
     ("a draw sized to nothing runs", "if (amount == 0 && !closing) {", "if (false) {"),
-    ("resolved tickets not counted for the sweep", "totalTicketsSold += n;", "totalTicketsSold += 0;"),
+    ("resolved tickets not counted for the sweep", "totalTicketsSold += n - e.free;", "totalTicketsSold += 0;"),
     ("escrow kept after release", "        treasuryEscrow = 0;\n        treasuryBalance += released;", "        treasuryBalance += released;"),
     ("down scan never finishes at the bottom", "if (sw == 0) w.dDone = true;", "if (false) w.dDone = true;"),
     ("down mask at the top bit", "& (bit == 255 ? type(uint256).max : (uint256(1) << (bit + 1)) - 1);", "& ((uint256(1) << (bit + 1)) - 1);"),
@@ -142,10 +144,34 @@ M = [
     ("sequencer with no start time accepted", "|| startedAt == 0 || startedAt > block.timestamp", "|| startedAt > block.timestamp"),
     ("sequencer start in the future accepted", "|| startedAt > block.timestamp\n", "\n"),
     ("sweep claim at a zero rate allowed", "if (sweepRate == 0) revert NothingToClaim();", ""),
+    # Free tickets, the usual buy and winner counts on paid tickets.
+    ("free tickets without a paid ticket in the draw", "if (p.lastEpoch != currentEpoch || p.epochTickets == 0) return 0;", ""),
+    ("free tickets a draw early", "if (played < FREE_FROM) return 0;", "if (played + 1 < FREE_FROM) return 0;"),
+    ("free tickets above the maximum", "if (n > FREE_MAX) n = FREE_MAX;", ""),
+    ("free tickets above the usual buy", "if (n > usual) n = usual;", ""),
+    ("free tickets above the paid tickets held", "if (n > p.epochTickets) n = p.epochTickets;", ""),
+    ("free tickets claimed twice in a draw", "lastFreeEpoch[msg.sender] = epochId;", ""),
+    ("free tickets not counted as free", "e.free += uint32(count);", ""),
+    ("usual buy counts every draw", "if (p.drawsPlayed <= FREE_FROM) p.qualTickets += 1;", "p.qualTickets += 1;"),
+    ("usual buy keeps a refunded draw", "if (p.drawsPlayed <= FREE_FROM) p.qualTickets -= p.epochTickets;", ""),
+    ("free tickets sized on", "uint256 paid = n - e.free;", "uint256 paid = n;"),
+    ("winners counted on every ticket", "uint256[3] memory c = winnerCounts(n - e.free);", "uint256[3] memory c = winnerCounts(n);"),
+    ("free tickets after picks close", "if (block.timestamp >= uint256(e.slot) - PICK_CUTOFF) revert PicksClosed();\n        if (totalTicketsSold > 0 && block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();\n        uint256 count",
+     "if (totalTicketsSold > 0 && block.timestamp > lastCompletedAt + BUY_HALT_AFTER) revert GameStalled();\n        uint256 count"),
+    # Changing a pick.
+    ("a pick changed twice", "if (t.owner != msg.sender || t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();",
+     "if (t.owner != msg.sender || t.epoch != epochId) revert PickNotChangeable();"),
+    ("anyone changes a pick", "if (t.owner != msg.sender || t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();",
+     "if (t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();"),
+    ("a vacated position not recorded", "vacated[epochId][from].push(t.pos);", ""),
+    ("a vacated position counted twice", "for (uint256 i; i < v.length; i++) if (v[i] < pos) r--;", "for (uint256 i; i < v.length; i++) if (v[i] <= pos) r--;"),
+    ("departures uncapped", "if (vacated[epochId][from].length >= MAX_DEPARTURES) revert DeparturesFull();", ""),
+    ("departures capped one late", "if (vacated[epochId][from].length >= MAX_DEPARTURES) revert DeparturesFull();",
+     "if (vacated[epochId][from].length > MAX_DEPARTURES) revert DeparturesFull();"),
 ]
 
-FAST = ["--no-match-contract", "InvariantsTest|GasTest"]
-SLOW = ["--match-contract", "InvariantsTest"]
+FAST = ["--no-match-contract", "Invariants|GasTest"]
+SLOW = ["--match-contract", "Invariants"]
 
 
 def run(tree, args, timeout):
@@ -183,6 +209,8 @@ def make_tree(base):
     for name in ("lib", "node_modules"):
         os.symlink(os.path.join(ROOT, name), os.path.join(tree, name))
     shutil.copy(os.path.join(ROOT, "foundry.toml"), tree)
+    # test/Variants.t.sol reads VARIANTS.md.
+    shutil.copy(os.path.join(ROOT, "VARIANTS.md"), tree)
     return tree
 
 

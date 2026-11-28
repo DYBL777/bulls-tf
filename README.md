@@ -37,8 +37,8 @@ its own right.
 Figures are for 10,000 wallets, one $10 ticket each, every draw: $100,000 in ticket sales a draw,
 $80,000 after the treasury share, $3,000,000 across the season.
 
-- **Prizes rise across the season.** Draw one is sized at $28,000, draw 29 at $186,167, and the
-  last draw at the whole pot, $199,226: about 7.1 times the first.
+- **Prizes rise across the season.** Draw one is sized at $40,000, draw 29 at $155,971, and the
+  last draw at the whole pot, $163,764: about 4.1 times the first.
 - **When players leave, what each ticket can win holds up.** A draw's prize can fall as the field
   shrinks, but it is shared by fewer. In our runs, at every opening the contract accepts, no draw's
   prize per ticket was below the one before when players only left: 256 fuzzed seasons in every
@@ -52,8 +52,12 @@ $80,000 after the treasury share, $3,000,000 across the season.
   any address.
 - **The treasury is paid only for draws that run.** Its 20% of each ticket is held in escrow until
   that draw has run, and goes back with the ticket if it does not.
-- **Loyalty is priced in.** From draw 21, a wallet that has played 10 or fewer draws pays 2.25x,
-  so arriving late for the richest draws costs more. A regular pays the same price all season.
+- **Loyalty is rewarded.** Once a wallet has played 11 draws, each draw it buys into brings free
+  tickets, each on its own prediction, up to its usual buy (one, at one ticket a wallet). Late money,
+  arriving only for the richest draws, competes with two tickets for every loyal wallet's one.
+  Everyone pays the same price all season.
+- **Change your mind once.** A ticket's prediction can be changed once before picks close; the
+  changed ticket goes behind any already at its new prediction.
 - **An ending that pays out.** If no draw completes for 14 days, anyone may close the game: the
   open draw is refunded and what is left in the pot is shared per ticket among the draws that ran.
 - **No prize lever.** No owner call sets a prize, picks a winner, changes a setting or moves
@@ -62,10 +66,10 @@ $80,000 after the treasury share, $3,000,000 across the season.
 <!-- figures:season-10000 -->
 | | Draw 1 | Draw 10 | Draw 20 | Draw 29 | Draw 30 |
 |---|---:|---:|---:|---:|---:|
-| Sized | $28,000 | $51,467 | $101,244 | $186,167 | $199,226 |
-| T1 each (100 winners) | $100.80 | $185.28 | $364.48 | $670.20 | $796.90 |
-| T2 each (300 winners) | $29.87 | $54.90 | $107.99 | $198.58 | $236.12 |
-| T3 each (600 winners) | $10.27 | $18.87 | $37.12 | $68.26 | $81.17 |
+| Sized | $40,000 | $61,947 | $100,713 | $155,971 | $163,764 |
+| T1 each (100 winners) | $144.00 | $223.01 | $362.57 | $561.50 | $655.06 |
+| T2 each (300 winners) | $42.67 | $66.08 | $107.43 | $166.37 | $194.09 |
+| T3 each (600 winners) | $14.67 | $22.71 | $36.93 | $57.19 | $66.72 |
 
 10,000 wallets, one $10 ticket each, every draw: $3,000,000 a season, of which $2,400,000 (80.00%)
 goes to players and $600,000 to the treasury.
@@ -76,11 +80,13 @@ Figures are from `sim/economics.py` at the shipped settings, not from a season t
 
 ## How SeasonArc sizes the prize
 
-**One dial.** Draw one is sized to a set share of the pot, the opening share: 35% as shipped. A
-larger opening means a larger first prize and a shallower climb. 35% is the lowest whole percent at
-which, at 10,000 wallets, draw one's tier-three prize ($10.27) is above the $10 ticket; at 34% it
-is $9.97. A lower opening also carries a shrinking crowd better: at 35%, a field of 10,000 losing
-5% a draw had no draw sized below the one before; losing 8% a draw, it had 12.
+**One dial.** Draw one is sized to a set share of the pot, the opening share: 50% as shipped, the
+highest the contract accepts. A larger opening means a larger first prize and a shallower climb: at
+10,000 wallets, draw one's tier-three prize is $14.67 and the closing draw is about 4.1 times draw
+one, against 7.1 times at 35%, so the late draws are less rich beside the early ones and late money
+gains less by skipping the start. A lower opening carries a shrinking crowd better: at 50%, a field
+of 10,000 losing 5% a draw had 8 draws sized below the one before, where at 35% it had none. In our
+runs the prize per paid ticket did not fall in either.
 
 **Solved every draw.** Before any settlement, the contract solves a growth factor against the pot it
 holds and the draws still to come, and sizes the draw to what that allows. The rule aims at the
@@ -102,14 +108,18 @@ the game links the copy at `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, which L
 ## How a season plays
 
 A ticket is $10 in USDC and carries one prediction, to the cent for ETH and to the dollar for BTC;
-one ticket per wallet per draw, and a prediction stands until the player changes it. Draws are 72
-hours apart and picks close 24 hours before each slot. After the slot, anyone settles the draw on
+one ticket per wallet per draw, and a ticket's prediction may be changed once before picks close.
+From 11 draws played, a wallet holding a paid ticket in a draw may claim free tickets in it, each
+with its own prediction, up to its usual buy; a free ticket is ranked like any other, but brings no
+money and is not counted for the draw's size or its number of winners. Draws are 72 hours apart and
+picks close 24 hours before each slot. After the slot, anyone settles the draw on
 the first feed round at or after it; the contract ranks the tickets itself, stepping outward from
 the price through a bucket per prediction (a large field may take more than one call). Of each
 ticket, 20% goes to the treasury and 80% to the pot. Of each prize, tier one takes 36%, tier two
 32%, tier three 22%, and 10% goes back to the pot; the last draw keeps no reseed. Anyone may credit
 a winning ticket to its owner, who pulls it, with no deadline. A draw with fewer than 100 tickets
-is refunded in full (fewer than 50 on the demo) and reopens at the next slot.
+is refunded in full (fewer than 50 on the demo; free tickets do not count) and reopens at the next
+slot.
 
 The shipped settings are in `script/BullsSettings.sol`, read by the deploy script and the tests,
 and every setting, both feeds and the beneficiary are fixed at deploy. OPERATIONS.md has the full
@@ -132,16 +142,20 @@ The design and the mechanisms are the author's. AI was the researcher, the econo
 the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
 before the next began. So the tests are the evidence:
 
-- 195 tests across 19 suites, zero failures, on forge 1.5.1 and 1.8.1, and 25 more for the CRE
-  workflow (`bun test`).
+- 224 tests across 21 suites, zero failures, on forge 1.5.1, with the gas suites run under their
+  own profiles and a fork suite that needs RPC access; 25 more for the CRE workflow (`bun test`),
+  whose code this version did not change.
 - The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
   its own model through every draw of them.
 - The ranking held to a brute-force ranking of every ticket, on random fields full of ties.
-- Invariant campaigns that drive random calls and 24 structured seasons, and check the money after
-  every step.
-- 95 deliberate breaks to the contract, each caught by the suite (SECURITY.md).
-- Gas on the shipping settings: the heaviest call measured is 6,800,710 (GAS.md).
-- A fork suite against the real feeds and USDC on each chain, written but not yet run.
+- Invariant campaigns that drive random calls and 24 structured seasons, free-ticket claims and
+  changed picks among them, and check the money after every step.
+- 113 deliberate breaks to the contract, each caught by the suite apart from one that changes
+  nothing; the 29 that touch what this version changed were run on it, the rest on 0.3.6
+  (SECURITY.md).
+- Gas on the shipping settings: the heaviest call measured is 6,833,623 (GAS.md).
+- A fork suite against the real feeds and USDC on each chain, run by hand: it passed on Base,
+  Arbitrum One and Base Sepolia for this version.
 
 Each claim in this README, and the test behind it, is listed in SECURITY.md, "Claims and the tests
 behind them".
@@ -155,7 +169,7 @@ behind them".
     python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
 
 `lib/` (apart from `lib/dybl-primitives`) and `node_modules/` are not in the tree, hence the first
-two lines. The contract is 18,930 runtime bytes, 5,646 under the EIP-170 limit, with SeasonArc
+two lines. The contract is 21,553 runtime bytes, 3,023 under the EIP-170 limit, with SeasonArc
 deployed separately. Profiles, gas, the fork suite and the mutation check are in OPERATIONS.md,
 "Build".
 
@@ -171,7 +185,7 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
     sim/season-lab/index.html  the Season Lab: move the settings, see a season's prizes to the cent
     KNOWN_ISSUES.md            carried risks and known limits: read first
     VARIANTS.md                the same game on other assets, chains and paces: crypto, gold, stocks, agents
-    ECONOMICS.md               how money moves across a season, and the late-draw raid
+    ECONOMICS.md               how money moves across a season, free tickets and late money
     OPERATIONS.md, GAS.md      settings, rules in full, deploying and running it, what each call costs
     SEPOLIA_TESTS.md           what was run on Base Sepolia, with every transaction findable
     CHANGELOG.md, SECURITY.md  every version that changed the code; trust, the claims and their tests
@@ -183,11 +197,13 @@ against Chainlink's live ETH/USD feed, every draw settled with `script/Settle.s.
 transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork tests run the shipped
 settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC included. A second
 game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
-forwarder, and then closed as stalled. The CRE keeper has not yet run on a CRE network, nobody
-outside has reviewed the code, and the play page has been run against the game on a local chain
-only. The licence does not grant production use
-before 1 February 2030, so this is published to be read, audited and run against a test network.
-Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
+contract; season 9's was this version's game before the limit on picks leaving one prediction was
+added. The CRE keeper has not yet run on a CRE
+network, nobody outside has reviewed the code, and the play page has been run against the game on a
+local chain only. The licence does not grant production use before 1 February 2030, so this is
+published to be read, audited and run against a test network. Its limits are in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Licence
 

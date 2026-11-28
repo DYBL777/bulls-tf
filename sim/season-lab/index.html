@@ -90,8 +90,8 @@ code{font-family:var(--mono);font-size:.92em}
   <aside class="panel controls" aria-label="Season settings">
     <div class="sect">Sizing</div>
     <div class="ctl"><label for="opening">Opening share <output id="o-opening"></output></label>
-      <input type="range" id="opening" min="10" max="50" step="1" value="35">
-      <small>Share of the pot the first draw pays. The contract accepts 10% to 50%; shipped 35%.</small></div>
+      <input type="range" id="opening" min="10" max="50" step="1" value="50">
+      <small>Share of the pot the first draw pays. The contract accepts 10% to 50%; shipped 50%.</small></div>
     <div class="ctl"><label for="draws">Season length <output id="o-draws"></output></label>
       <input type="range" id="draws" min="4" max="156" step="1" value="30">
       <small>Draws, every 72 hours as shipped. The contract allows 4 to 156.</small></div>
@@ -102,7 +102,7 @@ code{font-family:var(--mono);font-size:.92em}
       <small>One ticket each, the shipped limit. The field holds at most 111,111.</small></div>
     <div class="ctl"><label for="growth">Crowd change per draw <output id="o-growth"></output></label>
       <input type="range" id="growth" min="-3" max="3" step="0.25" value="0">
-      <small id="lateNote">A growing crowd brings new wallets; from draw 21 those with 10 or fewer draws played pay the 2.25x late price, as the contract charges.</small></div>
+      <small id="lateNote">One ticket price all season, as shipped. Free tickets for wallets that keep playing bring no money and are not counted for a draw's size or its winners, so they change no figure here.</small></div>
     <div class="ctl"><label for="minField">Minimum field <output id="o-minField"></output></label>
       <input type="range" id="minField" min="34" max="1000" step="1" value="100">
       <small>A draw with fewer tickets is refunded and runs again. Shipped 100.</small></div>
@@ -221,9 +221,9 @@ function arcSize(pot, last, dl, inc, ret, open){
 }
 
 // The shipped settings (script/BullsSettings.sol, BullsETHtf on Base).
-const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 3500n, minField: 100n, treasuryBps: 2000n,
+const SHIPPED = { ticket: 10n * U, draws: 30n, openingBps: 5000n, minField: 100n, treasuryBps: 2000n,
   reseedBps: 1000n, t1PrizeBps: 3600n, t2PrizeBps: 3200n, t1WinBps: 100n, t2WinBps: 300n, t3WinBps: 600n,
-  lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+  lateFromPct: 100n, lateBelowBps: 0n, lateMultBps: 10000n };
 
 function ceilDiv(a, b){ return (a + b - 1n) / b; }
 function winnerCounts(s, n){
@@ -346,7 +346,7 @@ const $ = id => document.getElementById(id);
 const PMIN = 34, PMAX = 111111;
 const toPlayers = v => Math.round(PMIN * Math.pow(PMAX / PMIN, v / 1000));
 const fromPlayers = p => Math.round(1000 * Math.log(p / PMIN) / Math.log(PMAX / PMIN));
-const SHIP = { opening: 35, draws: 30, growth: 0, minField: 100, ticket: 10, treasury: 20, reseed: 10, t1p: 36, t2p: 32, t1w: 1, t2w: 3, t3w: 6 };
+const SHIP = { opening: 50, draws: 30, growth: 0, minField: 100, ticket: 10, treasury: 20, reseed: 10, t1p: 36, t2p: 32, t1w: 1, t2w: 3, t3w: 6 };
 let exactPlayers = 10000, view = "t3", last = null, timer = null;
 const nf = n => Math.round(n).toLocaleString("en-GB");
 const usd = b => Number(b) / 1e6;
@@ -362,7 +362,7 @@ function settings(){
     minField: BigInt(v("minField")), treasuryBps: BigInt(v("treasury") * 100), reseedBps: BigInt(v("reseed") * 100),
     t1PrizeBps: BigInt(v("t1p") * 100), t2PrizeBps: BigInt(v("t2p") * 100),
     t1WinBps: BigInt(Math.round(v("t1w") * 100)), t2WinBps: BigInt(Math.round(v("t2w") * 100)), t3WinBps: BigInt(Math.round(v("t3w") * 100)),
-    lateFromPct: 69n, lateBelowBps: 3450n, lateMultBps: 22500n };
+    lateFromPct: 100n, lateBelowBps: 0n, lateMultBps: 10000n };
 }
 function fields(draws){
   const g = +$("growth").value / 100, out = [];
@@ -372,10 +372,6 @@ function fields(draws){
 function labels(){
   const v = id => +$(id).value;
   $("o-opening").textContent = v("opening") + "%"; $("o-draws").textContent = v("draws");
-  // The contract's late rule at this season length: draw d is late when d * 100 >= draws * 69, and a
-  // wallet pays the late price when it has played fewer than draws * 34.5% draws.
-  const firstLate = Math.ceil(v("draws") * 69 / 100), maxPlayed = Math.floor((v("draws") * 3450 - 1) / 10000);
-  $("lateNote").textContent = `A growing crowd brings new wallets; from draw ${firstLate} those with ${maxPlayed} or fewer draws played pay the 2.25x late price, as the contract charges.`;
   $("o-players").textContent = nf(exactPlayers);
   const g = v("growth"); $("o-growth").textContent = (g > 0 ? "+" : "") + g + "%";
   $("o-minField").textContent = nf(v("minField")); $("o-ticket").textContent = "$" + v("ticket");

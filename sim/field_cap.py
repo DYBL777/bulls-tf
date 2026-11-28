@@ -6,8 +6,8 @@ measurement). OPERATIONS.md, "Choosing a field cap", quotes the output.
     python3 sim/field_cap.py 5000 250000      any crowd sizes
     python3 sim/field_cap.py --draws 52 ...   a season of another length
 
-Every draw of the season is full at the size given, one $10 ticket per wallet, so the late price
-never applies. It runs run() from sim/bulls.py, the model test/Season.t.sol holds to the contract
+Every draw of the season is full at the size given, one $10 ticket per wallet. Free tickets bring
+no money and are not counted for sizing or winner numbers, so they change no figure here. It runs run() from sim/bulls.py, the model test/Season.t.sol holds to the contract
 to the unit; the game holds USDC and earns nothing on it, so there is no yield to model. The
 keeper columns count reports: settling takes the calls GAS.md measures, and crediting takes one
 report per 100 tickets (CREDIT_BATCH), one report a run.

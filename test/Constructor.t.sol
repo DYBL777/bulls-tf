@@ -81,7 +81,7 @@ contract ConstructorTest is Base {
 
         p = _params(); p.ticketPrice = type(uint64).max / 3; p.totalDraws = 4; p.openingBps = 1_000;
         p.maxField = 1_111_110; p.priceStep = 1e30; p.maxPrediction = 2 ** 28;
-        p.e.lateFromPct = 100; p.e.lateBelowBps = 0;
+        p.e.lateFromPct = 100; p.e.lateBelowBps = 0; p.l.freeFrom = 3;
         BullsSettings.deploy(p);
         p = _params(); p.totalDraws = 156; p.openingBps = 5_000; BullsSettings.deploy(p);
         p = _params(); p.ticketPrice = 1; p.minField = p.maxField; p.maxPerWallet = p.maxField;
@@ -111,10 +111,10 @@ contract ConstructorTest is Base {
         p = _params(); p.e.lateMultBps = 9_999; _refused(p, E);
         p = _params(); p.e.lateMultBps = 30_001; _refused(p, E);
         // From draw 21 of 30, a wallet with every earlier draw has 20. 20 x BPS / 30 = 6,666.
-        p = _params(); p.e.lateBelowBps = 6_667; _refused(p, E);
+        p = _params(); p.e.lateFromPct = 69; p.e.lateBelowBps = 6_667; _refused(p, E);
 
         p = _params(); p.e.treasuryBps = 2_000; p.e.reseedBps = 4_000; p.e.t1PrizeBps = 3_000;
-        p.e.t2PrizeBps = 2_999; p.e.lateMultBps = 30_000; p.e.lateBelowBps = 6_666;
+        p.e.t2PrizeBps = 2_999; p.e.lateFromPct = 69; p.e.lateMultBps = 30_000; p.e.lateBelowBps = 6_666;
         p.minField = 34;
         BullsSettings.deploy(p);
         // The lower edges, and a tier-three share of exactly one ticket at the minimum field.
