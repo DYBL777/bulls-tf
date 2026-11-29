@@ -226,8 +226,8 @@ code{font-family:var(--mono);font-size:.92em}
         <button class="btn" type="button" id="wAtNow">Reset to now</button>
         <button class="btn go" type="button" id="wBuy" disabled>Buy ticket</button>
       </div>
-      <div class="row"><button class="btn go" type="button" id="wFree" hidden>Claim free tickets</button></div>
-      <p class="note" style="margin-top:8px">Free tickets: once a wallet has played the game's set number of draws, each draw it buys into brings free tickets, up to its usual buy, each on its own prediction from the box. Changed your mind? Put the new prediction in the box, then press <b>Change</b> on the ticket under Your tickets. Each ticket can be changed once before picks close, and a changed ticket goes behind any already at its new price.</p>
+      <div class="row" style="margin-top:12px"><button class="btn go" type="button" id="wFree" hidden>Claim free tickets</button></div>
+      <p class="note" style="margin-top:8px"><b>Free tickets</b> come once you have played enough draws: each draw you buy into, claim up to your usual buy at the price in the box. <b>Change your mind</b> once per ticket before picks close: set the new price, then press Change under Your tickets (it joins the back of that price's queue).</p>
       <label class="check" for="wFromWin"><input type="checkbox" id="wFromWin"> Pay from my winnings when they cover it</label>
       <div class="msg" id="wMsg" hidden></div>
     </div>
@@ -474,7 +474,9 @@ function showMsg(el, text, kind){ el.hidden = false; el.className = "msg" + (kin
 const TIERS = ["Top tier", "Middle tier", "Bottom tier"], TCLS = ["gold", "silver", "bronze"];
 function tierPill(t){ return t < 3 ? `<span class="pill t${t + 1}">${TIERS[t]}</span>` : `<span class="pill out">no prize</span>`; }
 function chg(a, b){ const c = (b - a) / a * 100; return `<span class="${c >= 0 ? "v up" : "v down"}" style="font:inherit">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</span>`; }
-function parseUsd(s){ const t = String(s).replace(/[$,\s]/g, ""); if(!/^\d+(\.\d{0,2})?$/.test(t)) return null; return Math.round(parseFloat(t) * 100); }  // cents
+function parseUsd(s){ const t = String(s).replace(/[$,\s]/g, ""); if(!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return null; return Math.round(parseFloat(t) * 100); }  // cents, rounded to the cent
+// A prediction as the box shows it: dollars with thousands separators and always two decimals.
+function fmtPick(cents){ return (cents / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function median(a){ if(!a.length) return NaN; const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 // Arrows either side of the % line: each tap moves the prediction by 0.1% of the base price,
 // holding one repeats, and typing a price updates the % shown between them.
@@ -1022,8 +1024,10 @@ async function refreshOnce(){
     W.st.step = await nextStep();
     addPoint(latest);
     renderW();
-    await renderDraws(); await renderBoardW();
+    // The chart first: the draws table and the leaderboard can take a while on a long season.
     renderChartW(); loadChart();
+    await renderDraws(); await renderBoardW();
+    renderChartW();
   }catch(e){ $("wStatus").textContent = "Couldn't read the game: " + why(e); }
 }
 async function nextStep(){
@@ -1075,7 +1079,7 @@ function renderW(){
   ]);
   renderClock();
   $("wStatus").textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game ${W.game.target.slice(0, 8)}...`;
-  if(!$("wGuess").value && st.latest) $("wGuess").value = feedUsd(st.latest.answer).toFixed(2);
+  if(!$("wGuess").value && st.latest) $("wGuess").value = fmtPick(Math.round(feedUsd(st.latest.answer) * 100));
   hintW();
   const canBuy = open && inThis < Number(k.perWallet);
   // Free tickets, on games built with them; an older game has no such call.
@@ -1148,7 +1152,7 @@ function renderChartW(){
   }
   const svg = $("wChart");
   if(pts.length < 2){ svg.innerHTML = ""; return; }
-  const Wd = Math.max(300, Math.round(svg.parentElement.clientWidth - 36) || 720), H = Wd < 520 ? 170 : 200, L = 62, R = 10, T = 10, B = 26;
+  const Wd = Math.max(300, Math.round(svg.parentElement.clientWidth - 36) || 720), H = Wd < 520 ? 170 : 200, L = Math.max(62, ("$" + fmtPick(Math.round(Math.max(...pts.map(q => q.p)) * 100))).length * 7 + 12), R = 10, T = 10, B = 26;
   const t0 = pts[0].t, tNow = Math.max(pts[pts.length - 1].t, chainNow());
   // Run the time axis on to the open draw, so its picks close and draw lines sit ahead of the price.
   const t1 = st.phase === 1 && st.cur && st.cur.slot > tNow && st.cur.slot - tNow < 4 * 3600 ? st.cur.slot + 120 : tNow;
@@ -1156,7 +1160,7 @@ function renderChartW(){
   const pad = Math.max((hi - lo) * 0.15, hi * 0.0005); lo -= pad; hi += pad;
   const X = t => L + (t - t0) / Math.max(1, t1 - t0) * (Wd - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   let g = "";
-  for(let i = 0; i <= 3; i++){ const v = lo + (hi - lo) * i / 3; g += `<line x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${"$" + v.toFixed(2)}</text>`; }
+  for(let i = 0; i <= 3; i++){ const v = lo + (hi - lo) * i / 3; g += `<line x1="${L}" x2="${Wd - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${"$" + fmtPick(Math.round(v * 100))}</text>`; }
   const hhmm = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   for(let i = 0; i <= 3; i++){ const t = t0 + (t1 - t0) * i / 3; g += `<text x="${X(t)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 3 ? "end" : "middle"}">${hhmm(t)}</text>`; }
   // The open draw's picks close and draw time, when they fall inside the chart.
@@ -1191,7 +1195,7 @@ function drawCross(x, y){
   let g = `<line x1="${c.L}" x2="${c.Wd - c.R}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-opacity=".7" stroke-dasharray="3 4"/>`
         + `<line x1="${x}" x2="${x}" y1="${c.T}" y2="${c.H - c.B}" stroke="var(--muted)" stroke-opacity=".6" stroke-dasharray="2 4"/>`;
   // The price at the pointer's height, in a tag on the left axis.
-  const tag = "$" + v.toFixed(2), tw = tag.length * 7 + 10;
+  const tag = "$" + fmtPick(Math.round(v * 100)), tw = tag.length * 7 + 10;
   g += `<rect x="${c.L - tw - 2}" y="${y - 9}" width="${tw}" height="18" rx="4" fill="var(--panel-solid)" stroke="var(--pick)"/>`
      + `<text x="${c.L - 7}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${tag}</text>`;
   // What ETH was at the pointer's time, or that this part of the chart is still to come.
@@ -1199,7 +1203,7 @@ function drawCross(x, y){
   if(t <= c.pts[c.pts.length - 1].t){
     let q = c.pts[0]; for(const p of c.pts){ if(p.t <= t) q = p; else break; }
     g += `<circle cx="${c.X(q.t)}" cy="${c.Y(q.p)}" r="4" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
-    note = `ETH ${"$" + q.p.toFixed(2)} at ${c.hhmm(q.t)}`;
+    note = `${c.hhmm(t)} · ETH $${fmtPick(Math.round(q.p * 100))} (last update ${c.hhmm(q.t)})`;
   } else {
     note = `${c.hhmm(t)}, still to come`;
   }
@@ -1218,7 +1222,7 @@ function wireCross(svg){
     const [, y] = crossPos(svg, ev);
     const v = c.lo + (1 - (Math.min(Math.max(y, c.T), c.H - c.B) - c.T) / (c.H - c.T - c.B)) * (c.hi - c.lo);
     if(!c.open){ $("wChartNote").textContent = "Picks are closed for this draw; the next draw opens after this one settles."; return; }
-    $("wGuess").value = v.toFixed(2); hintW();
+    $("wGuess").value = fmtPick(Math.round(v * 100)); hintW();
     $("wChartNote").textContent = `Prediction set to $${v.toFixed(2)}. Check it in the box below, then buy.`;
   });
 }
@@ -1284,12 +1288,39 @@ async function send(label, fn){
     await refresh(); return true;
   }catch(e){ const t = why(e); showMsg(m, label + ": " + t, "warn"); wlog(label + " failed: " + t); return false; }
 }
-$("wAtNow").onclick = () => { if(W.st && W.st.latest){ $("wGuess").value = feedUsd(W.st.latest.answer).toFixed(2); hintW(); } };
+// Tidy the box when the player leaves it: "1650" or "$1,650.3" becomes 1,650.30, and more than
+// two decimals are rounded to the cent, with a note.
+$("wGuess").addEventListener("blur", () => {
+  const raw = $("wGuess").value, c = parseUsd(raw); if(c === null) return;
+  const extra = /\.\d{3,}/.test(raw.replace(/[$,\s]/g, ""));
+  $("wGuess").value = fmtPick(c); hintW();
+  if(extra) showMsg($("wMsg"), `Predictions are to the cent: rounded to $${fmtPick(c)}.`, "warn");
+});
+// A pick far from ETH now is usually a slip (a missed decimal point). Before sending, a pick more
+// than PICK_FAR away asks once: use the likely meaning, or press the same button again to keep it.
+const PICK_FAR = 0.20;
+function pickOk(cents, again){
+  if(!W.st || !W.st.latest) return true;
+  const now = Math.round(feedUsd(W.st.latest.answer) * 100);
+  if(Math.abs(cents - now) <= now * PICK_FAR) return true;
+  if(W.farOk === cents) return true;
+  const guesses = [10, 100, 1000, 0.1, 0.01].map(d => Math.round(cents / d)).filter(g => g > 0 && Math.abs(g - now) <= now * PICK_FAR);
+  const best = guesses.sort((x, y) => Math.abs(x - now) - Math.abs(y - now))[0];
+  const el = $("wMsg"); el.hidden = false; el.className = "msg warn";
+  el.innerHTML = `Your pick is <b>$${fmtPick(cents)}</b>, ${chgText(now, cents)} from ETH now ($${fmtPick(now)}).`
+    + (best ? ` Did you mean <b>$${fmtPick(best)}</b>? <button class="btn small" type="button" id="wUseGuess">Use $${fmtPick(best)}</button>` : "")
+    + ` Press ${again} again to keep $${fmtPick(cents)}.`;
+  W.farOk = cents;
+  const u = $("wUseGuess"); if(u) u.onclick = () => { $("wGuess").value = fmtPick(best); W.farOk = null; hintW(); showMsg(el, `Prediction set to $${fmtPick(best)}. Check it, then press ${again}.`, ""); };
+  return false;
+}
+$("wAtNow").onclick = () => { if(W.st && W.st.latest){ $("wGuess").value = fmtPick(Math.round(feedUsd(W.st.latest.answer) * 100)); hintW(); } };
 $("wBuy").onclick = async () => {
   const cents = parseUsd($("wGuess").value);
   if(cents === null || cents <= 0){ showMsg($("wMsg"), "Enter a price in dollars and cents, such as 3012.45.", "warn"); return; }
   const steps = predSteps(cents);
   if(steps === null || steps === 0n || steps > W.k.maxPred){ showMsg($("wMsg"), "That prediction is outside what the game takes.", "warn"); return; }
+  if(!pickOk(cents, "Buy")) return;
   const price = await W.game.quoteTicket(W.me), label = "Buy at " + px(cents / 100);
   if($("wFromWin").checked && W.st.pl.unclaimed >= price){ await send(label + " with winnings", () => W.game.buyTicketWithWinnings(steps)); return; }
   if(W.st.bal < price){ showMsg($("wMsg"), `You need ${money(usdcN(price))} of test USDC and have ${money(usdcN(W.st.bal))}.`, "warn"); return; }
@@ -1306,6 +1337,7 @@ $("wFree").onclick = async () => {
   const cents = parseUsd($("wGuess").value);
   const steps = cents === null ? null : predSteps(cents);
   if(steps === null || steps === 0n){ showMsg($("wMsg"), "Enter the prediction for your free tickets first.", "warn"); return; }
+  if(!pickOk(cents, "Claim")) return;
   const n = Number($("wFree").dataset.n || 0); if(!n) return;
   const preds = []; for(let i = 0; i < n; i++) preds.push(steps + BigInt(((i + 1) >> 1) * (i % 2 ? 1 : -1)));
   await send(`Claim ${n} free ticket${n === 1 ? "" : "s"} at ${px(cents / 100)}`, () => W.game.claimFreeTickets(preds));
@@ -1317,6 +1349,7 @@ $("wMine").addEventListener("click", async ev => {
   const cents = parseUsd($("wGuess").value);
   const steps = cents === null ? null : predSteps(cents);
   if(steps === null || steps === 0n){ showMsg($("wMsg"), "Enter the new prediction in the box first, then press Change.", "warn"); return; }
+  if(!pickOk(cents, "Change")) return;
   await send(`Change ticket ${b.dataset.chg} to ${px(cents / 100)}`, () => W.game.changePick(BigInt(b.dataset.chg), steps));
 });
 $("wStall").onclick = () => send("Close the stalled game", () => W.game.closeStalledGame());

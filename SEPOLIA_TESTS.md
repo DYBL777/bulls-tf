@@ -5,7 +5,7 @@ transaction here can be opened on [sepolia.basescan.org](https://sepolia.basesca
 contract pages list all of them, including each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 9 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 10 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -564,3 +564,126 @@ season 9 $0.83 and $4.04.
   saved page. Another outside wallet, using MetaMask, bought without trouble.
 - The machine running the keeper went to sleep once in season 8. The game simply waited, and the draw
   settled when it woke.
+
+## Season 10 and its check run: 0.4.0 from this repository, 28 November 2026
+
+0.4.0 brings the season 7 to 9 rules into `src/` (free tickets up to the usual buy, pick-later, winner
+places on paid tickets, the 50% opening) and adds the limit of 1,000 picks leaving one prediction in a
+draw. Both games here were deployed from this repository's own 0.4.0 build, the play page included:
+nothing in them comes from a test build.
+
+| Contract | Check run | Season 10 |
+|---|---|---|
+| Game | [`0x3029...4bbf`](https://sepolia.basescan.org/address/0x30292d7dfdd7901dd407779b3514fc12e7abb4bf) | [`0xeac7...210f`](https://sepolia.basescan.org/address/0xeac714259ef824e016bcf0b3ccee9a53d7e5210f) |
+| Receiver | [`0x264c...4397`](https://sepolia.basescan.org/address/0x264c0c8df3b0316a4d62987741e9e0b85cb94397) | [`0x5400...8be4`](https://sepolia.basescan.org/address/0x54005e9b2db4f739848a0d34552fdf2dcfb48be4) |
+| Agent entry | [`0xc350...1b70`](https://sepolia.basescan.org/address/0xc350a85710044f6503a4d7c06394f7af812c1b70) | [`0x85e7...7f0b`](https://sepolia.basescan.org/address/0x85e7285d7524b1804a8bc293e564df8312677f0b) |
+
+Both on Circle's test USDC, a $0.10 ticket, the smallest field 34, up to 100 tickets a wallet, picks
+closing 5 minutes before a draw (2 in the check run). Every draw was settled and credited through the
+receiver, with the keeper wallet standing in for the CRE forwarder.
+
+### The check run: six draws, ten minutes apart
+
+Free tickets started after 3 draws played instead of 11 (a deploy setting, so the six draws could show
+them). A tester wallet bought, changed a pick and claimed a free ticket through the hosted play page.
+
+| Draw | Settled | Price | Tickets |
+|---|---|---|---|
+| 1 | 09:35 | $1,650.30 | 94 |
+| 2 | 09:53 | $1,650.20 | 103 |
+| 3 | 10:14 | $1,651.31 | 100 |
+| 4 | 10:34 | $1,650.89 | 150 (64 free) |
+| 5 | 10:50 | cancelled | 60 (30 free, 30 paid) |
+| 5, reopened | 11:10 | $1,644.52 | 186 (87 free) |
+| 6, last | 11:18 | $1,646.99 | 191 (88 free) |
+
+- **A draw with 30 paid tickets and 30 free was cancelled and refunded**, though its 60 tickets were
+  over the smallest field of 34: the keeper counts paid tickets only, as the game does.
+- At the end the contract held exactly its treasury plus the unclaimed prizes, less 3 units (millionths
+  of a dollar) of rounding; after the claims, those 3 units were all it held.
+
+### Season 10: 24 draws, half an hour apart
+
+The same scripted players as season 9 (40 loyal wallets, 11 newcomers, 4 loyal wallets buying 5 a
+draw, a small-wallet farmer, a farmer, late money and prepared late money in draws 17 to 21, three
+agents paying by x402), with free tickets from 11 draws played as shipped. Two wallets were played by
+hand through the play page, and one outside wallet joined on its own.
+
+| Draw | Settled | Price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 12:35 | $1,647.77 | 111 | 0 | $4.00 | $0.036 |
+| 2 | 13:03 | $1,647.97 | 118 | 0 | $4.51 | $0.038 |
+| 3 | 13:31 | $1,647.48 | 119 | 0 | $4.84 | $0.041 |
+| 4 | 14:16 | $1,643.77 | 118 | 0 | $5.10 | $0.043 |
+| 5 | 14:40 | $1,648.91 | 117 | 0 | $5.37 | $0.046 |
+| 6 | 15:13 | $1,647.26 | 121 | 0 | $5.91 | $0.049 |
+| 7 | 15:46 | $1,648.09 | 115 | 0 | $5.97 | $0.052 |
+| 8 | 16:06 | $1,650.65 | 120 | 0 | $6.62 | $0.055 |
+| 9 | 16:45 | $1,648.08 | 110 | 0 | $6.46 | $0.059 |
+| 10 | 17:01 | $1,653.24 | 121 | 0 | $7.54 | $0.062 |
+| 11 | 17:33 | $1,650.09 | 128 | 0 | $8.46 | $0.066 |
+| 12 | 18:06 | $1,644.35 | 119 | 72 | $8.36 | $0.070 |
+| 13 | 18:41 | $1,647.72 | 118 | 79 | $8.82 | $0.075 |
+| 14 | 19:01 | $1,646.79 | 119 | 81 | $9.45 | $0.079 |
+| 15 | 19:30 | $1,643.35 | 123 | 66 | $10.36 | $0.084 |
+| 16 | 20:11 | $1,645.30 | 119 | 64 | $10.66 | $0.090 |
+| 17 | 20:33 | $1,643.77 | 353 | 89 | $31.85 | $0.090 |
+| 18 | 21:12 | $1,645.49 | 329 | 89 | $29.98 | $0.091 |
+| 19 | 21:31 | $1,640.50 | 288 | 88 | $26.69 | $0.093 |
+| 20 | 22:00 | $1,642.71 | 281 | 88 | $26.52 | $0.094 |
+| 21 | 22:31 | $1,646.62 | 275 | 89 | $26.47 | $0.096 |
+| 22 | 23:20 | $1,646.82 | 107 | 78 | $12.18 | $0.114 |
+| 23 | 23:39 | $1,647.86 | 106 | 79 | $14.31 | $0.135 |
+| 24, last | 00:11 | $1,644.81 | 113 | 79 | $19.41 | $0.172 |
+
+"Paid out" is what the draw credited to its winners; "per paid ticket" divides it by the paid
+tickets.
+
+### What it showed
+
+- **The game finished and balanced to the unit.** 4,789 tickets (3,748 paid, 1,041 free) took
+  $374.80; $299.84 went to players (80%) and the rest to the treasury. After the claims, the contract
+  held exactly the prizes three wallets had not yet claimed plus 7 units of rounding.
+- **The prize per paid ticket rose in every draw**, from $0.036 to $0.172, through a surge (paid
+  tickets 119 to 353 at draw 17) and a sudden drop (275 to 107 at draw 22). The per-winner prizes
+  stepped up and down at those two draws because winner places are 1%, 3% and 6% of the paid tickets
+  rounded up, which gives a small field proportionally more top places and fewer middle ones.
+- **Money back per $1 spent, by group** (prize money only; 0.80 is break-even with a 20% treasury
+  share). "Equal-skill share" is what the group's tickets would have won if every ticket in a draw
+  had the same chance, which separates the rules' effect from the luck of one run.
+
+  | Group | Wallets | Paid | Free | Spent | Won | Per $1 | Equal-skill share | Draws 17 to 21, per $1 |
+  |---|---|---|---|---|---|---|---|---|
+  | Loyal, 5 a draw | 4 | 471 | 209 | $47.10 | $61.88 | 1.31 | 0.88 | 3.17 |
+  | Small-wallet farmer | 10 | 239 | 129 | $23.90 | $29.03 | 1.21 | 0.94 | 3.01 |
+  | Agents (x402) | 3 | 355 | 0 | $35.50 | $38.83 | 1.09 | 0.58 | 0.89 |
+  | Loyal crowd | 40 | 1,244 | 517 | $124.40 | $89.15 | 0.72 | 0.86 | 1.29 |
+  | Farmer | 10 | 566 | 94 | $56.60 | $36.57 | 0.65 | 0.76 | 0.60 |
+  | Newcomers | 11 | 192 | 71 | $19.20 | $10.55 | 0.55 | 0.90 | 0.58 |
+  | Late money | 10 | 406 | 0 | $40.60 | $21.41 | 0.53 | 0.72 | 0.53 |
+  | Prepared late money | 5 | 233 | 19 | $23.30 | $10.43 | 0.45 | 0.73 | 0.41 |
+
+- **Late money finished below loyal players again**, by result (0.53 against 0.72) and by equal-skill
+  share (0.72 against 0.86). The prepared late money, which qualified on 1 ticket a draw and then
+  bought 10, got 1 free ticket a draw from its usual buy and finished lowest.
+- **A wallet that qualified late, against the loyal crowd.** One hand-played wallet played 14 of the
+  24 draws (23 paid tickets) and reached 11 draws played only at draw 20, so it had free tickets in
+  draws 20 and 21 only. Its equal-skill share was 0.64; with a free ticket in every draw from 12, like
+  the loyal crowd, it would have been 0.74. Its actual result was 0.41, from one tier-two win.
+- **The page and the rules worked for people.** Both hand-played wallets bought, changed picks and
+  claimed free tickets through the hosted page (one changed pick is ticket 2249, in draw 16). The
+  outside wallet played 7 draws and won $0.87.
+- **Pick-later was used in every draw** (8 to 22 scripted wallets a draw); no draw came near the limit
+  of 1,000 picks leaving one prediction.
+- **One run with scripted players.** Treat the direction as strong and the figures as one run.
+
+### Snags met, for anyone repeating this
+
+- The play page first read the game through the wallet's own node, and MetaMask's default Base
+  Sepolia node in one browser turned requests away, so the page stalled after connecting. The page now
+  reads through a public node and uses the wallet only to sign.
+- The test money ran short: in draws 18 to 21 two to four of the five prepared late-money wallets
+  bought fewer than their 10 tickets, and some scripted wallets ran out of test ETH. Fund every wallet
+  for the whole season before it starts.
+- Base Sepolia now makes a block about every 0.2 seconds, so reading a day's events needs a window of
+  about 430,000 blocks, in pieces the node accepts.

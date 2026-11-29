@@ -59,8 +59,10 @@ rules on a copy of the contract (SEPOLIA_TESTS.md).
   were missing. SOLUTION: reads go through a public Base Sepolia node and the wallet only signs; the
   page reconnects on reload when the wallet has already allowed it and keeps the tickets it has read
   in the browser; the crosshair and click-to-pick are back; the "Your ticket price" tile, which showed
-  the same price for everyone, shows your tickets and what you paid, this draw and this season. The
-  game's source is unchanged.
+  the same price for everyone, shows your tickets and what you paid, this draw and this season. A
+  prediction is tidied to dollars and cents as it is typed, and one far from ETH now asks "did you
+  mean...?" before it is sent; the chart's crosshair reads the minute under the pointer and draws
+  before the slower tables. The game's source is unchanged.
 
 ## 0.3.16
 
@@ -474,7 +476,7 @@ sized by SeasonArc (linked unedited).
 - 0.4.0: ECONOMICS.md (generated) covers free tickets and late money at the 50% opening, with no
   late-entry price; README, OPERATIONS, SECURITY, VARIANTS, KNOWN_ISSUES (4, 9 to 12, 21, and 24
   to 27 new) and the Season Lab follow the new settings; SEPOLIA_TESTS.md says late money for
-  what it called whales.
+  what it called whales and adds season 10 and its check run, both deployed from 0.4.0.
 - 0.3.16: SEPOLIA_TESTS.md adds seasons 5 to 9: a control beside test builds of free tickets for
   wallets that keep playing, pick-later, a usual-buy cap and winner places on paid tickets, with
   results by player group and a sudden drop in players.

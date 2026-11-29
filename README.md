@@ -198,10 +198,9 @@ transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork tests 
 settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC included. A second
 game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
 forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
-contract; season 9's was this version's game before the limit on picks leaving one prediction was
-added. The CRE keeper has not yet run on a CRE
-network, nobody outside has reviewed the code, and the play page has been run against the game on a
-local chain only. The licence does not grant production use before 1 February 2030, so this is
+contract, and season 10 ran this version itself for 24 draws, with people playing through the hosted
+play page alongside scripted wallets and agents. The CRE keeper has not yet run on a CRE network and
+nobody outside has reviewed the code. The licence does not grant production use before 1 February 2030, so this is
 published to be read, audited and run against a test network. Its limits are in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
