@@ -49,7 +49,7 @@ Each claim in the README, and the test that checks it.
 | Ties: the earlier ticket ranks first; an exact tie across the price goes below | `test/Ranking.t.sol` (`test_withinABucketTheFirstBuyerRanksFirst`, `test_anExactTieAcrossThePriceGoesBelow`) |
 | Only the first round at or after the slot settles, and the price agrees with BullsEthCRE's read except where an older phase's round came after the next phase began | `test/Pinned.t.sol` (`test_onlyTheFirstRoundAtOrAfterTheSlotSettles`, `testFuzz_samePriceAsBullsEthCre`) |
 | An old aggregator still publishing after a feed upgrade offers no second round, outside the cases of KNOWN_ISSUES 6 | `test/Boundaries.t.sol` (`test_anOldAggregatorStillPublishingIsNotRead`, `test_anAggregatorRetiredBeforeTheSeasonIsNeverRead`, `test_aSwitchAfterTheSlotSettlesOnTheOldAggregatorsRound`) |
-| The deploy script accepts only SeasonArc's shipping instructions, before sending and on the deployed copy, whatever the metadata trailer | `test/Scripts.t.sol` (`test_theDeployAcceptsTheShippingBuildOfSeasonArcAndRefusesAnother`, `test_thePinIgnoresTheMetadataTrailerButNotOneInstruction`, `test_theRecordedSeasonArcCarriesThePinnedInstructions`, `test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne`) |
+| The game is linked to the recorded SeasonArc under every profile, the deploy and the tests place that copy, and the deploy script accepts only its shipping instructions, before sending and on the deployed copy, whatever the metadata trailer | `test/Scripts.t.sol` (`test_theGameRunsTheRecordedSeasonArcUnderEveryProfile`, `test_thePinIgnoresTheMetadataTrailerButNotOneInstruction`, `test_theRecordedSeasonArcCarriesThePinnedInstructions`, `test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne`) |
 | A whole draw past the shipped cap, up to the contract's ceiling of 1,111,110 tickets, settles with every call under 7M gas (3.43M the heaviest measured, before free tickets were added) and the books balanced (run by hand: `BIG_FIELD=true`, gaslarge profile) | `test/gas/BigField.t.sol` |
 | Every named variant in VARIANTS.md deploys and settles a draw at its own price size; an hourly agent season runs all 156 draws; the doc and the settings list the same variants | `test/Variants.t.sol` |
 | `nextAction` gives the game and its feed with every answer, so the workflow needs no reads of its own for them | `test/Receiver.t.sol` (`test_nextActionReturnsTheGameAndItsFeedWhateverTheAction`) |
@@ -65,7 +65,10 @@ Each claim in the README, and the test that checks it.
 | Free tickets come from the gate, only with a paid ticket in the draw, once a draw, up to what is due; a refunded draw does not count; a season with free tickets balances and is sized on paid tickets | `test/FreeGate.t.sol` (the `test_gate_` tests) |
 | A wallet's free tickets are capped at its usual buy, fixed at qualifying, and winners are counted on paid tickets | `test/FreeGate.t.sol` (the `test_usual_` tests) |
 | A changed pick goes behind the tickets already at its new prediction, leaves no gap behind it, changes once, by its owner, before picks close, and moves no money; at most 1,000 leave one prediction in a draw | `test/PickChange.t.sol` |
+| Tiers among vacated positions match a reference ranking of the tickets left, and the search they need is charged to the walk's budget, so a call that meets it late leaves it to the next | `test/PickChange.t.sol` (`testFuzz_tiersAmongVacatedPositionsMatchAReference`, `test_settlingPastTheMostChangedPicksAllowed`, `test_aBucketPicksLeftIsLeftToAFreshCallWhenTheBudgetIsLow`, `test_aSearchIsChargedToTheCallThatRunsIt`) |
 | The money balances after every step of random seasons with free tickets, changed picks and paid-only winner counts | `test/InvariantsLateRules.t.sol`, and `test/FreeGate.t.sol` (`InvariantsShippedRulesTest`) |
+| In a season of 10,000 wallets, 100 fresh wallets buying only into the last draw get back about $8.19 a $10 ticket, and about $16.29 with no free tickets in the season | `sim/economics.py` (ECONOMICS.md, "Late money", checked by `python3 sim/economics.py --check`) |
+| Winners are ranked by distance from the settled price, with no random numbers | `src/BullsTF.sol` (`_walk`; no randomness source is read), and `test/Ranking.t.sol` against a brute-force ranking |
 | Anyone can credit a winner, once | `test/Game.t.sol` (`test_settleTicketsCreditsTheOwnerWhoeverCallsItAndOnlyOnce`) |
 | A stall close refunds the open draw and shares the pot per ticket, then drains to zero | `test/Stall.t.sol` (`test_theStallRefundsTheOpenDrawAndSweepsThePotPerResolvedTicket`, `test_afterAStallEverythingDrainsToZero`) |
 | A full draw cannot be closed early, and a sequencer that does not recover cannot lock the game | `test/Stall.t.sol` (`test_aFullDrawBeforeItsSlotCannotBeClosed`, `test_aSequencerThatNeverRecoversCannotLockTheGame`) |
@@ -77,9 +80,10 @@ Each claim in the README, and the test that checks it.
 | The deploy script ships the right settings on each chain and refuses a wrong feed | `test/Scripts.t.sol` (`test_deployOnBaseShipsBullsETHtf`, `test_deployOnArbitrumShipsBullsBTCtf`, `test_deployOnBaseSepoliaShipsTheDemo`, `test_deployRefusesTheWrongFeedAndOtherChains`); against the live chains, `test/fork/Fork.t.sol` |
 | The CRE receiver accepts reports only from its forwarder, for its own chain and the three jobs, and can pin a workflow's owner and ID | `test/Receiver.t.sol` (`test_onlyTheForwarderMaySend`, `test_aReportForAnotherChainIsRefused`, `test_anUnknownActionOrAnOversizeRoundIsRefused`, `test_theWorkflowPinChecksTheIdAndTheOwnerFromTheMetadata`) |
 | A whole 30-draw season runs on receiver reports alone, crediting exactly the winners, and no report unbalances the books | `test/Receiver.t.sol` (`test_aWholeSeasonRunsOnReportsAlone`, `testFuzz_anyReportInAnyStateLeavesTheBooksBalanced`) |
+| Credit reports in a bucket 1,000 picks left fit the workflow's credit limit; a report short of gas credits what fits and moves on, and one below the floor still credits a ticket; a refunded draw's free tickets are not queued | `test/Receiver.t.sol` (`test_creditReportsInABucketManyPicksLeftStayInsideTheLimit`, `test_aCreditReportShortOfGasCreditsWhatFitsAndMovesOn`, `test_aCreditReportBelowTheFloorStillCreditsOneTicket`, `test_aRefundedDrawsFreeTicketsAreNotQueuedForCrediting`) |
 | Behind Chainlink's own forwarder (1.3.0, which checks ERC-165, and 1.2.0) the receiver is delivered to, reads the workflow's ID and owner where the forwarder puts them, and runs a draw to the end; the worst credit report fits CRE's gas limit | `test/Forwarder.t.sol` (`test_aDrawRunsToTheEndThroughChainlinksForwarder`, `test_theWorkflowPinsReadTheRealMetadata`, `test_theOlderForwarderDeliversToo`, `test_theWorstCreditReportFitsThroughTheForwarder`) |
 | The workflow names the first round at or after the slot within CRE's 15 reads per run | `cre/workflow/workflow.test.ts`, against a brute-force search |
-| Breaking the contract one rule at a time, 111 ways, is caught by the suite, apart from one change that alters nothing | `tools/mutate.py` (result in SECURITY.md) |
+| Breaking the contract and the keeper's crediting rules one rule at a time, 127 ways, is caught by the suite | `tools/mutate.py` (result in SECURITY.md) |
 | It runs against the real feeds and USDC on each chain | `test/fork/Fork.t.sol` (needs RPC access; run by hand, passed for 0.4.0 on all three chains) |
 
 ## What the suite holds the contract to
@@ -94,27 +98,34 @@ Each claim in the README, and the test that checks it.
 | `Game.t.sol` | 48 | schedule, buying, standing predictions, escrow, sizing worked by hand, the closing draw, a late-entry price on both of its lines (deployed with one), cancelled draws, claims, treasury, ownership, sequencer (down, recovering, unreadable, no start time, a start time ahead), wrong rounds, phase guards before, during and after a season, the demo settings running a draw, a first slot exactly 30 days ahead, a second prize claim refused |
 | `Stall.t.sol` | 19 | the stall close, the guard for a full draw before and after its slot, the events of a close and a refund, a late cancellation reaching the sales stop, a rerun filled before the stop still settling and sales reopening, a sequencer that never recovers, the sweep, the residue (including a short one, and a shortfall beyond the beneficiary's share, which pays nothing), a pot smaller than the resolved tickets going whole to the beneficiary, the sales stop, `stalledEpoch` set by the close |
 | `Constructor.t.sol` | 6 | every bound one step past its edge, every edge accepted, every shipped setting including the demo; a token, feed, sequencer feed or SeasonArc link with no code refused |
-| `Scripts.t.sol` | 13 | the deploy script on each chain id, its feed, decimals and sequencer checks, its SeasonArc instruction pin (the shipping build accepted under the shipping settings, the test profile's build refused, one changed instruction refused, a different metadata trailer accepted), and its SeasonArc link check; the keeper finding the round, settling with a hand-picked round across a feed upgrade, crediting only what is due, and doing nothing before the start or after the end |
-| `Receiver.t.sol` | 26 | the CRE receiver with a pretend forwarder: who may send, the chain and action checks, the workflow pin and who may set it, what is due (a settle due at the slot, a round needed from the minimum field of paid tickets, a credit due while a settle waits), a refused settle crediting earlier winners instead, a failure with no reason standing, a settlement over several calls, a cancelled draw refunded, the credit cursor stopping at an open draw, a stranger crediting first, a whole 30-draw season on reports, the worst credit report's gas, and random reports against the books |
+| `Scripts.t.sol` | 15 | the deploy script on each chain id, its feed, decimals and sequencer checks, its SeasonArc instruction pin (the recorded copy accepted, placed and linked under every profile, one changed instruction refused, a different metadata trailer accepted), and its SeasonArc link check, code already at SeasonArc's address checked before anything is sent, and placing refused without the deterministic deployer; the keeper finding the round, settling with a hand-picked round across a feed upgrade, crediting only what is due, and doing nothing before the start or after the end |
+| `Receiver.t.sol` | 31 | the CRE receiver with a pretend forwarder: who may send, the chain and action checks, the workflow pin and who may set it, what is due (a settle due at the slot, a round needed from the minimum field of paid tickets, a credit due while a settle waits), a refused settle crediting earlier winners instead, a failure with no reason standing, a settlement over several calls, a cancelled draw refunded, the credit cursor stopping at an open draw, a stranger crediting first, a whole 30-draw season on reports, the worst credit report's gas, credit reports among 1,000 vacated positions, a credit report and a refund report going through at every gas limit from the floor to the workflow's 6 million, a report below the gas floor still crediting one ticket, a refunded draw's free tickets passed over, and random reports against the books |
 | `Forwarder.t.sol` | 7 | the receiver behind Chainlink's KeystoneForwarder with signed reports: a whole draw, the 64 bytes of metadata it hands over, the workflow pins against them, a receiver without ERC-165 refused, a report not delivered twice, the older 1.2.0 forwarder, and the worst credit report's gas with storage cold |
 | `FastSeason.t.sol` | 11 | the fast settings against the constructor (every season length the script allows), a six-draw season on the three-hour clock run by reports, the stall close at 14 hours, and the deploy, start and play steps |
 | `Invariants.t.sol` | 2 | a random campaign of 9,600 calls, weighted so that silence and the stall close are one call in forty each, and 24 structured seasons, with the properties below after every step and any arithmetic panic a failure |
-| `FreeGate.t.sol` | 19 | free tickets: the gate opening, rising by step and stopping at the maximum; a paid ticket in the draw needed; once a draw and no more than due; a fresh wallet getting none; a refunded draw not counting; a season with free tickets balancing and sized on paid tickets; the settings' bounds; the usual buy fixed at qualifying, rounded down, a refunded qualifying draw taken off, the maximum binding below it, no claim once picks close, and winners counted on paid tickets; and the late-rules invariant campaign under two more rule sets, the shipped one included |
-| `PickChange.t.sol` | 6 | a changed pick going behind the tickets at its new prediction, the place it left skipped, once, by its owner, before close, not once its draw has settled, a whole season of changes balancing, the 1,001st departure from one prediction refused, and the gas to credit past 1,000 vacated places |
+| `FreeGate.t.sol` | 21 | free tickets: the gate opening, rising by step and stopping at the maximum; a paid ticket in the draw needed; once a draw and no more than due; a fresh wallet getting none; a refunded draw not counting; a season with free tickets balancing and sized on paid tickets; the settings' bounds; the usual buy fixed at qualifying, rounded down, a refunded qualifying draw taken off, the maximum binding below it, no claim once picks close, no claim into a full field, a free ticket's changed pick not becoming the last pick, and winners counted on paid tickets; and the late-rules invariant campaign under two more rule sets, the shipped one included |
+| `PickChange.t.sol` | 11 | a changed pick going behind the tickets at its new prediction, the place it left skipped, once, by its owner, before close, not once its draw has settled, a whole season of changes balancing, the 1,001st departure from one prediction refused, the gas to credit and to settle past 1,000 vacated places, a search left to a fresh call, a search charged to the call that runs it, tiers against a reference after random changes, and a repeat buy following a change |
 | `InvariantsLateRules.t.sol` | 3 | the invariant campaign with free-ticket claims and pick changes among the random calls, under a gate of 11 draws and one free ticket with a late-entry price on as well, and its structured seasons |
+| `Variants.t.sol` | 4 | every variant VARIANTS.md names deploying and settling a draw at its own price size, an hourly agent season running all its draws, the ETH and BTC variants against their deployment settings, and the doc naming every variant |
 | `fork/Fork.t.sol` | 3 | the shipped addresses, the pinned read and the aggregator's real bounds against Base, Arbitrum One and Base Sepolia (needs RPC; run by hand, passed for 0.4.0) |
-| `gas/` | 12 | GAS.md's figures, under their own profiles; at the field cap, every ticket's tier read back against the winner counts, and the books |
+| `gas/` | 17 | GAS.md's figures, under their own profiles (outside them forge reports each gas suite as one skipped test); at the field cap, every ticket's tier read back against the winner counts, and the books |
 
-The deploy script (0.3.9) has also been run with `--broadcast` against a local chain started as
+The deploy script (0.4.2) has also been run with `--broadcast` against a local chain started as
 Base (8453) and as Base Sepolia (84532), with stand-in contracts at the shipped feed, token and
-sequencer addresses: forge placed SeasonArc through the CREATE2 deployer at
-`0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, its code on chain carried the pinned instructions,
-the script's build and link checks passed, and the game deployed linked to it. That checks the script and the link, not the real feeds
-(KNOWN_ISSUES 2).
+sequencer addresses: the script placed the recorded SeasonArc through the CREATE2 deployer at
+`0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1` (1,310 bytes, codehash `0x8e11285b…89c7`), its build
+and link checks passed, and the game deployed in the same broadcast. Two more runs on the Base
+Sepolia copy: with the code read from Base Sepolia already at that address, the script left it in
+place and linked to it; with other code planted there, it stopped before sending anything ("the
+code already at SeasonArc's address is not the shipping build"). That checks the script and the
+link, not the real feeds (KNOWN_ISSUES 2).
 
 The full list of what each test asserts is in its file; every test name says what it checks. The
-suite passes under the test profile (optimizer off) and under the default profile, which compiles
-with the shipping settings.
+suite passes under the default profile, which compiles with the shipping settings. Under the test
+profile (optimizer off) it passes apart from two tests that hold a call's gas to a shipping limit
+(`test_creditReportsInABucketManyPicksLeftStayInsideTheLimit`,
+`test_aBucketPicksLeftIsLeftToAFreshCallWhenTheBudgetIsLow`); code built without the optimizer
+costs more gas, so those limits apply to the default profile only.
 
 ### Properties checked after every step of the invariant campaigns
 
@@ -132,30 +143,33 @@ with the shipping settings.
 
 ### Mutation
 
-`tools/mutate.py` makes 113 copies of the contract, each with one rule broken (a comparison
+`tools/mutate.py` makes 127 copies of the game, the keeper receiver or the settle script, each with one rule broken (a comparison
 flipped, a bound moved by one, a line removed), and runs the suite on each. Only a failing test
 counts as a kill. A mutant the suite passes is a gap in the tests or a change that does not alter
 behaviour. A mutant that runs out of time, whose run ends in an error without a failing test, or
 that does not compile, is reported as such and not counted as killed, and so is one whose only
 failures are in a fixture's `setUp`.
 
-Result for 0.4.0: the 29 mutants that touch what 0.4.0 changed (the 18 of free tickets, the usual
-buy, winner counts on paid tickets, changed picks and their limit, and the 11 earlier mutants whose
-lines it changed) were run against it. 28 were killed by a failing test, the two of the limit on
-picks leaving one prediction (removed, and allowing one more) among them. The 29th, a vacated position counted
-when it equals the ticket's own (`<=` for `<` in `_rankInBucket`), is equivalent: `_place` gives
-each new position above every one used before in that bucket, so no vacated position equals a
-ticket's own and the change alters nothing. Two of the 28 survived the suite as it stood, which
-showed a gap each; each was killed by the test added for it (below), run against the mutant. The run
-used the default profile, one mutant at a time, because two at once ran out of memory on an 8 GB
-machine; the two that ended in that error were run again. The other 84 mutants touch lines 0.4.0
-left as they were, and were last run on 0.3.6.
+Result for 0.4.2: all 127 killed by a failing test. The seven mutants that are new in 0.4.2, or
+break code it changed, were run on 0.4.2. The other 120 break code 0.4.2 left as it was; they were
+run on 0.4.1, all killed, and not run again. One of the seven, the settle script sending a refunded
+draw's free tickets for crediting (which moves no money, since they are owed nothing), first passed
+the suite: the receiver's version of that rule had a test and the script's did not. A matching
+test now kills it.
 
-Result for 0.3.6, whose game contract 0.3.7 keeps unchanged: all 95 killed by a failing test. A
-first run with two workers ran short of memory and 74 mutants ended in an error, which is not
-counted; those were run again one at a time, and mutant 26, which needed 41 minutes, with a
-longer limit. Runs showed where the tests had been loose, and each gap was closed with a test:
+Each mutant was run first against the suites that touch what it breaks, and, if it passed those,
+against the full suite and then the invariant campaigns; on 0.4.1, 38 needed the full suite. The
+runs used the default profile, one mutant at a time, because two at once ran out of memory on an
+8 GB machine. The one mutant 0.4.0 left alive (a vacated position counted when it equals the
+ticket's own, which altered nothing) is gone: 0.4.1 replaced that count with a search.
 
+Runs on 0.3.6 to 0.4.2 showed where the tests had been loose, and each gap was closed with a test:
+
+- a refunded draw's free tickets sent for crediting by the settle script: the receiver's test
+  covered that rule and no test covered the script's; one now does (0.4.2);
+
+- a search among vacated positions left out of the walk budget: no test made one call carry a
+  search too large for what it had left; one now does (0.4.1);
 - free tickets above the maximum: in every test the usual buy, or a maximum given at once with no
   step, bound first, so the maximum was not tested on its own; a wallet whose step would give 3 and
   whose usual buy is 5, under a maximum of 2, now is (0.4.0);

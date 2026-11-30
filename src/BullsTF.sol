@@ -218,7 +218,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     struct Ticket {
         address owner;
         uint32  epoch;
-        uint32  pos;        // position in its bucket, from 1, in buying order
+        uint32  pos;        // position in its bucket, from 1, in order of arrival
         bool    settled;
         uint64  bucket;     // the prediction, in steps
         uint64  paid;       // what it cost, for a refund
@@ -261,11 +261,14 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     uint256 public constant PINNED_ROUND_TOLERANCE = 1 hours;
     uint256 internal constant SEQUENCER_GRACE = 1 hours;
     /// @notice Work units one settlement call may spend: each scan step and each occupied bucket
-    ///         ranked is one unit.
+    ///         ranked is one unit, and placing tier lines in a bucket picks have left costs one
+    ///         unit more for every VACATED_PER_UNIT positions vacated there, per line.
     uint256 public constant WALK_BUDGET = 1_200;
-    /// @notice The most picks that may change away from one prediction in one draw. Ranking a
-    ///         ticket reads every position vacated in its bucket, so this bounds what crediting
-    ///         one ticket can cost: about 1.6 million gas at the limit, in our measurement.
+    /// @notice Vacated positions searched per work unit when a tier line is placed.
+    uint256 public constant VACATED_PER_UNIT = 6;
+    /// @notice The most picks that may change away from one prediction in one draw. Placing a
+    ///         tier line in a bucket searches the positions vacated there, so this bounds what
+    ///         one line can add to a settlement call: 500 units at most for three lines.
     uint256 public constant MAX_DEPARTURES = 1_000;
 
     // ── Immutables ────────────────────────────────────────────────────────────
@@ -682,8 +685,9 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     }
 
     /**
-     * @notice Claims free tickets in a draw, one per prediction, up to freeTicketsFor(caller),
-     *         once a draw. A free ticket ranks and wins like any other, but brings no money: the
+     * @notice Claims free tickets in a draw, one for each entry in `predictions`, up to
+     *         freeTicketsFor(caller), once a draw. Two entries may name the same prediction. A free
+     *         ticket ranks and wins like any other, but brings no money: the
      *         draw is sized on its paid tickets, the minimum field counts paid tickets, a refund
      *         returns nothing for it, and a stall sweep does not count it.
      */
@@ -728,7 +732,9 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
      * @notice Changes a ticket's pick, once, in the open draw before picks close. The ticket keeps
      *         what it paid and moves to the back of the tie order at its new prediction, after
      *         every ticket already there; a pick changed to the same prediction moves it to the
-     *         back as well. At most MAX_DEPARTURES picks may leave one prediction in a draw.
+     *         back as well. At most MAX_DEPARTURES picks may leave one prediction in a draw. A
+     *         paid ticket's new prediction becomes the wallet's last pick, which a buy passing zero
+     *         reuses; a free ticket's does not, as claiming one does not.
      */
     function changePick(uint256 ticketId, uint256 prediction) external nonReentrant {
         if (phase != Phase.OPEN) revert WrongPhase();
@@ -745,15 +751,32 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         bucketCount[epochId][from] -= 1;
         t.pos = uint32(_place(epochId, prediction));
         t.bucket = uint64(prediction);
+        if (t.paid > 0) players[msg.sender].lastBucket = uint64(prediction);
         emit PickChanged(ticketId, from, prediction);
     }
 
-    /// @notice A ticket's rank within its bucket: its position less the positions vacated
-    ///         before it.
-    function _rankInBucket(uint256 epochId, uint256 bucket, uint256 pos) internal view returns (uint256 r) {
-        uint32[] storage v = vacated[epochId][bucket];
-        r = pos;
-        for (uint256 i; i < v.length; i++) if (v[i] < pos) r--;
+    /// @notice The position of the `rank`-th ticket still in `bucket`: the smallest position
+    ///         with `rank` live positions at or before it. Positions left by changed picks are
+    ///         skipped. The vacated positions are read from storage once, then the position is
+    ///         found by halving, counting the vacated ones in memory each time (the count is the
+    ///         contract's only assembly, a plain loop over the copied array). This runs once per
+    ///         tier line per draw, and a ticket's tier is then a single comparison.
+    function _positionOfRank(uint256 epochId, uint256 bucket, uint256 rank) internal view returns (uint256 lo) {
+        lo = rank;
+        if (vacated[epochId][bucket].length == 0) return lo;
+        uint32[] memory v = vacated[epochId][bucket];
+        uint256 n = v.length;
+        uint256 hi = rank + n;
+        while (lo < hi) {
+            uint256 mid = (lo + hi) >> 1;
+            uint256 gone; // vacated positions at or before mid; all distinct, so at most mid
+            assembly ("memory-safe") {
+                let p := add(v, 0x20)
+                let end := add(p, shl(5, n))
+                for {} lt(p, end) { p := add(p, 0x20) } { gone := add(gone, iszero(gt(mload(p), mid))) }
+            }
+            if (mid - gone >= rank) hi = mid; else lo = mid + 1;
+        }
     }
 
     // ── Settlement ────────────────────────────────────────────────────────────
@@ -900,9 +923,21 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
             }
             uint256 b = takeDown ? w.dCand : w.uCand;
             uint256 cnt = bucketCount[epochId][b];
+            {
+                // Lines placed here search the positions picks left: charge it, and leave the
+                // bucket to the next call if this one has too little left (a fresh call always
+                // has room, as three lines cost at most 500 units).
+                if (w.placed + cnt >= k[w.next]) {
+                    uint256 lines = 1;
+                    while (w.next + lines < 3 && w.placed + cnt >= k[w.next + lines]) lines++;
+                    uint256 units = (lines * vacated[epochId][b].length) / VACATED_PER_UNIT;
+                    if (units > budget) break;
+                    budget -= units;
+                }
+            }
             while (w.next < 3 && w.placed + cnt >= k[w.next]) {
                 e.bBucket[w.next] = uint64(b);
-                e.bPos[w.next] = uint32(k[w.next] - w.placed);
+                e.bPos[w.next] = uint32(_positionOfRank(epochId, b, k[w.next] - w.placed));
                 w.next++;
             }
             w.placed += uint32(cnt);
@@ -1026,7 +1061,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         for (uint256 i; i < 3; i++) {
             uint256 B = e.bBucket[i];
             bool inside = t.bucket == B
-                ? _rankInBucket(t.epoch, B, t.pos) <= e.bPos[i]
+                ? t.pos <= e.bPos[i]
                 : _nearer(t.bucket, B, price);
             if (inside) return (i, e.perHead[i]);
         }
@@ -1186,7 +1221,8 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     }
 
     /// @notice Tier lines of epoch `id`: for each tier, the bucket holding its last winner
-    ///         and that winner's position in the bucket, counted in buying order from 1.
+    ///         and that winner's position in the bucket, counted in order of arrival from 1
+    ///         (positions left by changed picks keep their numbers).
     function boundaries(uint256 id) external view returns (uint64[3] memory bucket, uint32[3] memory pos) {
         return (epochs[id].bBucket, epochs[id].bPos);
     }

@@ -18,7 +18,8 @@ jobs:
   suite-test:
     name: forge test (test settings)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The free-ticket campaigns run slowly without the optimizer: about 50 minutes on two cores.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,7 +42,7 @@ jobs:
     # SeasonArc build is the pinned one, at its recorded address.
     name: forge test (shipping settings)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
+import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {MockUSDC, MockFeed, MockSequencer} from "./Mocks.sol";
 
 /// @notice The invariant campaign of Invariants.t.sol, run with free tickets and changed picks:
@@ -261,6 +262,9 @@ contract InvariantsLateRulesTest is Test {
 
     function setUp() public {
         vm.warp(1_700_000_000);
+        // The shipping SeasonArc, placed before any prank: placing it is a call, and a prank or
+        // expected revert set for a deploy would otherwise land on it.
+        SeasonArcCopy.place();
         usdc = new MockUSDC();
         feed = new MockFeed("ETH / USD");
         seq = new MockSequencer();

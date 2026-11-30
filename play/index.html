@@ -94,6 +94,10 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}
 td.mono{font-family:var(--mono)}
 tr.mine td{color:var(--pick)}
 tr.win td{color:var(--gold)}
+.draws td,.draws th{vertical-align:top}
+.draws .small{font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
+.draws .up{color:var(--up);font-size:10px} .draws .down{color:var(--down);font-size:10px}
+.draws td.l,.draws th.l{text-align:left}
 .section{margin-top:16px}
 .section h3{margin:0 0 10px;font:600 16px var(--display)}
 .headrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
@@ -155,7 +159,7 @@ code{font-family:var(--mono);font-size:.92em}
       </div>
       <div class="row"><button class="btn go" type="button" id="pFree" hidden>Claim my free ticket at this price</button><button class="btn" type="button" id="pChange" hidden>Change my ticket to this price</button></div>
       <label class="check" for="pFromWin"><input type="checkbox" id="pFromWin"> Pay from my winnings when they cover it</label>
-      <div class="msg" id="pMsg" hidden></div>
+      <div class="msg" id="pMsg" role="status" hidden></div>
     </div>
 
     <div class="card drawcard">
@@ -200,9 +204,13 @@ code{font-family:var(--mono);font-size:.92em}
 
 <!-- ───────────────────────── WALLET ───────────────────────── -->
 <section id="wallet" hidden>
+  <div class="card section" id="wBanner" style="border-color:var(--gold);margin-top:16px">
+    <h3 id="wBannerTitle" style="margin:0 0 6px"></h3>
+    <p class="note" id="wBannerText" style="margin:0"></p>
+  </div>
   <div class="setup">
     <label for="wGame">BullsTF contract on Base Sepolia<input type="text" id="wGame" placeholder="0x... (the address the deploy printed)" spellcheck="false" autocomplete="off"></label>
-    <label for="wUsdc">USDC the game takes<input type="text" id="wUsdc" value="0x036CbD53842c5426634e7929541eC2318f3dCF7e" spellcheck="false" autocomplete="off"></label>
+    <label for="wUsdc">Test dollars the game takes<input type="text" id="wUsdc" value="" spellcheck="false" autocomplete="off"></label>
     <button class="btn go" type="button" id="wConnect">Connect wallet</button>
   </div>
   <div class="status" id="wStatus">Not connected.</div>
@@ -229,7 +237,7 @@ code{font-family:var(--mono);font-size:.92em}
       <div class="row" style="margin-top:12px"><button class="btn go" type="button" id="wFree" hidden>Claim free tickets</button></div>
       <p class="note" style="margin-top:8px"><b>Free tickets</b> come once you have played enough draws: each draw you buy into, claim up to your usual buy at the price in the box. <b>Change your mind</b> once per ticket before picks close: set the new price, then press Change under Your tickets (it joins the back of that price's queue).</p>
       <label class="check" for="wFromWin"><input type="checkbox" id="wFromWin"> Pay from my winnings when they cover it</label>
-      <div class="msg" id="wMsg" hidden></div>
+      <div class="msg" id="wMsg" role="status" hidden></div>
     </div>
 
     <div class="card drawcard">
@@ -250,10 +258,15 @@ code{font-family:var(--mono);font-size:.92em}
     </div>
   </div>
 
+  <div class="card section" id="wSeasonCard" hidden>
+    <h3>Your season</h3>
+    <div class="tiles" id="wSeason"></div>
+  </div>
+
   <div class="card section">
     <h3>Draws</h3>
-    <div class="tablewrap"><table id="wDraws"></table></div>
-    <p class="note" style="margin-top:8px">The crowd's middle prediction shows once a draw has settled.</p>
+    <div class="tablewrap" style="max-height:480px;overflow-y:auto"><table id="wDraws" class="draws"></table></div>
+    <p class="note" id="wDrawsNote" style="margin-top:8px">Every draw of the season, read from the game's records once connected.</p>
   </div>
 
   <div class="card section">
@@ -799,6 +812,9 @@ const GAME_ABI = [
   "function settleDraw(uint80 roundId)", "function continueSettle()", "function settleTickets(uint256[] ids)", "function claimPrize()",
   "function closeStalledGame()", "function claimSweep()",
   "event TicketBought(uint256 indexed ticket, address indexed player, uint256 indexed epoch, uint256 prediction, uint256 price, bool fromWinnings)",
+  "event DrawSized(uint256 indexed epoch, uint256 indexed draw, uint80 roundId, uint256 price, uint256 amount, uint8 bind)",
+  "event DrawResolved(uint256 indexed epoch, uint256 indexed draw, uint256[3] perHead, uint256[3] winners)",
+  "event DrawCancelled(uint256 indexed epoch, uint256 indexed draw, uint256 tickets, uint256 refunded)",
   "error WrongPhase()", "error TooEarly()", "error PicksClosed()", "error GameStalled()", "error FieldFull()", "error WalletLimit()", "error BadPrediction()",
   "error BadRound()", "error SequencerNotReady()", "error InsufficientBalance()", "error NothingToClaim()", "error AlreadyClaimed()",
   "error DrawNotResolved()", "error StillSettleable()"
@@ -821,10 +837,27 @@ const FRIENDLY = {
 };
 const PHASE = ["Not started", "Open", "Settling", "Over"], STATUS = ["-", "open", "settled", "refunded"];
 const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed: null, k: null, st: null, timer: null, tick: null,
-  logs: [], logTo: -1, deploy: null, tierCache: new Map(), epochCache: new Map(), board: "won", running: null, again: false };
+  logs: [], logTo: -1, deploy: null, tierCache: new Map(), epochCache: new Map(), board: "won", running: null, again: false,
+  sized: new Map(), resolved: new Map(), cancelled: new Map(), potAfter: new Map() };
 makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
-$("wGame").value = load("bulls.game") || "";
-const savedUsdc = load("bulls.usdc"); if(savedUsdc) $("wUsdc").value = savedUsdc;
+// The test season this page points at. Change these lines when a new season is deployed.
+const SEASON = { name: "Check season (0.4.2): draws settled by Chainlink's CRE simulator",
+  game: "0xf6184c64c3d7a12FAed175e69E6DCF56CBc7Ab24", token: "0x0966A4500b5379253874B84CE1310e10089EA7cC",
+  firstSlot: 1796044200, draws: 6, interval: 1800, cutoff: 300, ticket: "$1" };
+function ukTime(t, withDay){ return new Date(t * 1000).toLocaleString("en-GB", Object.assign({ timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }, withDay ? { weekday: "short", day: "numeric", month: "short" } : {})); }
+function renderBanner(){
+  const S = SEASON, last = S.firstSlot + (S.draws - 1) * S.interval, now = Math.floor(Date.now() / 1000);
+  const every = S.interval % 3600 ? `${S.interval / 60} minutes` : `${S.interval / 3600} hour${S.interval === 3600 ? "" : "s"}`;
+  $("wBannerTitle").textContent = "Base Sepolia test: " + S.name;
+  const shape = `A fast run of the game on a test network with test money: ${S.draws} draws, one every ${every}, instead of the real season's 30 draws every 72 hours. ${S.ticket} a ticket. Picks close ${S.cutoff / 60} minutes before each draw.`;
+  const when = now > last + S.interval
+    ? ` This season has finished: draw 1 was due at <strong>${ukTime(S.firstSlot, true)}</strong> and the last (${S.draws}) at <strong>${ukTime(last, true)}</strong>. Connect to read its draws; buying is closed.`
+    : ` Draw 1 is due at <strong>${ukTime(S.firstSlot, true)}</strong>; if every draw runs, the last (${S.draws}) is due about <strong>${ukTime(last, true)}</strong>. A refunded draw (too few tickets) runs again and moves the rest back ${every}.`;
+  $("wBannerText").innerHTML = shape + when + " UK time. A draw settles on the first Chainlink ETH / USD price at or after its time, so it can land a few minutes late.";
+}
+renderBanner();
+$("wGame").value = SEASON.game || load("bulls.game") || "";
+$("wUsdc").value = SEASON.token || load("bulls.usdc") || "";
 
 // The wallet library, pinned to one exact file: the browser refuses it unless its hash matches, so
 // a changed copy on the server cannot change what the wallet is asked to sign. The hash is of
@@ -841,7 +874,15 @@ function loadEthers(){
     document.head.appendChild(s);
   });
 }
-function wlog(t){ const el = $("wLog"); const line = new Date().toLocaleTimeString("en-GB") + "  " + t; el.textContent = el.textContent === "Nothing yet." ? line : line + "\n" + el.textContent; }
+// Basescan links, so anyone can check what the page shows against the chain itself.
+const EXPLORER = "https://sepolia.basescan.org";
+function scanLink(kind, id, text){ const a = document.createElement("a"); a.href = EXPLORER + "/" + kind + "/" + id; a.target = "_blank"; a.rel = "noopener"; a.textContent = text || id; return a; }
+function wlog(t, link){
+  const el = $("wLog"); if(el.textContent === "Nothing yet.") el.textContent = "";
+  const line = document.createElement("div"); line.textContent = new Date().toLocaleTimeString("en-GB") + "  " + t;
+  if(link){ line.append(" "); line.append(link); }
+  el.prepend(line);
+}
 const usdcN = x => Number(x) / 1e6;
 function feedUsd(answer){ return Number(answer) / 10 ** W.k.dec; }
 function stepsUsd(steps){ return Number(BigInt(steps) * W.k.step) / 10 ** W.k.dec; }
@@ -927,11 +968,18 @@ async function syncLogs(){
   let from = W.logTo >= 0 ? W.logTo + 1 : await deployBlock();
   const start = from;
   let span = W.logSpan || 2000, n = 0;
+  const LOG_TOPICS = ["TicketBought", "DrawSized", "DrawResolved", "DrawCancelled"].map(x => W.game.interface.getEvent(x).topicHash);
   while(from <= latest){
     const to = Math.min(latest, from + span - 1);
     try{
-      const got = await W.game.queryFilter(W.game.filters.TicketBought(), from, to);
-      for(const l of got) W.logs.push({ id: l.args.ticket, player: l.args.player.toLowerCase(), epoch: Number(l.args.epoch), pred: l.args.prediction, price: l.args.price });
+      const got = await W.provider.getLogs({ address: W.game.target, fromBlock: from, toBlock: to, topics: [LOG_TOPICS] });
+      for(const raw of got){
+        const l = W.game.interface.parseLog(raw); if(!l) continue; const a = l.args, ep = Number(a.epoch);
+        if(l.name === "TicketBought") W.logs.push({ id: a.ticket, player: a.player.toLowerCase(), epoch: ep, pred: a.prediction, price: a.price });
+        else if(l.name === "DrawSized") W.sized.set(ep, { amount: a.amount, bind: Number(a.bind) });
+        else if(l.name === "DrawResolved") W.resolved.set(ep, { perHead: a.perHead.map(x => x), winners: a.winners.map(x => x), block: raw.blockNumber });
+        else if(l.name === "DrawCancelled") W.cancelled.set(ep, { tickets: Number(a.tickets), block: raw.blockNumber });
+      }
       W.logTo = to; from = to + 1; W.logSpan = span;
       if(latest - start > 5000 && ++n % 10 === 0){
         $("wStatus").textContent = `Reading the game's tickets: ${Math.round((to - start) / (latest - start) * 100)}% (first visit takes a minute or two; later visits remember).`;
@@ -941,19 +989,34 @@ async function syncLogs(){
   }
   saveLogs();
 }
-// Remembers the tickets read so far in this browser, so a reload does not read them all again.
+// Remembers the records read so far in this browser, so a reload does not read them all again.
+const big = v => String(v), bigs = a => a.map(String), unbig = a => a.map(x => BigInt(x));
 function saveLogs(){
   try{
-    localStorage.setItem("bulls.logs." + W.game.target.toLowerCase(), JSON.stringify({ to: W.logTo, span: W.logSpan,
-      logs: W.logs.map(l => [String(l.id), l.player, l.epoch, String(l.pred), String(l.price)]) }));
+    localStorage.setItem("bulls.logs2." + W.game.target.toLowerCase(), JSON.stringify({ to: W.logTo, span: W.logSpan,
+      logs: W.logs.map(l => [String(l.id), l.player, l.epoch, String(l.pred), String(l.price)]),
+      sized: [...W.sized].map(([e, v]) => [e, big(v.amount), v.bind]),
+      resolved: [...W.resolved].map(([e, v]) => [e, bigs(v.perHead), bigs(v.winners), v.block]),
+      cancelled: [...W.cancelled].map(([e, v]) => [e, v.tickets, v.block]),
+      potAfter: [...W.potAfter].map(([e, v]) => [e, big(v)]) }));
   }catch(e){}
 }
 function loadLogs(addr){
+  W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map(); W.potAfter = new Map();
   try{
-    const j = JSON.parse(localStorage.getItem("bulls.logs." + addr.toLowerCase()) || "null"); if(!j) return;
+    const j = JSON.parse(localStorage.getItem("bulls.logs2." + addr.toLowerCase()) || "null"); if(!j) return;
     W.logs = j.logs.map(a => ({ id: BigInt(a[0]), player: a[1], epoch: a[2], pred: BigInt(a[3]), price: BigInt(a[4]) }));
+    for(const [e, a, b] of j.sized) W.sized.set(e, { amount: BigInt(a), bind: b });
+    for(const [e, h, w, bl] of j.resolved) W.resolved.set(e, { perHead: unbig(h), winners: unbig(w), block: bl });
+    for(const [e, t, bl] of j.cancelled) W.cancelled.set(e, { tickets: t, block: bl });
+    for(const [e, v] of j.potAfter) W.potAfter.set(e, BigInt(v));
     W.logTo = j.to; W.logSpan = j.span;
-  }catch(e){ W.logs = []; W.logTo = -1; }
+  }catch(e){ W.logs = []; W.logTo = -1; W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map(); W.potAfter = new Map(); }
+}
+// The prize pot just after a draw settled: the game's own prizePot, read at that block.
+async function potAfter(ep, block){
+  if(W.potAfter.has(ep)) return W.potAfter.get(ep);
+  try{ const v = await W.game.prizePot({ blockTag: block }); W.potAfter.set(ep, v); return v; }catch(e){ return null; }
 }
 async function epoch(id, fresh){
   if(!fresh && W.epochCache.has(id)) return W.epochCache.get(id);
@@ -1078,7 +1141,8 @@ function renderW(){
     ["Your USDC", money(usdcN(st.bal)), `${nf(Number(pl.drawsPlayed))} draw${Number(pl.drawsPlayed) === 1 ? "" : "s"} played` + (k.freeFrom ? ` · free tickets from ${k.freeFrom}` : ""), ""]
   ]);
   renderClock();
-  $("wStatus").textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game ${W.game.target.slice(0, 8)}...`;
+  const statusEl = $("wStatus"); statusEl.textContent = `Connected ${W.me.slice(0, 6)}...${W.me.slice(-4)} on Base Sepolia. Game `;
+  statusEl.append(scanLink("address", W.game.target, W.game.target.slice(0, 8) + "...")); statusEl.append(" (on Basescan)");
   if(!$("wGuess").value && st.latest) $("wGuess").value = fmtPick(Math.round(feedUsd(st.latest.answer) * 100));
   hintW();
   const canBuy = open && inThis < Number(k.perWallet);
@@ -1228,25 +1292,49 @@ function wireCross(svg){
 }
 function creditable(){ return (W.mine || []).filter(r => !r.settled && (r.status === 3 || (r.status === 2 && r.tier < 3))).map(r => r.id); }
 async function renderDraws(){
-  const st = W.st, out = []; W.lastSettled = null;
-  const from = Math.max(1, st.epoch - 29);
-  for(let id = st.epoch; id >= from; id--){
-    const e = await epoch(id, id === st.epoch);
+  const st = W.st, rows = []; W.lastSettled = null;
+  const me = W.me.toLowerCase(), from = Math.max(1, st.epoch - 59);
+  const usd = v => "$" + (Number(v) / 1e6).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Compared to the cent, as shown: a change under a cent gets no arrow.
+  const arrow = (now, was) => { if(was === undefined || was === null) return ""; const a = BigInt(now) / 10000n, w = BigInt(was) / 10000n;
+    return a > w ? ' <span class="up">▲</span>' : a < w ? ' <span class="down">▼</span>' : ""; };
+  const RULE = ["opening share", "the arc", "sustained", "pot empty", "closing draw"];
+  const paidIn = r => r.perHead.reduce((a, x, k) => a + x * r.winners[k], 0n);
+  // Oldest first, so each draw can be compared with the paid draw before it; shown newest first.
+  let prev = null, prevPot = undefined, prevAmt = undefined;
+  for(let id = from; id <= st.epoch; id++){
+    const e = await epoch(id, id === st.epoch), res = W.resolved.get(id), can = W.cancelled.get(id), sz = W.sized.get(id);
     const preds = W.logs.filter(l => l.epoch === id).map(l => stepsUsd(l.pred));
     const mine = (W.mine || []).filter(r => r.epoch === id);
-    let crowd = "-", best = "-";
+    let status = STATUS[e.status] || "-";
+    if(e.status === 1){ const now = chainNow(); status = id === st.epoch && now < st.closeAt ? "picks open" : now < e.slot ? "picks closed" : "due to settle"; }
+    if(e.status === 2) status = "paid";
+    if(e.status === 3) status = `refunded<br><span class="small">${can ? `${nf(can.tickets)} tickets, ${nf(Number(W.k.minField))} needed` : "too few tickets"}</span>`;
+    let best = "-";
     if(e.status === 2){
-      if(!W.lastSettled) W.lastSettled = { draw: e.draw, price: e.price, slot: e.slot, epoch: id, preds };
-      const p = feedUsd(e.price), m = median(preds);
-      crowd = `${px(m)} <span class="note">(${px(Math.abs(m - p))} off)</span>`;
-      if(mine.length){ const b = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(b.pred) - p))} off` + (b.tier < 3 ? " · " + TIERS[b.tier].toLowerCase() : ""); }
-    }
-    const t = e.perHead;
-    out.push(`<tr><td>${e.draw}</td><td>${STATUS[e.status] || "-"}</td><td>${new Date(e.slot * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</td><td>${nf(e.sold)}${e.free ? ` <span class="note">(${nf(e.free)} free)</span>` : ""}</td>`
-      + `<td class="mono">${e.status === 2 ? px(feedUsd(e.price)) : "-"}</td><td>${crowd}</td>`
-      + `<td>${e.status === 2 ? `${money(usdcN(t[0]))} · ${money(usdcN(t[1]))} · ${money(usdcN(t[2]))}` : "-"}</td><td>${best}</td></tr>`);
+      W.lastSettled = { draw: e.draw, price: e.price, slot: e.slot, epoch: id, preds };
+      if(mine.length){ const p = feedUsd(e.price), bb = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(bb.pred) - p))} off` + (bb.tier < 3 ? " · " + TIERS[bb.tier].toLowerCase() : ""); }
+    } else if(mine.length) best = e.status === 3 ? "refunded" : `${mine.length} ticket${mine.length > 1 ? "s" : ""} in`;
+    const tierCell = k => { if(!res) return `<td class="tier">-</td>`;
+      const pool = res.perHead[k] * res.winners[k];
+      return `<td><b>${usd(pool)}</b>${arrow(pool, prev ? prev.perHead[k] * prev.winners[k] : undefined)}<br><span class="small">${nf(Number(res.winners[k]))} × ${usd(res.perHead[k])}${arrow(res.perHead[k], prev ? prev.perHead[k] : undefined)}</span></td>`; };
+    const total = res ? paidIn(res) : null;
+    const saCell = sz ? `<b>${usd(sz.amount)}</b>${arrow(sz.amount, prevAmt)}<br><span class="small">${RULE[sz.bind] || "-"}</span>` : "-";
+    const blk = res ? res.block : can ? can.block : null, pa = blk ? await potAfter(id, blk) : null;
+    const potCell = pa !== null ? `<b>${usd(pa)}</b>${arrow(pa, prevPot)}` : (e.status === 1 ? `<span class="small">${usd(st.pot)} now</span>` : "-");
+    rows.push(`<tr class="${mine.length ? "mine" : ""}"><td>${e.draw}</td><td class="l">${status}</td><td class="l">${e.slot ? ukTime(e.slot, true) : "-"}</td>`
+      + `<td>${nf(e.sold)}${e.free ? `<br><span class="small">${nf(e.free)} free</span>` : ""}</td><td>${e.status === 2 ? px(feedUsd(e.price)) : "-"}</td>`
+      + `${tierCell(0)}${tierCell(1)}${tierCell(2)}<td>${total !== null ? `<b>${usd(total)}</b>${arrow(total, prev ? paidIn(prev) : undefined)}` : "-"}</td>`
+      + `<td>${saCell}</td><td>${potCell}</td><td>${best}</td></tr>`);
+    if(res){ prev = res; if(sz) prevAmt = sz.amount; }
+    if(pa !== null) prevPot = pa;
   }
-  $("wDraws").innerHTML = `<thead><tr><th>Draw</th><th>Status</th><th>Draw time</th><th>Tickets</th><th>Price at the draw</th><th>Crowd's middle prediction</th><th>Each: top · middle · bottom</th><th>Your best</th></tr></thead><tbody>${out.join("") || `<tr><td colspan="8" style="text-align:left;color:var(--muted)">No draws yet.</td></tr>`}</tbody>`;
+  saveLogs();
+  $("wDraws").innerHTML = `<thead><tr><th>Draw</th><th class="l">Status</th><th class="l">Draw time (UK)</th><th>Tickets</th><th>Price at the draw</th>`
+    + `<th>Top tier<br><span class="small">pool · winners × each</span></th><th>Middle tier<br><span class="small">pool · winners × each</span></th><th>Bottom tier<br><span class="small">pool · winners × each</span></th>`
+    + `<th>Paid in all</th><th>SeasonArc gave<br><span class="small">and the rule that set it</span></th><th>Prize pot<br><span class="small">after the draw, carried forward</span></th><th>Your best</th></tr></thead>`
+    + `<tbody>${rows.reverse().join("") || `<tr><td colspan="12" class="l" style="color:var(--muted)">No draws yet.</td></tr>`}</tbody>`;
+  $("wDrawsNote").textContent = "SeasonArc gave is what it sized the draw at; paid in all is that less the 10% that goes back to the pot and the cents the per-winner split leaves over. The pot is the game's own figure, read just after each draw settled. The arrows compare each figure with the paid draw before. A refunded draw runs again under the same number, so a number can appear twice.";
   const ls = W.lastSettled, box = $("wCrowdBox");
   if(ls && ls.preds.length){
     const p = feedUsd(ls.price), m = median(ls.preds), md = Math.abs(m - p);
@@ -1254,6 +1342,26 @@ async function renderDraws(){
     box.hidden = false;
     box.innerHTML = `<div><div class="k">The crowd's middle prediction</div><div class="v">${px(m)}</div></div><div><div class="k">It was off by</div><div class="v">${px(md)}</div></div><div><div class="k">As a ticket it would rank</div><div class="v">${nf(better + 1)} of ${nf(ls.preds.length)}</div></div>`;
   } else box.hidden = true;
+  renderSeasonW();
+}
+// This wallet's season so far, from its own tickets.
+function renderSeasonW(){
+  $("wSeasonCard").hidden = !W.me; if(!W.me) return;
+  const mine = W.mine || [], pl = W.st.pl;
+  const paid = mine.filter(r => r.status === 2), refd = mine.filter(r => r.status === 3), open = mine.filter(r => r.status === 1);
+  const spent = paid.reduce((a, r) => a + BigInt(r.price), 0n), won = paid.reduce((a, r) => a + (r.tier < 3 ? BigInt(r.prize) : 0n), 0n);
+  const refunds = refd.reduce((a, r) => a + BigInt(r.price), 0n), wins = paid.filter(r => r.tier < 3).length;
+  const draws = new Set(paid.map(r => r.epoch)).size, gate = W.k.freeFrom;
+  // Draws played before the open one: the count the free-ticket rule uses.
+  const played = Number(pl.drawsPlayed) - (Number(pl.lastEpoch) === W.st.epoch && Number(pl.drawsPlayed) > 0 ? 1 : 0);
+  const u = v => money(usdcN(v));
+  $("wSeason").innerHTML = tilesHTML([
+    ["Spent", u(spent), paid.length ? `${paid.length} ticket${paid.length === 1 ? "" : "s"} in paid draws` : "no paid draws yet", ""],
+    ["Winnings", u(won), wins ? `${wins} winning ticket${wins === 1 ? "" : "s"}` : "no prizes yet", "pick"],
+    ["Refunds", u(refunds), "tickets in refunded draws, paid back", ""],
+    ["Draws played", String(draws), open.length ? `${open.length} ticket${open.length === 1 ? "" : "s"} in the open draw` : "paid draws with your tickets", ""],
+    ["Free tickets", gate > 0 ? (played >= gate ? "on" : `${played} of ${gate}`) : "-", gate > 0 ? (played >= gate ? "free tickets come with your buys" : "draws played before this one, towards free tickets") : "not on this season", ""]
+  ]);
 }
 async function renderBoardW(){
   // Winnings and accuracy for every wallet, from the records of settled draws.
@@ -1282,9 +1390,9 @@ async function send(label, fn){
     showMsg(m, label + ": confirm in your wallet.", "");
     const tx = await fn();
     showMsg(m, label + ": sent, waiting for it to land.", "");
-    wlog(label + " sent " + tx.hash);
+    wlog(label + " sent", scanLink("tx", tx.hash));
     await tx.wait();
-    showMsg(m, label + ": done.", "ok"); wlog(label + " done");
+    showMsg(m, label + ": done. ", "ok"); m.append(scanLink("tx", tx.hash, "See it on Basescan")); wlog(label + " done");
     await refresh(); return true;
   }catch(e){ const t = why(e); showMsg(m, label + ": " + t, "warn"); wlog(label + " failed: " + t); return false; }
 }

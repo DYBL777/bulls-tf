@@ -60,9 +60,17 @@ import {BullsTF} from "../../src/BullsTF.sol";
 contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
     enum Action { NONE, SETTLE, CONTINUE, CREDIT }
 
-    /// @notice Tickets looked at in one CREDIT report. At 100 the worst case (every ticket a
-    ///         winner) stays well inside the 10 million gas a CRE transaction may use.
+    /// @notice Tickets looked at in one CREDIT report, at most.
     uint256 public constant CREDIT_SCAN = 100;
+    /// @notice Gas the scan keeps back for the credit call itself, beside CREDIT_GAS_EACH for every
+    ///         ticket found. The scan stops early when less than SCAN_GAS_FLOOR plus
+    ///         CREDIT_GAS_EACH per ticket found is left, so a report credits what it found and the
+    ///         cursor still moves.
+    uint256 public constant SCAN_GAS_FLOOR = 300_000;
+    /// @notice Gas kept back for crediting each ticket the scan has found. Crediting a winner whose
+    ///         wallet has never been credited costs the most (its balance slot goes from zero),
+    ///         about 31,000 in our measurements.
+    uint256 public constant CREDIT_GAS_EACH = 40_000;
 
     BullsTF public immutable GAME;
     /// @notice The game's price feed, read from the game when this receiver is deployed (the
@@ -241,13 +249,14 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
         ids = new uint256[](CREDIT_SCAN);
         end = creditCursor;
         for (uint256 i; i < CREDIT_SCAN; i++) {
-            (address owner_, uint32 epoch, , bool settled, , ) = GAME.tickets(end);
+            if (i > 0 && gasleft() < SCAN_GAS_FLOOR + n * CREDIT_GAS_EACH) break;
+            (address owner_, uint32 epoch, , bool settled, , uint64 paid) = GAME.tickets(end);
             if (owner_ == address(0)) break;
             (, BullsTF.Status st, , , , ) = GAME.epochInfo(epoch);
             if (st != BullsTF.Status.RESOLVED && st != BullsTF.Status.REFUNDED) break;
             if (!settled) {
                 if (st == BullsTF.Status.REFUNDED) {
-                    ids[n++] = end;
+                    if (paid > 0) ids[n++] = end; // a free ticket is owed nothing back
                 } else {
                     (uint256 tier, ) = GAME.tierOf(end);
                     if (tier < 3) ids[n++] = end;

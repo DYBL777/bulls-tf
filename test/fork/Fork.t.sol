@@ -7,7 +7,8 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {BullsTF, IAggregatorBounds, IAggregatorProxy} from "../../src/BullsTF.sol";
 import {BullsSettings} from "../../script/BullsSettings.sol";
 import {BullsHarness} from "../Pinned.t.sol";
-import {DeployUnlinked} from "../Scripts.t.sol";
+import {Deploy} from "../../script/Deploy.s.sol";
+import {SeasonArcCopy} from "../../script/SeasonArcCopy.sol";
 
 /**
  * @notice Against the real chains. Each test reads its RPC URL from the environment
@@ -76,6 +77,7 @@ contract ForkTest is Test {
 
         // Real USDC through a real buy.
         address owner = makeAddr("owner");
+        SeasonArcCopy.place(); // before the prank: on a chain without it, placing is a call
         vm.prank(owner);
         BullsTF g = BullsSettings.deploy(p);
         vm.prank(owner);
@@ -90,11 +92,12 @@ contract ForkTest is Test {
         (, , bool ok) = g.solvency();
         assertTrue(ok);
 
-        // The deploy script's own checks of the feed and sequencer, made through the node
-        // (eth_call) as they are against a live chain, and the deployment that follows. The
-        // build and link checks are tested in Scripts.t.sol.
+        // The deploy script as it runs against a live chain: its feed and sequencer checks made
+        // through the node (eth_call), its build check, the deployment, and its link check against
+        // SeasonArc as the chain has it (Base Sepolia already holds the shipping copy; elsewhere
+        // the deploy above placed it).
         vm.setEnv("BENEFICIARY", vm.toString(makeAddr("beneficiary")));
-        BullsTF d = new DeployUnlinked().run();
+        BullsTF d = new Deploy().run();
         assertEq(address(d.PRICE_FEED()), p.priceFeed, "the script deployed the shipped feed");
     }
 

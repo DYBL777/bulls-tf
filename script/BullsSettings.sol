@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import {BullsTF} from "../src/BullsTF.sol";
+import {SeasonArcCopy} from "./SeasonArcCopy.sol";
 
 /**
  * @notice The shipped deployment settings, in one place. The deploy script reads them and the
@@ -211,7 +212,10 @@ library BullsSettings {
         }
     }
 
+    /// @notice Places the shipping SeasonArc if it is not there yet (SeasonArcCopy), then deploys
+    ///         the game, which is linked to it.
     function deploy(Params memory p) internal returns (BullsTF) {
+        SeasonArcCopy.place();
         return new BullsTF(
             p.usdc, p.priceFeed, p.sequencerFeed, p.beneficiary, p.ticketPrice, p.totalDraws,
             p.openingBps, p.maxField, p.minField, p.maxPerWallet, p.priceStep, p.maxPrediction,

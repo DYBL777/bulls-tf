@@ -5,18 +5,18 @@ import {Base} from "./Base.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 import {Deploy} from "../script/Deploy.s.sol";
+import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {Settle} from "../script/Settle.s.sol";
 import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 
-/// @notice The deploy script without its build and link checks. In a test, forge links the
-///         library at an address of its own choosing rather than where a broadcast places it, and
-///         the test build is not the clean build the script requires, so both checks are tested
-///         on their own below.
-contract DeployUnlinked is Deploy {
-    function _checkLink(address) internal view override {}
-    function _checkBuild() internal view override {}
-    function checkLink(address game) external view { super._checkLink(game); }
-    function checkBuild() external view { super._checkBuild(); }
+/// @notice The deploy script with its build and link checks callable on their own.
+contract PlaceExposed {
+    function place() external { SeasonArcCopy.place(); }
+}
+
+contract DeployExposed is Deploy {
+    function checkLink(address game) external view { _checkLink(game); }
+    function checkBuild() external { _checkBuild(); }
 }
 
 /// @notice The deploy script deploys the shipped settings and checks the feed it is given; the
@@ -45,7 +45,7 @@ contract ScriptsTest is Base {
         vm.chainId(8453);
         vm.setEnv("BENEFICIARY", vm.toString(beneficiary));
         _mockFeeds(BullsSettings.BASE_ETH_USD, "ETH / USD", BullsSettings.BASE_SEQUENCER);
-        BullsTF d = new DeployUnlinked().run();
+        BullsTF d = new DeployExposed().run();
         assertEq(address(d.PRICE_FEED()), BullsSettings.BASE_ETH_USD);
         assertEq(d.SEQUENCER_FEED(), BullsSettings.BASE_SEQUENCER);
         assertEq(d.PRICE_STEP(), 1e6);
@@ -61,7 +61,7 @@ contract ScriptsTest is Base {
         vm.chainId(42161);
         vm.setEnv("BENEFICIARY", vm.toString(beneficiary));
         _mockFeeds(BullsSettings.ARB_BTC_USD, "BTC / USD", BullsSettings.ARB_SEQUENCER);
-        BullsTF d = new DeployUnlinked().run();
+        BullsTF d = new DeployExposed().run();
         assertEq(address(d.PRICE_FEED()), BullsSettings.ARB_BTC_USD);
         assertEq(d.PRICE_STEP(), 1e8);
     }
@@ -73,7 +73,7 @@ contract ScriptsTest is Base {
             abi.encodeWithSelector(AggregatorV3Interface.description.selector), abi.encode("ETH / USD"));
         vm.mockCall(BullsSettings.BASE_SEPOLIA_ETH_USD,
             abi.encodeWithSelector(AggregatorV3Interface.decimals.selector), abi.encode(uint8(8)));
-        BullsTF d = new DeployUnlinked().run();
+        BullsTF d = new DeployExposed().run();
         assertEq(address(d.PRICE_FEED()), BullsSettings.BASE_SEPOLIA_ETH_USD);
         assertEq(d.SEQUENCER_FEED(), address(0));
         assertEq(d.MIN_FIELD(), 50);
@@ -86,7 +86,7 @@ contract ScriptsTest is Base {
         vm.setEnv("BENEFICIARY", vm.toString(beneficiary));
         vm.chainId(8453);
         _mockFeeds(BullsSettings.BASE_ETH_USD, "BTC / USD", BullsSettings.BASE_SEQUENCER);
-        Deploy d = new DeployUnlinked();
+        Deploy d = new DeployExposed();
         vm.expectRevert("Deploy: wrong feed");
         d.run();
         vm.chainId(1);
@@ -100,7 +100,7 @@ contract ScriptsTest is Base {
         _mockFeeds(BullsSettings.BASE_ETH_USD, "ETH / USD", BullsSettings.BASE_SEQUENCER);
         vm.mockCall(BullsSettings.BASE_ETH_USD,
             abi.encodeWithSelector(AggregatorV3Interface.decimals.selector), abi.encode(uint8(18)));
-        Deploy d = new DeployUnlinked();
+        Deploy d = new DeployExposed();
         vm.expectRevert("Deploy: feed decimals");
         d.run();
         vm.mockCall(BullsSettings.BASE_ETH_USD,
@@ -124,7 +124,7 @@ contract ScriptsTest is Base {
     }
 
     function test_theRecordedSeasonArcCarriesThePinnedInstructions() public {
-        DeployUnlinked d = new DeployUnlinked();
+        DeployExposed d = new DeployExposed();
         bytes memory code = _shippedArc();
         assertEq(code.length, 1_310);
         assertEq(d.instructionHash(code), d.SEASON_ARC_INSTRUCTIONS());
@@ -133,7 +133,7 @@ contract ScriptsTest is Base {
     }
 
     function test_thePinIgnoresTheMetadataTrailerButNotOneInstruction() public {
-        DeployUnlinked d = new DeployUnlinked();
+        DeployExposed d = new DeployExposed();
         bytes memory code = _shippedArc();
         uint256 n = code.length;
         // A byte inside the trailer (it holds the source's metadata hash): same instructions.
@@ -148,20 +148,19 @@ contract ScriptsTest is Base {
     }
 
     function test_theLinkCheckFindsALinkAndRefusesAMissingOrWrongOne() public {
-        DeployUnlinked d = new DeployUnlinked();
+        DeployExposed d = new DeployExposed();
         address a = address(0x1234567890AbcdEF1234567890aBcdef12345678);
         bytes memory code = abi.encodePacked(hex"6080", a, hex"00");
         assertTrue(d.links(code, a));
         assertFalse(d.links(code, address(0xdead)));
 
-        // Some forge versions place the library at this address during a test and some do not,
-        // so the test sets the address up itself for each case.
-        address arc = d.seasonArcAddress();
+        // The suite's own deploys place the copy there; the test sets the address up for each case.
+        address arc = SeasonArcCopy.ADDRESS;
         address game = address(0x6A3E);
         bytes memory shipped = _shippedArc();
 
         vm.etch(arc, "");
-        vm.expectRevert("Deploy: SeasonArc is not where this build places it");
+        vm.expectRevert("Deploy: SeasonArc is not at its address");
         d.checkLink(game);
 
         vm.etch(arc, _flip(shipped, 100));
@@ -170,7 +169,7 @@ contract ScriptsTest is Base {
 
         vm.etch(arc, shipped);
         vm.etch(game, hex"6080");
-        vm.expectRevert("Deploy: the game is not linked to this build's SeasonArc");
+        vm.expectRevert("Deploy: the game is not linked to the shipping SeasonArc");
         d.checkLink(game);
 
         vm.etch(game, abi.encodePacked(hex"6080", arc, hex"00"));
@@ -180,32 +179,42 @@ contract ScriptsTest is Base {
         d.checkLink(game);
     }
 
-    /// @dev Under the shipping settings the build carries the pin, and deploying it puts the same
-    ///      code on chain; under the test profile (optimizer off) the build differs and the script
-    ///      refuses it before sending anything. Other profiles change the compiler settings for
-    ///      their own purposes and skip.
-    function test_theDeployAcceptsTheShippingBuildOfSeasonArcAndRefusesAnother() public {
-        DeployUnlinked d = new DeployUnlinked();
-        string memory profile = vm.envOr("FOUNDRY_PROFILE", string("default"));
-        if (keccak256(bytes(profile)) == keccak256("default")) {
-            assertEq(d.seasonArcInstructions(), d.SEASON_ARC_INSTRUCTIONS());
-            d.checkBuild();
-            // With forge's own remappings off, the whole build is the same on any machine: the
-            // recorded copy, trailer included, at the address OPERATIONS gives.
-            assertEq(vm.getDeployedCode("SeasonArc.sol:SeasonArc"), _shippedArc(), "the recorded copy");
-            assertEq(d.seasonArcAddress(), 0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1);
-            bytes memory init = vm.getCode("SeasonArc.sol:SeasonArc");
-            address placed;
-            assembly ("memory-safe") { placed := create(0, add(init, 32), mload(init)) }
-            assertEq(placed.code, vm.getDeployedCode("SeasonArc.sol:SeasonArc"), "on chain as compiled");
-            assertEq(d.instructionHash(placed.code), d.SEASON_ARC_INSTRUCTIONS());
-        } else if (keccak256(bytes(profile)) == keccak256("test")) {
-            assertTrue(d.seasonArcInstructions() != d.SEASON_ARC_INSTRUCTIONS(), "optimizer off");
-            vm.expectRevert("Deploy: SeasonArc's instructions are not the pinned ones; build with the shipping settings");
-            d.checkBuild();
-        } else {
-            vm.skip(true);
-        }
+    /// @dev Code already at SeasonArc's address is checked before anything is sent: different
+    ///      instructions there are refused by the build check, and the shipping build passes.
+    function test_theBuildCheckRefusesOtherCodeAlreadyAtTheAddress() public {
+        DeployExposed d = new DeployExposed();
+        bytes memory shipped = _shippedArc();
+        vm.etch(SeasonArcCopy.ADDRESS, _flip(shipped, 100));
+        vm.expectRevert("Deploy: the code already at SeasonArc's address is not the shipping build");
+        d.checkBuild();
+        vm.etch(SeasonArcCopy.ADDRESS, shipped);
+        d.checkBuild();
+    }
+
+    /// @dev On a chain without the deterministic deployer, placing the recorded copy fails loudly
+    ///      instead of leaving the game linked to an empty address.
+    function test_placingFailsWithoutTheDeterministicDeployer() public {
+        PlaceExposed p = new PlaceExposed();
+        vm.etch(SeasonArcCopy.ADDRESS, "");
+        vm.etch(0x4e59b44847b379578588920cA78FbF26c0B4956C, "");
+        vm.expectRevert("SeasonArcCopy: not placed");
+        p.place();
+    }
+
+    /// @dev The game is linked to the shipping SeasonArc's address under every profile, the
+    ///      recorded creation code lands there and carries the pinned instructions, and what the
+    ///      suite's deploys placed there is the recorded runtime, trailer included, so the code
+    ///      tested is the code shipped. The compiled SeasonArc is not used, whatever it compiles to.
+    function test_theGameRunsTheRecordedSeasonArcUnderEveryProfile() public {
+        DeployExposed d = new DeployExposed();
+        d.checkBuild();
+        assertEq(d.seasonArcAddress(), 0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1);
+        assertEq(SeasonArcCopy.ADDRESS.code, _shippedArc(), "the recorded copy, placed");
+        assertEq(keccak256(SeasonArcCopy.ADDRESS.code), 0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7);
+        d.checkLink(address(g));
+        // Placing again is a no-op.
+        BullsTF second = BullsSettings.deploy(BullsSettings.ethBaseSepoliaDemo(address(0xBEEF)));
+        d.checkLink(address(second));
     }
 
     /// @dev A feed upgrade between slot and settlement: the search finds the new phase's first
@@ -282,5 +291,36 @@ contract ScriptsTest is Base {
         s.settle();
         s.settleWith(1);
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED));
+    }
+
+    function test_theKeeperPassesOverARefundedDrawsFreeTickets() public {
+        vm.setEnv("GAME", vm.toString(address(g)));
+        Settle s = new Settle();
+        _start();
+        for (uint256 d; d < 11; d++) {
+            for (uint256 i; i < 100; i++) _buy(i, 300_000 + ((i * 7 + d) % 60));
+            _settleAt(P0);
+        }
+        uint256 firstPaid = g.ticketCount() + 1;
+        for (uint256 i; i < 60; i++) _buy(i, 300_000 + ((i * 7 + 99) % 60));
+        uint256 firstFree = g.ticketCount() + 1;
+        uint256[] memory one = new uint256[](1);
+        for (uint256 i; i < 60; i++) {
+            one[0] = 300_100 + i;
+            vm.prank(_wallet(i));
+            g.claimFreeTickets(one);
+        }
+        vm.warp(_slot());
+        s.settle();
+        s.credit(firstPaid, firstFree + 59);
+        for (uint256 id = firstPaid; id < firstFree; id++) {
+            (, , , bool settled, , ) = g.tickets(id);
+            assertTrue(settled, "a paid ticket is refunded");
+        }
+        for (uint256 id = firstFree; id < firstFree + 60; id++) {
+            (, , , bool settled, , ) = g.tickets(id);
+            assertFalse(settled, "a free ticket is passed over: it is owed nothing");
+        }
+        assertEq(g.refundsOwed(), 0);
     }
 }

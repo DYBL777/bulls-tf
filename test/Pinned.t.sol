@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
+import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {Base} from "./Base.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
@@ -79,6 +80,7 @@ contract PinnedTest is Base {
     function setUp() public override {
         super.setUp();
         BullsSettings.Params memory p = _params();
+        SeasonArcCopy.place();
         h = new BullsHarness(p);
         be = new BullsEthCrePinned();
     }
@@ -261,6 +263,7 @@ contract PinnedProxyTest is Base {
         proxy = new MockProxy(feed);
         BullsSettings.Params memory p = _params();
         p.priceFeed = address(proxy);
+        SeasonArcCopy.place();
         h = new BullsHarness(p);
     }
 

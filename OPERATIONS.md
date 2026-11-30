@@ -12,8 +12,8 @@ open to any address; the owner's key is needed only to start the game and to wit
 
 Tests and checks, from the repository root:
 
-    FOUNDRY_PROFILE=test forge test                               the suite, optimizer off (quicker to compile)
     forge test                                                    the suite on the shipping compiler settings
+    FOUNDRY_PROFILE=test forge test                               the suite, optimizer off; two gas-limit tests fail here (SECURITY.md)
     FOUNDRY_PROFILE=gas forge test -vv                            the gas figures in GAS.md
     FOUNDRY_PROFILE=gaslarge forge test -vv                       the field-cap figures in GAS.md
     FOUNDRY_PROFILE=fork forge test --match-path "test/fork/*"    against the real chains
@@ -28,9 +28,8 @@ figures and the mutation check run by hand. The `fragscan.py` line is a lint for
 cut in half by editing. On forge 1.8.1, run the suite
 with `--force` after editing `src/`: a test run after an edit inside a function body was seen to
 pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
-`--force`. Under the test profile the fork
-tests skip without RPC and the gas tests skip outside their own profiles, so the suite reports 195
-passed and 6 skipped under either profile.
+`--force`. Without RPC the fork tests skip, and the gas tests skip outside their own profiles,
+so under the default profile the suite reports 238 passed and 6 skipped.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
 `vm.lastCallGas` (used by the gas tests) is deprecated. Its replacement, `lastFrameGas`, is not in
@@ -116,7 +115,7 @@ does.
 
 **Settling takes a few calls at any size; crediting takes one report per 100 tickets.** Measured on
 the mocks (GAS.md, "Settling"), no settlement call in the fields from 10,000 to 1,111,110 went above
-3.6 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
+3.7 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
 ceiling), and the number of calls follows how thinly the crowd has spread itself, not the tickets
 sold. Crediting (`settleTickets`, which the keeper runs 100 tickets at a time) looks at every
 ticket, so it grows with the field. At the shipped CRE schedule, one report a run every 3 minutes:
@@ -136,6 +135,12 @@ at the shipped timings, which every row above meets. Crediting has no deadline: 
 their own tickets (`settleTickets` is open to anyone) and claim at any time. But crediting that
 outlasts a draw interval leaves a backlog that grows draw after draw, so it decides how large a cap
 a keeper's schedule can serve.
+
+**If crediting stops moving.** The CRE keeper credits in ticket order from its cursor
+(`creditCursor()` on the receiver). If the cursor stops advancing while winners are owed, anyone can
+credit tickets directly: `script/Settle.s.sol` credits a draw's winners in batches of 200, and
+`settleTickets` takes any list of ticket ids. Tickets credited this way are passed over when the
+cursor reaches them, so the keeper carries on from where it is once the cause is fixed.
 
 **The suggestion (not a rule of the contract):** a full draw at the cap should be credited within 70
 to 80% of a draw interval at the keeper's schedule, leaving 20 to 30% for settling, a missed run or
@@ -174,23 +179,24 @@ to make those three reads (`eth_call`) rather than making them in forge's local 
 follows this build's `evm_version` (paris), and some of Chainlink's current feed code uses newer
 instructions, which the local EVM refuses with `NotActivated` (Base's ETH/USD feed did in November
 2026). The game's own bytecode stays paris; only these reads leave the local EVM. SeasonArc is an
-external library: forge places it through the deterministic CREATE2 deployer in the same
-broadcast, and the script then checks that SeasonArc is at the address this build places it,
-that its code there carries the pinned instructions, and that the game is linked to it.
+external library, and the game is linked to one address for it (`libraries` in `foundry.toml`):
+`0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, where the shipping copy lands through the
+deterministic CREATE2 deployer with a zero salt. If the chain does not have it yet, the deploy
+places it in the same broadcast, from the creation code recorded in `script/SeasonArcCopy.sol`;
+the script then checks that SeasonArc's code there carries the pinned instructions and that the
+game is linked to it.
 
 The same SeasonArc source can compile to different code depending on what forge compiled with it:
-one earlier build of the whole tree gave a 1,464-byte copy, though from a wiped tree a full build
-gives the shipping 1,310 bytes. So the script pins SeasonArc's instructions: the hash of its code
-built with the shipping settings, with the compiler's metadata trailer left off
-(`SEASON_ARC_INSTRUCTIONS`, `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`).
-Any other build is refused before anything is sent. The trailer is left off because it records
-file paths and remappings, which can differ between machines and forge versions while the
-instructions do not; it also decides SeasonArc's address, so the address can differ too. Deploy
-after `forge clean` all the same, to rule out a stale build. A refusal means the compiler settings
-(the test profile, say, which turns the optimizer off) or the library's source differ from the
-shipping ones; build with the default profile from this repository. After updating to a version
-that changes `foundry.toml`, run `forge clean` before building: forge 1.5.1 was seen to keep a
-library's old build when only these settings changed.
+a change to the keeper receiver, which sorts before the library, turned the 1,310-byte build into
+a 1,464-byte one, from a wiped tree. So the compiled SeasonArc is not deployed. The deploy, and
+every test, place the recorded 1,310-byte copy (`script/SeasonArcCopy.sol`, through
+`BullsSettings.deploy`), so the code tested is the code shipped. The script pins that copy's
+instructions: the hash of its code with the compiler's metadata trailer left off
+(`SEASON_ARC_INSTRUCTIONS`, `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`),
+checked before anything is sent and again on the deployed copy. The trailer is left off because it
+records file paths and remappings, which can differ between machines and forge versions while the
+instructions do not. Keep the `libraries` line in `foundry.toml`: a build without it leaves the
+game unlinked, and the script refuses it.
 
     forge clean
     BENEFICIARY=0x... forge script script/Deploy.s.sol --rpc-url <rpc> --broadcast --verify
@@ -247,13 +253,12 @@ outside.
    two), hashes to `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`, the
    value the deploy script pins and the one SeasonArc's own README lists for 1.1.5 and 1.1.6
    ("Checking a linked copy", in
-   [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)). A build of this repository places SeasonArc at
-   `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1`, and the whole code's hash
+   [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)). A deployment from this repository links SeasonArc at
+   `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1` on every chain, and the whole code's hash
    (`cast codehash <address>`) is
-   `0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7`: `foundry.toml` turns off
-   forge's own remappings, so the metadata, and with it the address, does not depend on the
-   machine (two folders, forge 1.5.1 and 1.8.1, gave these). The library built in its own
-   repository records other paths, so it has the same instructions under another hash.
+   `0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7`, the recorded copy in
+   `script/SeasonArcCopy.sol`. The library built in its own repository records other paths, so it
+   has the same instructions under another hash.
 3. `PRICE_FEED`, `SEQUENCER_FEED` and the token match the addresses in `script/BullsSettings.sol`
    for that chain, and Chainlink's [price feed addresses page](https://docs.chain.link/data-feeds/price-feeds/addresses)
    lists the feeds.

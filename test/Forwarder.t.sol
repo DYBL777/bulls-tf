@@ -183,9 +183,9 @@ contract ForwarderTest is Base {
     // ── Cost ──────────────────────────────────────────────────────────────────
 
     /// @dev The worst credit report (every ticket in the scan a winner), sent through the forwarder
-    ///      with the contracts' storage marked cold, as it is in a transaction of its own. In the
-    ///      default (optimised, deployed) profile this measured 4,316,452 gas; in the test profile,
-    ///      6,829,629. CRE allows 10,000,000.
+    ///      with the contracts' storage marked cold, as it is in a transaction of its own. Held to
+    ///      the workflow's 6,000,000 credit limit on the shipping settings; CRE's own limit is
+    ///      10,000,000.
     function test_theWorstCreditReportFitsThroughTheForwarder() public {
         _start();
         for (uint256 i; i < 1_000; i++) _buy(i, i < 100 ? 300_000 : 310_000 + (i % 50));
@@ -209,6 +209,7 @@ contract ForwarderTest is Base {
         emit log_named_uint("forwarder gas for a credit report of 100 winners, storage cold", used);
         assertEq(uint8(st), uint8(IRouter.TransmissionState.SUCCEEDED));
         assertLt(used, GAS);
+        if (_shipping()) assertLt(used, 6_000_000, "inside the workflow's credit limit");
         for (uint256 id = 1; id <= 100; id++) {
             (, , , bool settled, , ) = g.tickets(id);
             assertTrue(settled);

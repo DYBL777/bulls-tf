@@ -78,7 +78,7 @@ signed reports, the real metadata, the ERC-165 check it makes, and the worst cre
 
 ## Test it in stages
 
-1. **Foundry.** `FOUNDRY_PROFILE=test forge test --match-path "test/{Receiver,FastSeason}.t.sol"`.
+1. **Foundry.** `forge test --match-path "test/{Receiver,FastSeason}.t.sol"`.
    No account, no network.
 2. **CRE simulator, dry run.** Needs a CRE account and `cre login`; no deploy approval. From this
    folder, after `cd workflow && bun install`, copying `env.example` to `.env`, and putting the

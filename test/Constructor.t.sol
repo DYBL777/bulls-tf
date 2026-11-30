@@ -55,8 +55,15 @@ contract ConstructorTest is Base {
         p = _params(); p.sequencerFeed = address(0);
         assertEq(BullsSettings.deploy(p).SEQUENCER_FEED(), address(0), "no sequencer feed is allowed");
         // The linked SeasonArc emptied: a game linked to an address with no code is refused.
+        // Built directly, as BullsSettings.deploy would try to place SeasonArc again.
         vm.etch(address(SeasonArc), "");
-        _refused(_params(), E);
+        p = _params();
+        vm.expectRevert(E);
+        new BullsTF(
+            p.usdc, p.priceFeed, p.sequencerFeed, p.beneficiary, p.ticketPrice, p.totalDraws,
+            p.openingBps, p.maxField, p.minField, p.maxPerWallet, p.priceStep, p.maxPrediction,
+            p.t, p.e, p.l
+        );
     }
 
     function test_numericBounds() public {

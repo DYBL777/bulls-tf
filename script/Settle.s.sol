@@ -109,11 +109,11 @@ contract Settle is Script {
         uint256[] memory batch = new uint256[](CREDIT_BATCH);
         uint256 k;
         for (uint256 id = from; id <= to; id++) {
-            (, uint32 epoch, , bool settled, , ) = g.tickets(id);
+            (, uint32 epoch, , bool settled, , uint64 paid) = g.tickets(id);
             if (settled) continue;
             (, BullsTF.Status st, , , , ) = g.epochInfo(epoch);
             bool due;
-            if (st == BullsTF.Status.REFUNDED) due = true;
+            if (st == BullsTF.Status.REFUNDED) due = paid > 0; // a free ticket is owed nothing back
             else if (st == BullsTF.Status.RESOLVED) { (uint256 tier,) = g.tierOf(id); due = tier < 3; }
             if (!due) continue;
             batch[k++] = id;

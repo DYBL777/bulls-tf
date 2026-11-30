@@ -3,6 +3,74 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.4.2
+
+After an independent review of 0.4.1. The game's source changed in one line.
+
+- **A credit report could collect more than it could pay.** PROBLEM: the receiver's scan kept
+  2 million gas back whatever it had found, but crediting 100 winners never credited before costs
+  about 3.1 million, so a report sent with roughly 3.1 to 4.5 million gas failed as a whole with the
+  cursor unmoved, and failed the same way every run. The shipped 6 million sat above that band.
+  SOLUTION: the scan keeps back `SCAN_GAS_FLOOR` (300,000) plus `CREDIT_GAS_EACH` (40,000) for
+  every ticket it has found; a report goes through at every limit from 300,000 to 6 million.
+- **Changing a free ticket's pick moved the wallet's last pick.** PROBLEM: claiming a free ticket
+  left the last pick alone but changing its pick replaced it, so a later `buyTicket(0)` could use
+  a free ticket's prediction. SOLUTION: only a paid ticket's change sets the last pick.
+- **The deploy script checked code already at SeasonArc's address only after deploying the game.**
+  PROBLEM: `place` leaves code already at the address alone, and the check that it is the
+  shipping build ran after the game was created, so a run with `--skip-simulation` could deploy a
+  game linked to other code before reverting. SOLUTION: `_checkBuild` refuses such code before
+  anything is sent.
+- **The play page gave no way to check its transactions on the chain.** PROBLEM: the activity log
+  showed transaction hashes as plain text and the game address was cut short. SOLUTION: each
+  transaction, the message after it lands and the game address link to Basescan.
+- **The play page's draws table showed prizes each but not how a draw was sized.** PROBLEM: it gave
+  no tier pools, no total paid, nothing of what SeasonArc gave or the pot left after. SOLUTION: each
+  draw now shows each tier's pool and winners, the total paid, SeasonArc's amount and the rule that
+  set it, and the prize pot just after it settled, read from the game at that block. The page also
+  opens on the current test season's addresses with its dates in UK time, adds a Your season card
+  and announces its messages to screen readers.
+- **The settle script's free-ticket rule had no test.** PROBLEM: a deliberate break making
+  `Settle.s.sol` send a refunded draw's free tickets for crediting passed the suite (it moves no
+  money; the receiver's version of the rule was tested). SOLUTION: a matching test in
+  `Scripts.t.sol`.
+- Interface: new `CREDIT_GAS_EACH` on the receiver; `SCAN_GAS_FLOOR` is 300,000 (2,000,000 before).
+  The contract is 22,497 runtime bytes (22,481 before).
+
+## 0.4.1
+
+The game's source changed, after an independent review of 0.4.0.
+
+- **Changed picks could stall the keeper's crediting.** PROBLEM: ranking a ticket read every
+  position vacated in its bucket, about 1.6 million gas a ticket at the 1,000-departure limit, so
+  a CRE credit report of 100 such tickets could not fit its gas and the keeper's cursor would stop
+  there. SOLUTION: the walk turns each tier line into a position once per draw, searching the
+  vacated positions in memory (`_positionOfRank`), and `tierOf` compares positions directly:
+  crediting such a ticket costs about 12,000 gas, and a credit report of 100 about 3.9 million.
+  The search is charged to the walk's work budget (`VACATED_PER_UNIT`), and a bucket whose search
+  does not fit in what a call has left goes to the next call: with three tier lines among 1,000
+  vacated positions, the heaviest settlement call measured was about 3.0 million gas, and 5.8
+  million where the bucket came late in a long scan.
+- **A credit report sent short of gas could fail without moving.** PROBLEM: the CRE receiver's
+  credit scan looked at 100 tickets whatever gas it had, so a report sent with too little failed as
+  a whole. SOLUTION: the scan stops once `SCAN_GAS_FLOOR` (2 million) is all that is left, credits
+  what it found and moves the cursor that far.
+- **The keepers queued refunded free tickets.** PROBLEM: in a refunded draw the receiver and
+  `script/Settle.s.sol` queued every ticket for crediting, free ones included, which are owed
+  nothing. SOLUTION: both queue a refunded ticket only if it paid.
+- **A repeat buy after a changed pick used the old prediction.** PROBLEM: `buyTicket(0)` repeats
+  the wallet's last prediction, which `changePick` left as it was. SOLUTION: `changePick` records
+  the new prediction as the wallet's last.
+- **SeasonArc's build could change with an unrelated file.** PROBLEM: the same SeasonArc source
+  compiled to 1,464 bytes instead of the shipping 1,310 once the keeper receiver changed (it sorts
+  before the library in the compile), so the deploy script refused this tree's build.
+  SOLUTION: the game is linked to the shipping copy's address in `foundry.toml`, and
+  `BullsSettings.deploy` places the recorded copy there (`script/SeasonArcCopy.sol`) when the
+  chain lacks it, for the deploy and for every test; the deploy script checks that copy's
+  instructions and the link.
+- Interface: new `VACATED_PER_UNIT` on the game and `SCAN_GAS_FLOOR` on the receiver. The contract
+  is 22,481 runtime bytes (21,553 before).
+
 ## 0.4.0
 
 The game's source changed: free tickets for wallets that keep playing, changing a pick, and a 50%
@@ -18,9 +86,8 @@ rules on a copy of the contract (SEPOLIA_TESTS.md).
   every `FREE_STEP` draws past the gate, at most `FREE_MAX`, never more than its usual buy (its
   tickets over its first `FREE_FROM` draws played, over `FREE_FROM`, fixed from then on) or the paid
   tickets it holds in the draw. Shipped: 11 draws, at most 20, no step (with no step a qualified
-  wallet gets the maximum at once, held to its usual buy, so at one ticket a wallet one free ticket
-  a draw). The late-entry price stays a setting and
-  ships off.
+  wallet gets the maximum at once, held to its usual buy, so a wallet buying one ticket a draw
+  gets one free ticket a draw). The late-entry price stays a setting and ships off.
 - **A free ticket must not move money.** PROBLEM: a ticket counted for sizing or winner numbers
   without paying would stretch a draw's size, its winner count and the stall sweep. SOLUTION: the
   minimum field, income, anchor, winner counts, the stall guard and the sweep count paid tickets
@@ -473,6 +540,11 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.4.2: the gas-limit tests are held on the shipping settings only, so the test-settings job
+  passes; the worst credit report is held to the workflow's 6 million; SECURITY.md's suite table
+  adds Variants and counts the gas tests; the mutation check covers the keeper's crediting rules
+  as well; a "3.6 million" corrected to 3.7 million; `claimFreeTickets` says two entries may
+  name the same prediction.
 - 0.4.0: ECONOMICS.md (generated) covers free tickets and late money at the 50% opening, with no
   late-entry price; README, OPERATIONS, SECURITY, VARIANTS, KNOWN_ISSUES (4, 9 to 12, 21, and 24
   to 27 new) and the Season Lab follow the new settings; SEPOLIA_TESTS.md says late money for

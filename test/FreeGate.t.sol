@@ -140,6 +140,45 @@ contract FreeGateTest is Base {
         _assertBooks();
     }
 
+    /// @dev A claim that would take the draw past its field cap is refused, like a buy.
+    function test_gate_aClaimIntoAFullFieldIsRefused() public {
+        BullsSettings.Params memory p = _params();
+        p.maxField = uint32(2 * CROWD);             // the crowd's two tickets each fill the draw
+        g = _deploy(p);
+        _start();
+        _playTo(11);
+        _crowd();
+        assertGt(g.freeTicketsFor(_wallet(1)), 0, "qualified");
+        uint256[] memory preds = new uint256[](1);
+        preds[0] = PX;
+        vm.prank(_wallet(1));
+        vm.expectRevert(BullsTF.FieldFull.selector);
+        g.claimFreeTickets(preds);
+    }
+
+    /// @dev Changing a free ticket's pick leaves the wallet's last pick, which a buy passing zero
+    ///      reuses, where its last paid ticket put it; changing a paid ticket's pick moves it.
+    function test_gate_aFreeTicketsChangedPickIsNotTheLastPick() public {
+        _playTo(11);
+        _crowd();                                   // wallet 1's last paid pick: PX + CROWD / 2 + 1
+        uint256 paidPick = PX + CROWD / 2 + 1;
+        _claim(1, 1);
+        uint256 freeId = g.ticketCount();
+        vm.prank(_wallet(1));
+        g.changePick(freeId, PX + 5_000);
+        (, , , , uint64 lb, , , ) = g.players(_wallet(1));
+        assertEq(lb, paidPick, "a free ticket's change does not move the last pick");
+        uint256 paidId = freeId - 1;                // wallet 40's second ticket; find wallet 1's
+        for (uint256 id = freeId - 1; id > 0; id--) {
+            (address o, , , , , uint64 paid) = g.tickets(id);
+            if (o == _wallet(1) && paid > 0) { paidId = id; break; }
+        }
+        vm.prank(_wallet(1));
+        g.changePick(paidId, PX + 7_000);
+        (, , , , lb, , , ) = g.players(_wallet(1));
+        assertEq(lb, PX + 7_000, "a paid ticket's change does");
+    }
+
     function test_gate_settings() public {
         BullsSettings.Params memory p = _params();
         p.l.freeFrom = 0;                            // a step without a gate

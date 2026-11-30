@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """
-Mutation check for src/BullsTF.sol. Each mutant changes one rule of the contract; the suite must
-fail on it. A mutant the suite survives is either a gap in the tests or a change that does not
+Mutation check for src/BullsTF.sol, and for the keeper's crediting rules in
+cre/contracts/BullsKeeperReceiver.sol and script/Settle.s.sol (a mutant with a fourth field names
+its file). Each mutant changes one rule; the suite must fail on it. A mutant the suite survives is either a gap in the tests or a change that does not
 alter behaviour (an equivalent mutant); each survivor is printed with its number.
 
 Run from the repository root: python3 tools/mutate.py [workers] [mutant numbers...]
@@ -58,7 +59,10 @@ M = [
     ("pot keeps the prizes", "        prizePot -= owed;\n", "\n"),
     ("cross-price tie goes above", "if (dDist <= uDist) {", "if (dDist < uDist) {"),
     ("boundary placed one bucket late", "while (w.next < 3 && w.placed + cnt >= k[w.next]) {", "while (w.next < 3 && w.placed + cnt > k[w.next]) {"),
-    ("boundary position off by one", "e.bPos[w.next] = uint32(k[w.next] - w.placed);", "e.bPos[w.next] = uint32(k[w.next] - w.placed + 1);"),
+    ("boundary position off by one", "e.bPos[w.next] = uint32(_positionOfRank(epochId, b, k[w.next] - w.placed));",
+     "e.bPos[w.next] = uint32(_positionOfRank(epochId, b, k[w.next] - w.placed + 1));"),
+    ("boundary ignores vacated positions", "e.bPos[w.next] = uint32(_positionOfRank(epochId, b, k[w.next] - w.placed));",
+     "e.bPos[w.next] = uint32(k[w.next] - w.placed);"),
     ("placed count not advanced", "            w.placed += uint32(cnt);\n", "\n"),
     ("down scan excludes its own bucket", "& (bit == 255 ? type(uint256).max : (uint256(1) << (bit + 1)) - 1);",
      "& (bit == 255 ? type(uint256).max : (uint256(1) << bit) - 1);"),
@@ -73,7 +77,7 @@ M = [
     ("treasury not released", "treasuryBalance += released;", "treasuryBalance += 0;"),
     ("ending dust not owed", "beneficiaryOwed += left;\n            phase = Phase.ENDED;", "phase = Phase.ENDED;"),
     ("refund takes the escrow from the pot", "prizePot -= paid - escrow;", "prizePot -= paid - escrow / 2;"),
-    ("tier boundary position exclusive", "? _rankInBucket(t.epoch, B, t.pos) <= e.bPos[i]", "? _rankInBucket(t.epoch, B, t.pos) < e.bPos[i]"),
+    ("tier boundary position exclusive", "? t.pos <= e.bPos[i]", "? t.pos < e.bPos[i]"),
     ("equal-distance tie goes above in tierOf", "        return a < b;\n    }", "        return a > b;\n    }"),
     ("nearer inverted", "if (da != db) return da < db;", "if (da != db) return da > db;"),
     ("a ticket settles twice", "if (t.settled || t.owner == address(0)) continue;", "if (t.owner == address(0)) continue;"),
@@ -164,10 +168,27 @@ M = [
     ("anyone changes a pick", "if (t.owner != msg.sender || t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();",
      "if (t.epoch != epochId || pickChanged[ticketId]) revert PickNotChangeable();"),
     ("a vacated position not recorded", "vacated[epochId][from].push(t.pos);", ""),
-    ("a vacated position counted twice", "for (uint256 i; i < v.length; i++) if (v[i] < pos) r--;", "for (uint256 i; i < v.length; i++) if (v[i] <= pos) r--;"),
+    ("a vacated position at the probe not counted", "gone := add(gone, iszero(gt(mload(p), mid)))", "gone := add(gone, lt(mload(p), mid))"),
+    ("the count skips the last vacated position", "let end := add(p, shl(5, n))", "let end := add(p, shl(5, sub(n, 1)))"),
+    ("search settles one high", "if (mid - gone >= rank) hi = mid; else lo = mid + 1;", "if (mid - gone > rank) hi = mid; else lo = mid + 1;"),
+    ("search range too short", "uint256 hi = rank + n;", "uint256 hi = rank + n / 2;"),
+    ("a search never left for a fresh call", "                    if (units > budget) break;\n", "\n"),
+    ("a search not charged to the budget", "                    budget -= units;\n", "\n"),
+    ("a search charged per line, not per line placed", "uint256 units = (lines * vacated[epochId][b].length) / VACATED_PER_UNIT;",
+     "uint256 units = (vacated[epochId][b].length) / VACATED_PER_UNIT;"),
+    ("a repeat buy ignores a change", "        if (t.paid > 0) players[msg.sender].lastBucket = uint64(prediction);\n", "\n"),
     ("departures uncapped", "if (vacated[epochId][from].length >= MAX_DEPARTURES) revert DeparturesFull();", ""),
     ("departures capped one late", "if (vacated[epochId][from].length >= MAX_DEPARTURES) revert DeparturesFull();",
      "if (vacated[epochId][from].length > MAX_DEPARTURES) revert DeparturesFull();"),
+    ("free tickets claimed into a full field", "        if (e.tickets + count > MAX_FIELD) revert FieldFull();\n        lastFreeEpoch", "        lastFreeEpoch"),
+    ("a free ticket's changed pick becomes the last pick", "if (t.paid > 0) players[msg.sender].lastBucket", "players[msg.sender].lastBucket"),
+    ("receiver: scan floor ignores the tickets found", "gasleft() < SCAN_GAS_FLOOR + n * CREDIT_GAS_EACH", "gasleft() < SCAN_GAS_FLOOR",
+     "cre/contracts/BullsKeeperReceiver.sol"),
+    ("receiver: scan can stop before its first ticket", "if (i > 0 && gasleft() < SCAN_GAS_FLOOR", "if (gasleft() < SCAN_GAS_FLOOR",
+     "cre/contracts/BullsKeeperReceiver.sol"),
+    ("receiver: a refunded free ticket queued for credit", "if (paid > 0) ids[n++] = end;", "ids[n++] = end;",
+     "cre/contracts/BullsKeeperReceiver.sol"),
+    ("keeper script: a refunded free ticket queued for credit", "due = paid > 0;", "due = true;", "script/Settle.s.sol"),
 ]
 
 FAST = ["--no-match-contract", "Invariants|GasTest"]
@@ -175,7 +196,8 @@ SLOW = ["--match-contract", "Invariants"]
 
 
 def run(tree, args, timeout):
-    env = dict(os.environ, FOUNDRY_PROFILE="test")
+    env = dict(os.environ)
+    env.setdefault("FOUNDRY_PROFILE", "test")  # FOUNDRY_PROFILE=default where the test profile runs short of memory
     cmd = ["forge", "test", "--offline", "--force"] + args
     solc = os.environ.get("SOLC_PATH")
     if solc:
@@ -214,13 +236,18 @@ def make_tree(base):
     return tree
 
 
+def target(i):
+    """The file mutant i changes, relative to the repository root."""
+    return M[i][3] if len(M[i]) > 3 else os.path.join("src", "BullsTF.sol")
+
+
 def one(i, base):
-    name, old, new = M[i]
-    src = open(SRC).read()
+    name, old, new = M[i][:3]
+    src = open(os.path.join(ROOT, target(i))).read()
     if src.count(old) != 1:
         return i, f"pattern matched {src.count(old)} times"
     tree = make_tree(base)
-    with open(os.path.join(tree, "src", "BullsTF.sol"), "w") as f:
+    with open(os.path.join(tree, target(i)), "w") as f:
         f.write(src.replace(old, new))
     verdict = run(tree, FAST, 3600)
     if verdict == "survived":

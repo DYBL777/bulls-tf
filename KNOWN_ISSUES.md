@@ -162,7 +162,10 @@ predictions inside the winning band and the empty price range crossed. A crowd s
 more calls than one bunched near the price: at the field cap, from 3 calls for a crowd spread around
 the price with a standard deviation of $50 to 19 when every ticket sits on its own cent. The
 heaviest single call measured is under 7 million gas (GAS.md). Each call is bounded and makes
-progress, so a settlement finishes if someone keeps calling.
+progress, so a settlement finishes if someone keeps calling. A prediction every ticket has changed
+away from still counts as occupied, so the walk spends a step on it and finds it empty: at most one
+step for each ticket that changed its pick. Placing a tier line in a bucket picks have left costs
+more work units (KNOWN_ISSUES 26).
 
 **15. The prediction ceiling.** Predictions above $1,000,000 for ETH or $100,000,000 for BTC are
 refused. The ceiling bounds the walk. If the price itself passed the ceiling, every prediction would
@@ -195,8 +198,8 @@ in the contract: no call sends it on.
 **19. A mistake at deploy is permanent.** Every setting, both feeds and the beneficiary are fixed at
 deploy, and no call changes them. The constructor refuses settings outside its bounds, and a token,
 feed, sequencer feed or SeasonArc link with no code at its address. The deploy script checks the
-feed's description and decimals, the sequencer's answer and SeasonArc's instructions before
-deploying, and the SeasonArc link and instructions after. Anyone can check a deployment against this repository (OPERATIONS.md, "Checking a
+feed's description and decimals, the sequencer's answer and the recorded SeasonArc's instructions
+before deploying, and the SeasonArc link and instructions after. Anyone can check a deployment against this repository (OPERATIONS.md, "Checking a
 deployment").
 
 **20. Rounding goes to the beneficiary.** Per-winner prizes are rounded down, what is left stays in
@@ -220,7 +223,10 @@ decimals.
 **23. The optional CRE keeper has limits.** `cre/` makes the settle, carry-on and credit calls from a
 Chainlink CRE workflow, through a receiver contract. It sends one report a run, and a credit report
 looks at 100 tickets, so a field near the 111,111 cap needs about 1,100 credit reports a draw: use
-a shorter schedule or send batches with `script/Settle.s.sol`. Its round search reaches a round 31
+a shorter schedule or send batches with `script/Settle.s.sol`. A credit report stops looking once
+it is down to `SCAN_GAS_FLOOR` (300,000) plus `CREDIT_GAS_EACH` (40,000) for each ticket it has
+found, credits what it found and moves the cursor that far. In our tests a report went through at
+every gas limit from 300,000 to 6 million, in steps of 100,000. Its round search reaches a round 31
 back from the feed's latest, within the feed's current phase; a slot further back, or before a
 feed upgrade, is settled with the keeper script. Each run tries the settle as a read before
 sending it, so a draw the game will not settle (KNOWN_ISSUES 6 and 7) is tried again every run
@@ -254,16 +260,22 @@ one however many it buys later, so a wallet cannot qualify cheaply and then take
 the rich draws; a wallet that buys more as it comes to like the game is not rewarded for it either.
 At the shipped one ticket a wallet, every qualified wallet's usual buy is one.
 
-**26. Ranking past changed picks costs gas, so departures are capped.** A changed pick leaves its
-old position in its bucket empty, and ranking a ticket in a tier-line bucket reads every position
-vacated there. Uncapped, enough departures from one prediction would make crediting a single ticket
-there cost more gas than a transaction may use, and that ticket's prize could not be paid. So at
-most `MAX_DEPARTURES` (1,000) picks may leave one prediction in a draw; after that, changing away
-from it is refused (`DeparturesFull`), while tickets may still arrive at it and the tickets there
-still play. At the limit, crediting a ticket with all three tier lines in its bucket cost about 1.6
-million gas in our measurement (`test/PickChange.t.sol`). Free tickets can change too, so filling a
-bucket's departures takes 1,000 tickets, paid or free, all moved away; once it is full, nobody else
-can move a pick away from that prediction in that draw.
+**26. Changed picks cost settlement work, so departures are capped.** A changed pick leaves its
+old position in its bucket empty. When the walk places a tier line in a bucket, it turns the line's
+rank among the tickets still there into a position, searching the positions vacated in that bucket;
+it does this once per line per draw, and a ticket's tier is then one comparison, whatever has left
+its bucket. The search is charged to the walk's work budget (one unit for every `VACATED_PER_UNIT`,
+6, vacated positions, per line), and a bucket whose search does not fit in what a call has left
+is left to the next call. At most `MAX_DEPARTURES` (1,000) picks may leave one prediction in a
+draw; after that, changing away from it is refused (`DeparturesFull`), while tickets may still
+arrive at it and the tickets there still play. In our measurements (`test/PickChange.t.sol`), with
+all three tier lines in a bucket 1,000 picks had left, the heaviest settlement call was about 3.0
+million gas, crediting a ticket there about 12,000, and a credit report of 100 tickets about 3.9
+million. Free tickets can change too, so filling a bucket's departures takes 1,000 tickets, paid or
+free, all moved away; once it is full, nobody else can move a pick away from that prediction in
+that draw. In 0.4.0, ranking read every vacated position for each ticket credited, about 1.6
+million gas a ticket at the limit, which could keep the CRE keeper's credit reports from fitting
+their gas (CHANGELOG 0.4.1).
 
 **27. Free tickets count towards the field limit.** `MAX_FIELD` bounds the tickets a draw takes,
 free ones included, because every ticket has to be ranked at settlement. A crowd that all qualifies

@@ -233,6 +233,37 @@ contract ReceiverTest is Base {
         assertEq(uint8(st), uint8(BullsTF.Status.REFUNDED));
     }
 
+    function test_aRefundedDrawsFreeTicketsAreNotQueuedForCrediting() public {
+        _start();
+        for (uint256 d; d < 11; d++) {
+            _fill(100, d);
+            _settleAt(P0);
+        }
+        uint256 firstPaid = g.ticketCount() + 1;
+        _fill(60, 99);
+        uint256 firstFree = g.ticketCount() + 1;
+        uint256[] memory one = new uint256[](1);
+        for (uint256 i; i < 60; i++) {
+            one[0] = 300_100 + i;
+            vm.prank(_wallet(i));
+            g.claimFreeTickets(one);
+        }
+        _toSlot();
+        _send(SETTLE, 0);
+        uint256 guard;
+        while (_act() == CREDIT) { _send(CREDIT, 0); require(++guard < 1_000); }
+        for (uint256 id = firstPaid; id < firstFree; id++) {
+            (, , , bool settled, , ) = g.tickets(id);
+            assertTrue(settled, "a paid ticket is refunded");
+        }
+        for (uint256 id = firstFree; id < firstFree + 60; id++) {
+            (, , , bool settled, , ) = g.tickets(id);
+            assertFalse(settled, "a free ticket is passed over: it is owed nothing");
+        }
+        assertEq(r.creditCursor(), firstFree + 60, "and the cursor moved past them");
+        _assertBooks();
+    }
+
     function test_aPinOfZeroLetsAnyMetadataThrough() public {
         _start();
         _fill(10, 0);
@@ -514,12 +545,127 @@ contract ReceiverTest is Base {
         uint256 before_ = gasleft();
         _send(CREDIT, 0);
         uint256 used = before_ - gasleft();
-        emit log_named_uint("gas used by a credit report of 100 winners (test profile)", used);
-        assertLt(used, 10_000_000);
+        emit log_named_uint("gas used by a credit report of 100 winners", used);
+        assertLt(used, 10_000_000, "inside CRE's transaction limit");
+        if (_shipping()) assertLt(used, 6_000_000, "inside the workflow's credit limit");
         for (uint256 id = 1; id <= 100; id++) {
             (, , , bool settled, , ) = g.tickets(id);
             assertTrue(settled);
         }
+    }
+
+    /// @dev 2,000 tickets on the price, 1,000 of them moved away: every tier line falls in that
+    ///      bucket among 1,000 vacated positions. Each credit report stays under the 6 million
+    ///      the workflow allows, and reports alone credit every winner.
+    function test_creditReportsInABucketManyPicksLeftStayInsideTheLimit() public {
+        _start();
+        uint256 first = g.ticketCount() + 1;
+        for (uint256 i; i < 2_000; i++) _buy(i, 300_000);
+        for (uint256 id = first; id < first + 1_000; id++) {
+            (address o, , , , , ) = g.tickets(id);
+            vm.prank(o);
+            g.changePick(id, 310_000 + id);
+        }
+        _toSlot();
+        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
+        _send(SETTLE, rid);
+        while (_act() == CONTINUE) _send(CONTINUE, 0);
+        uint256 worst;
+        uint256 reports;
+        while (_act() == CREDIT) {
+            uint256 before_ = gasleft();
+            _send(CREDIT, 0);
+            uint256 used = before_ - gasleft();
+            if (used > worst) worst = used;
+            require(++reports < 100, "credit does not finish");
+        }
+        emit log_named_uint("heaviest credit report among 1,000 vacated positions", worst);
+        if (_shipping()) assertLt(worst, 6_000_000, "inside the workflow's credit limit");
+        assertEq(g.prizesOwed(), 0, "every winner credited by reports alone");
+        _assertBooks();
+    }
+
+    /// @dev A credit report goes through at every gas limit from SCAN_GAS_FLOOR up to the workflow's
+    ///      6,000,000, in steps of 100,000: the scan keeps back what crediting each ticket it found
+    ///      costs, so it never collects more than it can pay. The fixture is the worst case: 100
+    ///      winners in a row, each a wallet never credited before. Each step moves the cursor and
+    ///      credits what it passed; below the full scan's cost it stops short.
+    function test_aCreditReportGoesThroughAtEveryGasLimit() public {
+        _start();
+        for (uint256 i; i < 1_000; i++) _buy(i, i < 100 ? 300_000 : 310_000 + (i % 50));
+        _toSlot();
+        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
+        _send(SETTLE, rid);
+        while (_act() == CONTINUE) _send(CONTINUE, 0);
+        uint256 start = r.creditCursor();
+        bytes memory rep = abi.encode(block.chainid, uint8(CREDIT), uint256(0));
+        bool shortSeen;
+        for (uint256 stipend = r.SCAN_GAS_FLOOR(); stipend <= 6_000_000; stipend += 100_000) {
+            uint256 snap = vm.snapshotState();
+            vm.prank(fwd);
+            (bool ok, ) = address(r).call{gas: stipend}(abi.encodeCall(r.onReport, (_meta(), rep)));
+            assertTrue(ok, "the report went through");
+            uint256 moved = r.creditCursor() - start;
+            assertGt(moved, 0, "the cursor moved");
+            if (moved < r.CREDIT_SCAN()) shortSeen = true;
+            for (uint256 id = start; id < r.creditCursor(); id++) {
+                (, , , bool settled, , ) = g.tickets(id);
+                assertTrue(settled, "what it passed was credited");
+            }
+            vm.revertToState(snap);
+        }
+        assertTrue(shortSeen, "low limits stop short of a full scan");
+    }
+
+    /// @dev The same sweep for a refunded draw: one wallet short of the minimum field, each owed
+    ///      its ticket back and never credited before.
+    function test_aRefundReportGoesThroughAtEveryGasLimit() public {
+        _start();
+        uint256 n = g.MIN_FIELD() - 1;
+        for (uint256 i; i < n; i++) _buy(i, 300_000 + i);
+        _toSlot();
+        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
+        _send(SETTLE, rid);
+        while (_act() == CONTINUE) _send(CONTINUE, 0);
+        (, BullsTF.Status st, , , , ) = g.epochInfo(1);
+        assertEq(uint8(st), uint8(BullsTF.Status.REFUNDED), "under the minimum field: refunded");
+        uint256 start = r.creditCursor();
+        bytes memory rep = abi.encode(block.chainid, uint8(CREDIT), uint256(0));
+        for (uint256 stipend = r.SCAN_GAS_FLOOR(); stipend <= 6_000_000; stipend += 100_000) {
+            uint256 snap = vm.snapshotState();
+            vm.prank(fwd);
+            (bool ok, ) = address(r).call{gas: stipend}(abi.encodeCall(r.onReport, (_meta(), rep)));
+            assertTrue(ok, "the report went through");
+            assertGt(r.creditCursor() - start, 0, "the cursor moved");
+            vm.revertToState(snap);
+        }
+    }
+
+    /// @dev A credit report that starts below SCAN_GAS_FLOOR still credits one ticket before the
+    ///      floor stops it, so the cursor cannot stall on a report sent short of gas.
+    function test_aCreditReportBelowTheFloorStillCreditsOneTicket() public {
+        _start();
+        for (uint256 i; i < 300; i++) _buy(i, i < 100 ? 300_000 : 310_000 + (i % 50));
+        _toSlot();
+        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
+        _send(SETTLE, rid);
+        while (_act() == CONTINUE) _send(CONTINUE, 0);
+        uint256 start = r.creditCursor();
+        bytes memory rep = abi.encode(block.chainid, uint8(CREDIT), uint256(0));
+        bool ok;
+        uint256 stipend = 40_000;
+        while (!ok) {
+            stipend += 20_000;
+            require(stipend < 6_000_000, "never went through");
+            vm.prank(fwd);
+            (ok, ) = address(r).call{gas: stipend}(abi.encodeCall(r.onReport, (_meta(), rep)));
+        }
+        emit log_named_uint("least gas", stipend);
+        emit log_named_uint("moved", r.creditCursor() - start);
+        assertLt(stipend, r.SCAN_GAS_FLOOR(), "it goes through below the floor");
+        assertEq(r.creditCursor() - start, 1, "one ticket, then the floor");
+        (, , , bool settled, , ) = g.tickets(start);
+        assertTrue(settled, "and it was credited");
     }
 
     // ── Reports cannot unbalance the books ────────────────────────────────────

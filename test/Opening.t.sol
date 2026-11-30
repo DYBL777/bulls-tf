@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {SeasonArc} from "season-arc/SeasonArc.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
+import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 
 /// @notice BULLSTF'S OPENING SHARE, pinned. Draw one is sized to 50% of the pot. These tests
 ///         run whole seasons through the linked SeasonArc library the way `BullsTF.settleDraw`
@@ -21,6 +22,12 @@ import {BullsSettings} from "../script/BullsSettings.sol";
 ///         that divided by the tickets in the draw: when players leave, the draw's prize can
 ///         fall while each remaining ticket's share of it rises.
 contract OpeningTest is Test {
+    /// @dev The library is linked to the shipping copy's address; these tests call it directly,
+    ///      so the copy is placed first.
+    function setUp() public {
+        SeasonArcCopy.place();
+    }
+
     uint256 internal constant BPS = 10_000;
 
     struct Draw {

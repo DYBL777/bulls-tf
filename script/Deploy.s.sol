@@ -8,35 +8,36 @@ import {Script} from "forge-std/Script.sol";
 import {AggregatorV3Interface} from "@chainlink/contracts/src/v0.8/shared/interfaces/AggregatorV3Interface.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "./BullsSettings.sol";
+import {SeasonArcCopy} from "./SeasonArcCopy.sol";
 
 /**
  * @notice Deploys BullsETHtf on Base, BullsBTCtf on Arbitrum One or the BullsETHtf demo on Base
  *         Sepolia, chosen by chain id, with the settings in BullsSettings. SeasonArc is an
- *         external library, so forge deploys it in the same broadcast and links it.
+ *         external library: the game is linked to the shipping copy's address (foundry.toml), and
+ *         the shipping copy is placed there in the same broadcast if the chain does not have it
+ *         yet (SeasonArcCopy).
  *
  *         Reads BENEFICIARY from the environment. Does not start the game: the owner calls
  *         startGame with the first slot once the deployment is checked. The deploying key is
  *         the owner; hand ownership on with transferOwnership and acceptOwnership.
  *
- * @dev    THE BUILD IS CHECKED before anything is sent. The same SeasonArc source can compile to
- *         different code depending on what else forge compiled with it, and a copy whose
- *         instructions differ from the library's own build could not be verified against its
- *         source. SEASON_ARC_INSTRUCTIONS is the hash of the instructions of the library built
- *         with the shipping settings, without the compiler's metadata trailer; any other build is
- *         refused. The trailer is left out because it records file paths and remappings, which
- *         differ between machines and forge versions while the instructions do not. Deploy from
- *         a clean build (`forge clean` first) all the same.
+ * @dev    THE BUILD IS CHECKED before anything is sent: the recorded SeasonArc must carry the
+ *         pinned instructions and land at the address the game is linked to, and the game must be
+ *         linked to it. SeasonArc's compiled code is not used: the same source can compile to
+ *         different code depending on what else forge compiled with it (SeasonArcCopy).
+ *         SEASON_ARC_INSTRUCTIONS is the hash of the library's instructions built with the
+ *         shipping settings, without the compiler's metadata trailer, which records file paths
+ *         and remappings and so differs between machines while the instructions do not.
  *
- *         THE LINK IS CHECKED after deploying: SeasonArc must be where this build places it
- *         (forge places an unlinked library through the deterministic CREATE2 deployer with a
- *         zero salt), its code there must carry the pinned instructions, and the game must be
- *         linked to that address. Forge simulates the whole script before it sends anything, so a
- *         failed check stops the deployment first.
+ *         THE LINK IS CHECKED after deploying: SeasonArc's code at its address must carry the
+ *         pinned instructions, and the game must be linked to that address. Forge simulates the
+ *         whole script before it sends anything, so a failed check stops the deployment first.
  */
 contract Deploy is Script {
     /// @notice keccak256 of SeasonArc's runtime code built with the shipping settings (paris,
     ///         via-IR, optimizer at 1 run), the metadata trailer left off: 1,257 of its 1,310
-    ///         bytes. A SeasonArc release that changes only comments or tests keeps it.
+    ///         bytes. A SeasonArc release that changes only comments or tests keeps it; it is
+    ///         checked against the recorded copy in SeasonArcCopy.
     bytes32 public constant SEASON_ARC_INSTRUCTIONS =
         0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb;
 
@@ -96,16 +97,20 @@ contract Deploy is Script {
         }
     }
 
-    /// @notice Where this build places SeasonArc.
-    function seasonArcAddress() public view returns (address) {
-        return vm.computeCreate2Address(
-            bytes32(0), keccak256(vm.getCode("SeasonArc.sol:SeasonArc")), CREATE2_FACTORY
-        );
+    /// @notice Where the recorded SeasonArc lands: the CREATE2 deployer, a zero salt, its
+    ///         creation code.
+    function seasonArcAddress() public pure returns (address) {
+        return vm.computeCreate2Address(bytes32(0), keccak256(SeasonArcCopy.INIT), CREATE2_FACTORY);
     }
 
-    /// @notice The instruction hash of this build's SeasonArc.
-    function seasonArcInstructions() public view returns (bytes32) {
-        return instructionHash(vm.getDeployedCode("SeasonArc.sol:SeasonArc"));
+    /// @notice The instruction hash of the recorded SeasonArc's runtime code, found by running
+    ///         its creation code here, outside any broadcast.
+    function seasonArcInstructions() public returns (bytes32) {
+        bytes memory init = SeasonArcCopy.INIT;
+        address placed;
+        assembly ("memory-safe") { placed := create(0, add(init, 32), mload(init)) }
+        require(placed != address(0), "Deploy: SeasonArc's creation code failed");
+        return instructionHash(placed.code);
     }
 
     /// @notice keccak256 of `code` with the compiler's metadata trailer left off. Solidity ends
@@ -122,24 +127,39 @@ contract Deploy is Script {
         assembly ("memory-safe") { h := keccak256(add(code, 32), len) }
     }
 
-    /// @notice Reverts unless this build's SeasonArc carries the pinned instructions.
-    function _checkBuild() internal view virtual {
+    /// @notice Reverts unless the recorded SeasonArc carries the pinned instructions and lands at
+    ///         the address the game is linked to, the game's build is linked to it, and any code
+    ///         already at that address is the shipping build.
+    function _checkBuild() internal virtual {
         require(
             seasonArcInstructions() == SEASON_ARC_INSTRUCTIONS,
-            "Deploy: SeasonArc's instructions are not the pinned ones; build with the shipping settings"
+            "Deploy: the recorded SeasonArc does not carry the pinned instructions"
         );
+        require(seasonArcAddress() == SeasonArcCopy.ADDRESS, "Deploy: the recorded SeasonArc lands elsewhere");
+        require(
+            links(vm.getDeployedCode("BullsTF.sol:BullsTF"), SeasonArcCopy.ADDRESS),
+            "Deploy: the game is not linked to the shipping SeasonArc; keep foundry.toml's libraries line"
+        );
+        // Code already at the address is what the game will call: refuse it before anything is
+        // sent unless it is the shipping build.
+        if (SeasonArcCopy.ADDRESS.code.length > 0) {
+            require(
+                instructionHash(SeasonArcCopy.ADDRESS.code) == SEASON_ARC_INSTRUCTIONS,
+                "Deploy: the code already at SeasonArc's address is not the shipping build"
+            );
+        }
     }
 
-    /// @notice Reverts unless SeasonArc is where this build places it, carries the pinned
-    ///         instructions there, and `game` is linked to it.
+    /// @notice Reverts unless SeasonArc's code at its address carries the pinned instructions and
+    ///         `game` is linked to it.
     function _checkLink(address game) internal view virtual {
-        address arc = seasonArcAddress();
-        require(arc.code.length > 0, "Deploy: SeasonArc is not where this build places it");
+        address arc = SeasonArcCopy.ADDRESS;
+        require(arc.code.length > 0, "Deploy: SeasonArc is not at its address");
         require(
             instructionHash(arc.code) == SEASON_ARC_INSTRUCTIONS,
             "Deploy: SeasonArc's code is not the shipping build"
         );
-        require(links(game.code, arc), "Deploy: the game is not linked to this build's SeasonArc");
+        require(links(game.code, arc), "Deploy: the game is not linked to the shipping SeasonArc");
     }
 
     /// @notice Whether `code` holds `target` as a 20-byte address, which is how a linked

@@ -20,6 +20,10 @@ remappings = ["forge-std/=lib/forge-std/src/", "season-arc/=lib/dybl-primitives/
 # recorded in each contract's metadata, so the same source built elsewhere gets another code hash and
 # SeasonArc another address.
 auto_detect_remappings = false
+# THE GAME IS LINKED TO THE SHIPPING SEASONARC, under every profile (the others inherit this). The
+# compiled SeasonArc is not deployed: script/SeasonArcCopy.sol places the recorded 1,310-byte copy
+# at this address, for the deploy and for every test.
+libraries = ["lib/dybl-primitives/sizing/season-arc/src/SeasonArc.sol:SeasonArc:0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1"]
 
 [invariant]
 runs = 64

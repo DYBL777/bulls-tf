@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
+import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {MockUSDC, MockFeed, MockSequencer} from "./Mocks.sol";
 
 /// @notice Shared fixture: the shipped ETH settings on mocks.
@@ -24,6 +25,9 @@ abstract contract Base is Test {
 
     function setUp() public virtual {
         vm.warp(1_700_000_000);
+        // The shipping SeasonArc, placed before any prank: placing it is a call, and a prank or
+        // expected revert set for a deploy would otherwise land on it.
+        SeasonArcCopy.place();
         usdc = new MockUSDC();
         feed = new MockFeed("ETH / USD");
         seq = new MockSequencer();
@@ -58,6 +62,13 @@ abstract contract Base is Test {
     function _start() internal {
         vm.prank(owner);
         g.startGame(vm.getBlockTimestamp() + 3 days);
+    }
+
+    /// @dev Whether the suite runs on the shipping compiler settings (the default profile). Gas
+    ///      limits the workflow sends are held only there: code built without the optimizer costs
+    ///      more gas.
+    function _shipping() internal view returns (bool) {
+        return keccak256(bytes(vm.envOr("FOUNDRY_PROFILE", string("default")))) == keccak256("default");
     }
 
     function _wallet(uint256 i) internal pure returns (address) {

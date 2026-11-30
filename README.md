@@ -13,16 +13,25 @@ Tested on Base Sepolia. Not audited, not on mainnet. The full status is near the
 
 ## Why it exists
 
-Every game that holds a pot has to decide how much to pay out each draw. In BullsTF the contract
-decides, from the money it holds, every draw; no person sets a prize. What it works towards is
-simple for players: prizes worth winning from the first draw, rising as the season goes, and the
-whole pot paid out by the last one.
+Every game that holds a pot has to decide how much to pay out each draw. What BullsTF works
+towards is simple for players: prizes worth winning from the first draw, rising as the season
+goes, and the whole pot paid out by the last one. Prize games commonly run into three problems:
+
+1. **A person sets the prize.** Someone picks a payout, and the pot runs out early or is left
+   over. In BullsTF the contract sizes each draw from the money it holds and the draws left; no
+   person sets a prize, and the season ends paid out.
+2. **Late money raids the richest draws.** When prizes rise, a wallet can skip the start and buy
+   only the late draws. BullsTF rewards staying instead: from 11 draws played, each draw a wallet
+   buys into brings free tickets, so late money meets two tickets for every loyal wallet's one, at
+   the same price.
+3. **Prizes fall when the crowd shrinks.** A smaller field brings in less money. In BullsTF the
+   prize is shared by fewer, so in our runs what each ticket could win did not fall when players
+   left.
 
 **SeasonArc paces the payout.** For a season with a known last draw, it works out each draw how
 much can be paid so that prizes keep rising and the pot is spent by the end. Nothing is forecast
 beyond this draw's income carrying on: if the crowd grows or shrinks, the next answer changes and
-the season still aims at the same ending. When players leave, the prize is shared by fewer, so in
-our runs what each ticket could win did not fall.
+the season still aims at the same ending.
 [sizing/season-arc](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)
 
 **One library, more than one game.** SeasonArc was written for Lettery TF, a weekly lottery, and
@@ -47,6 +56,8 @@ $80,000 after the treasury share, $3,000,000 across the season.
   counts can still dip one tier's prize per winner (KNOWN_ISSUES 12).
 - **Exact winner counts.** About the closest 1% win tier one, the next 3% tier two, the next 6%
   tier three. Ties do not stretch a tier: on the same number, the earlier ticket ranks first.
+- **Ranked by distance, not drawn by chance.** Winners are the tickets whose predictions land
+  closest to the feed's settled price. The game uses no random numbers, so there is no VRF.
 - **Anyone can run a draw, on the feed's own price.** A draw settles on the first Chainlink round
   at or after its slot, and settling, carrying a settlement on and crediting winners are open to
   any address.
@@ -55,7 +66,9 @@ $80,000 after the treasury share, $3,000,000 across the season.
 - **Loyalty is rewarded.** Once a wallet has played 11 draws, each draw it buys into brings free
   tickets, each on its own prediction, up to its usual buy (one, at one ticket a wallet). Late money,
   arriving only for the richest draws, competes with two tickets for every loyal wallet's one.
-  Everyone pays the same price all season.
+  Everyone pays the same price all season. In a season of 10,000 wallets, 100 fresh wallets
+  buying one ticket each into the last draw get back about $8.19 a $10 ticket at average skill;
+  with no free tickets in the season they would get about $16.29 (ECONOMICS.md, "Late money").
 - **Change your mind once.** A ticket's prediction can be changed once before picks close; the
   changed ticket goes behind any already at its new prediction.
 - **An ending that pays out.** If no draw completes for 14 days, anyone may close the game: the
@@ -139,23 +152,23 @@ has not yet run on a CRE network.
 ## How the code was checked
 
 The design and the mechanisms are the author's. AI was the researcher, the economic modeller and
-the co-developer: working out the maths and writing the Solidity, each step tested and reviewed
-before the next began. So the tests are the evidence:
+the co-developer: working out the maths and writing the Solidity. Each step was tested, and its
+behaviour checked against the author's design, before the next began. So the tests are the evidence:
 
-- 224 tests across 21 suites, zero failures, on forge 1.5.1, with the gas suites run under their
-  own profiles and a fork suite that needs RPC access; 25 more for the CRE workflow (`bun test`),
-  whose code this version did not change.
+- 245 tests across 25 suites, zero failures, on forge 1.5.1: 239 run under the default profile,
+  and 6 that skip there (the gas suites, run under their own profiles, and a fork suite that needs
+  RPC access); 25 more for the CRE workflow (`bun test`), whose code this version did not change.
 - The compiled game held to its Python model to the unit through four seasons, and SeasonArc to
   its own model through every draw of them.
 - The ranking held to a brute-force ranking of every ticket, on random fields full of ties.
 - Invariant campaigns that drive random calls and 24 structured seasons, free-ticket claims and
   changed picks among them, and check the money after every step.
-- 113 deliberate breaks to the contract, each caught by the suite apart from one that changes
-  nothing; the 29 that touch what this version changed were run on it, the rest on 0.3.6
+- 127 deliberate breaks to the contract and the keeper's crediting rules, each caught by the
+  suite: the seven new or touching changed code run on this version, the rest on 0.4.1
   (SECURITY.md).
-- Gas on the shipping settings: the heaviest call measured is 6,833,623 (GAS.md).
+- Gas on the shipping settings: the heaviest call measured is 6,830,220 (GAS.md).
 - A fork suite against the real feeds and USDC on each chain, run by hand: it passed on Base,
-  Arbitrum One and Base Sepolia for this version.
+  Arbitrum One and Base Sepolia for 0.4.0.
 
 Each claim in this README, and the test behind it, is listed in SECURITY.md, "Claims and the tests
 behind them".
@@ -164,12 +177,12 @@ behind them".
 
     npm install
     forge install foundry-rs/forge-std@v1.16.2
-    FOUNDRY_PROFILE=test forge test
+    forge test
     python3 sim/economics.py --check
     python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
 
 `lib/` (apart from `lib/dybl-primitives`) and `node_modules/` are not in the tree, hence the first
-two lines. The contract is 21,553 runtime bytes, 3,023 under the EIP-170 limit, with SeasonArc
+two lines. The contract is 22,497 runtime bytes, 2,079 under the EIP-170 limit, with SeasonArc
 deployed separately. Profiles, gas, the fork suite and the mutation check are in OPERATIONS.md,
 "Build".
 
@@ -198,9 +211,11 @@ transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork tests 
 settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC included. A second
 game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
 forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
-contract, and season 10 ran this version itself for 24 draws, with people playing through the hosted
-play page alongside scripted wallets and agents. The CRE keeper has not yet run on a CRE network and
-nobody outside has reviewed the code. The licence does not grant production use before 1 February 2030, so this is
+contract, and season 10 ran 0.4.0 itself for 24 draws, with people playing through the hosted play
+page alongside scripted wallets and agents. The CRE keeper has not yet run on a CRE network, and the
+code has not had a professional audit. Whether a prediction game with prizes counts as gambling or
+betting under UK law, or elsewhere, has not been checked; that check comes before any real-money
+use. The licence does not grant production use before 1 February 2030, so this is
 published to be read, audited and run against a test network. Its limits are in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
