@@ -838,12 +838,12 @@ const FRIENDLY = {
 const PHASE = ["Not started", "Open", "Settling", "Over"], STATUS = ["-", "open", "settled", "refunded"];
 const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed: null, k: null, st: null, timer: null, tick: null,
   logs: [], logTo: -1, deploy: null, tierCache: new Map(), epochCache: new Map(), board: "won", running: null, again: false,
-  sized: new Map(), resolved: new Map(), cancelled: new Map(), potAfter: new Map() };
+  sized: new Map(), resolved: new Map(), cancelled: new Map() };
 makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
 // The test season this page points at. Change these lines when a new season is deployed.
 const SEASON = { name: "Check season (0.4.2): draws settled by Chainlink's CRE simulator",
   game: "0xf6184c64c3d7a12FAed175e69E6DCF56CBc7Ab24", token: "0x0966A4500b5379253874B84CE1310e10089EA7cC",
-  firstSlot: 1796044200, draws: 6, interval: 1800, cutoff: 300, ticket: "$1" };
+  fromBlock: 65603257, firstSlot: 1796044200, draws: 6, interval: 1800, cutoff: 300, ticket: "$1" };
 function ukTime(t, withDay){ return new Date(t * 1000).toLocaleString("en-GB", Object.assign({ timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }, withDay ? { weekday: "short", day: "numeric", month: "short" } : {})); }
 function renderBanner(){
   const S = SEASON, last = S.firstSlot + (S.draws - 1) * S.interval, now = Math.floor(Date.now() / 1000);
@@ -950,13 +950,22 @@ function chainNow(){ return Math.floor(Date.now() / 1000) + (W.skew || 0); }
 
 // The block the game was deployed at, so its records can be read from there.
 async function deployBlock(){
+  // The season set at the top of the page carries its own deploy block, so it needs no search.
+  const addr = W.game.target;
+  if(SEASON.fromBlock && addr.toLowerCase() === SEASON.game.toLowerCase()){ W.deploy = SEASON.fromBlock; return W.deploy; }
   if(W.deploy !== null) return W.deploy;
-  const addr = W.game.target, latest = await W.provider.getBlockNumber();
+  const latest = await W.provider.getBlockNumber();
+  // Otherwise search for the first block with the game's code, retrying a failed read twice.
+  const codeAt = async b => { for(let i = 0; ; i++){ try{ return await W.provider.getCode(addr, b); }catch(e){ if(i >= 2) throw e; await new Promise(r => setTimeout(r, 1500)); } } };
   let lo = 0, hi = latest;
   try{
-    while(hi - lo > 1){ const mid = Math.floor((lo + hi) / 2); const c = await W.provider.getCode(addr, mid); if(c && c !== "0x") hi = mid; else lo = mid; }
+    while(hi - lo > 1){ const mid = Math.floor((lo + hi) / 2); const c = await codeAt(mid); if(c && c !== "0x") hi = mid; else lo = mid; }
     W.deploy = hi;
-  }catch(e){ W.deploy = Math.max(0, latest - 200000); }
+  }catch(e){
+    // The search failed: start from the last block known to be before the game, or a recent window, and
+    // remember nothing, so the next visit searches again.
+    W.deploy = lo > 0 ? lo : Math.max(0, latest - 1000000); return W.deploy;
+  }
   store("bulls.deploy." + addr.toLowerCase(), String(W.deploy));
   return W.deploy;
 }
@@ -993,30 +1002,23 @@ async function syncLogs(){
 const big = v => String(v), bigs = a => a.map(String), unbig = a => a.map(x => BigInt(x));
 function saveLogs(){
   try{
-    localStorage.setItem("bulls.logs2." + W.game.target.toLowerCase(), JSON.stringify({ to: W.logTo, span: W.logSpan,
+    localStorage.setItem("bulls.logs3." + W.game.target.toLowerCase(), JSON.stringify({ to: W.logTo, span: W.logSpan,
       logs: W.logs.map(l => [String(l.id), l.player, l.epoch, String(l.pred), String(l.price)]),
       sized: [...W.sized].map(([e, v]) => [e, big(v.amount), v.bind]),
       resolved: [...W.resolved].map(([e, v]) => [e, bigs(v.perHead), bigs(v.winners), v.block]),
-      cancelled: [...W.cancelled].map(([e, v]) => [e, v.tickets, v.block]),
-      potAfter: [...W.potAfter].map(([e, v]) => [e, big(v)]) }));
+      cancelled: [...W.cancelled].map(([e, v]) => [e, v.tickets, v.block]) }));
   }catch(e){}
 }
 function loadLogs(addr){
-  W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map(); W.potAfter = new Map();
+  W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map();
   try{
-    const j = JSON.parse(localStorage.getItem("bulls.logs2." + addr.toLowerCase()) || "null"); if(!j) return;
+    const j = JSON.parse(localStorage.getItem("bulls.logs3." + addr.toLowerCase()) || "null"); if(!j) return;
     W.logs = j.logs.map(a => ({ id: BigInt(a[0]), player: a[1], epoch: a[2], pred: BigInt(a[3]), price: BigInt(a[4]) }));
     for(const [e, a, b] of j.sized) W.sized.set(e, { amount: BigInt(a), bind: b });
     for(const [e, h, w, bl] of j.resolved) W.resolved.set(e, { perHead: unbig(h), winners: unbig(w), block: bl });
     for(const [e, t, bl] of j.cancelled) W.cancelled.set(e, { tickets: t, block: bl });
-    for(const [e, v] of j.potAfter) W.potAfter.set(e, BigInt(v));
     W.logTo = j.to; W.logSpan = j.span;
-  }catch(e){ W.logs = []; W.logTo = -1; W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map(); W.potAfter = new Map(); }
-}
-// The prize pot just after a draw settled: the game's own prizePot, read at that block.
-async function potAfter(ep, block){
-  if(W.potAfter.has(ep)) return W.potAfter.get(ep);
-  try{ const v = await W.game.prizePot({ blockTag: block }); W.potAfter.set(ep, v); return v; }catch(e){ return null; }
+  }catch(e){ W.logs = []; W.logTo = -1; W.sized = new Map(); W.resolved = new Map(); W.cancelled = new Map(); }
 }
 async function epoch(id, fresh){
   if(!fresh && W.epochCache.has(id)) return W.epochCache.get(id);
@@ -1301,7 +1303,7 @@ async function renderDraws(){
   const RULE = ["opening share", "the arc", "sustained", "pot empty", "closing draw"];
   const paidIn = r => r.perHead.reduce((a, x, k) => a + x * r.winners[k], 0n);
   // Oldest first, so each draw can be compared with the paid draw before it; shown newest first.
-  let prev = null, prevPot = undefined, prevAmt = undefined;
+  let prev = null, prevAmt = undefined;
   for(let id = from; id <= st.epoch; id++){
     const e = await epoch(id, id === st.epoch), res = W.resolved.get(id), can = W.cancelled.get(id), sz = W.sized.get(id);
     const preds = W.logs.filter(l => l.epoch === id).map(l => stepsUsd(l.pred));
@@ -1310,31 +1312,24 @@ async function renderDraws(){
     if(e.status === 1){ const now = chainNow(); status = id === st.epoch && now < st.closeAt ? "picks open" : now < e.slot ? "picks closed" : "due to settle"; }
     if(e.status === 2) status = "paid";
     if(e.status === 3) status = `refunded<br><span class="small">${can ? `${nf(can.tickets)} tickets, ${nf(Number(W.k.minField))} needed` : "too few tickets"}</span>`;
-    let best = "-";
-    if(e.status === 2){
-      W.lastSettled = { draw: e.draw, price: e.price, slot: e.slot, epoch: id, preds };
-      if(mine.length){ const p = feedUsd(e.price), bb = mine.reduce((a, r) => Math.abs(stepsUsd(r.pred) - p) < Math.abs(stepsUsd(a.pred) - p) ? r : a); best = `${px(Math.abs(stepsUsd(bb.pred) - p))} off` + (bb.tier < 3 ? " · " + TIERS[bb.tier].toLowerCase() : ""); }
-    } else if(mine.length) best = e.status === 3 ? "refunded" : `${mine.length} ticket${mine.length > 1 ? "s" : ""} in`;
+    if(e.status === 2) W.lastSettled = { draw: e.draw, price: e.price, slot: e.slot, epoch: id, preds };
     const tierCell = k => { if(!res) return `<td class="tier">-</td>`;
       const pool = res.perHead[k] * res.winners[k];
       return `<td><b>${usd(pool)}</b>${arrow(pool, prev ? prev.perHead[k] * prev.winners[k] : undefined)}<br><span class="small">${nf(Number(res.winners[k]))} × ${usd(res.perHead[k])}${arrow(res.perHead[k], prev ? prev.perHead[k] : undefined)}</span></td>`; };
     const total = res ? paidIn(res) : null;
     const saCell = sz ? `<b>${usd(sz.amount)}</b>${arrow(sz.amount, prevAmt)}<br><span class="small">${RULE[sz.bind] || "-"}</span>` : "-";
-    const blk = res ? res.block : can ? can.block : null, pa = blk ? await potAfter(id, blk) : null;
-    const potCell = pa !== null ? `<b>${usd(pa)}</b>${arrow(pa, prevPot)}` : (e.status === 1 ? `<span class="small">${usd(st.pot)} now</span>` : "-");
     rows.push(`<tr class="${mine.length ? "mine" : ""}"><td>${e.draw}</td><td class="l">${status}</td><td class="l">${e.slot ? ukTime(e.slot, true) : "-"}</td>`
       + `<td>${nf(e.sold)}${e.free ? `<br><span class="small">${nf(e.free)} free</span>` : ""}</td><td>${e.status === 2 ? px(feedUsd(e.price)) : "-"}</td>`
       + `${tierCell(0)}${tierCell(1)}${tierCell(2)}<td>${total !== null ? `<b>${usd(total)}</b>${arrow(total, prev ? paidIn(prev) : undefined)}` : "-"}</td>`
-      + `<td>${saCell}</td><td>${potCell}</td><td>${best}</td></tr>`);
+      + `<td>${saCell}</td></tr>`);
     if(res){ prev = res; if(sz) prevAmt = sz.amount; }
-    if(pa !== null) prevPot = pa;
   }
   saveLogs();
   $("wDraws").innerHTML = `<thead><tr><th>Draw</th><th class="l">Status</th><th class="l">Draw time (UK)</th><th>Tickets</th><th>Price at the draw</th>`
     + `<th>Top tier<br><span class="small">pool · winners × each</span></th><th>Middle tier<br><span class="small">pool · winners × each</span></th><th>Bottom tier<br><span class="small">pool · winners × each</span></th>`
-    + `<th>Paid in all</th><th>SeasonArc gave<br><span class="small">and the rule that set it</span></th><th>Prize pot<br><span class="small">after the draw, carried forward</span></th><th>Your best</th></tr></thead>`
-    + `<tbody>${rows.reverse().join("") || `<tr><td colspan="12" class="l" style="color:var(--muted)">No draws yet.</td></tr>`}</tbody>`;
-  $("wDrawsNote").textContent = "SeasonArc gave is what it sized the draw at; paid in all is that less the 10% that goes back to the pot and the cents the per-winner split leaves over. The pot is the game's own figure, read just after each draw settled. The arrows compare each figure with the paid draw before. A refunded draw runs again under the same number, so a number can appear twice.";
+    + `<th>Paid in all</th><th>Sized by SeasonArc<br><span class="small">and the rule that set it</span></th></tr></thead>`
+    + `<tbody>${rows.reverse().join("") || `<tr><td colspan="10" class="l" style="color:var(--muted)">No draws yet.</td></tr>`}</tbody>`;
+  $("wDrawsNote").textContent = "Sized by SeasonArc is the amount SeasonArc set for the draw; paid in all is that less the 10% that goes back to the pot and the cents the per-winner split leaves over. The arrows compare each figure with the paid draw before. A refunded draw runs again under the same number, so a number can appear twice.";
   const ls = W.lastSettled, box = $("wCrowdBox");
   if(ls && ls.preds.length){
     const p = feedUsd(ls.price), m = median(ls.preds), md = Math.abs(m - p);

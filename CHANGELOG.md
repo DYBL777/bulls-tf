@@ -25,11 +25,16 @@ After an independent review of 0.4.1. The game's source changed in one line.
   showed transaction hashes as plain text and the game address was cut short. SOLUTION: each
   transaction, the message after it lands and the game address link to Basescan.
 - **The play page's draws table showed prizes each but not how a draw was sized.** PROBLEM: it gave
-  no tier pools, no total paid, nothing of what SeasonArc gave or the pot left after. SOLUTION: each
-  draw now shows each tier's pool and winners, the total paid, SeasonArc's amount and the rule that
-  set it, and the prize pot just after it settled, read from the game at that block. The page also
+  no tier pools, no total paid and nothing of what SeasonArc sized it at. SOLUTION: each draw now
+  shows each tier's pool and winners, the total paid, and SeasonArc's amount with the rule that set
+  it. The page also
   opens on the current test season's addresses with its dates in UK time, adds a Your season card
   and announces its messages to screen readers.
+- **The play page could read none of an older season's records.** PROBLEM: when its search for the
+  game's deploy block hit a failed read, it fell back to the last 200,000 blocks, and a season older
+  than that showed empty tables. SOLUTION: the season set in the page carries its deploy block, a
+  failed read is retried twice, and a failed search starts from the last block known to be before
+  the game.
 - **The settle script's free-ticket rule had no test.** PROBLEM: a deliberate break making
   `Settle.s.sol` send a refunded draw's free tickets for crediting passed the suite (it moves no
   money; the receiver's version of the rule was tested). SOLUTION: a matching test in
