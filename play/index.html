@@ -841,9 +841,10 @@ const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed
   sized: new Map(), resolved: new Map(), cancelled: new Map() };
 makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
 // The test season this page points at. Change these lines when a new season is deployed.
-const SEASON = { name: "Check season (0.4.2): draws settled by Chainlink's CRE simulator",
-  game: "0xf6184c64c3d7a12FAed175e69E6DCF56CBc7Ab24", token: "0x0966A4500b5379253874B84CE1310e10089EA7cC",
-  fromBlock: 65603257, firstSlot: 1796044200, draws: 6, interval: 1800, cutoff: 300, ticket: "$1" };
+const SEASON = { name: "Season 12: twelve draws, half an hour apart",
+  game: "0x86F6a5923d8AF9b7c49d4B927a0DB8fd6F2Cf07A", token: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  fromBlock: 66035651, firstSlot: 1796132400, draws: 12, interval: 1800, cutoff: 300, ticket: "$0.10",
+  note: "Tickets are paid in Circle's test USDC (free from Circle's faucet). Free tickets start once a wallet has played 3 draws." };
 function ukTime(t, withDay){ return new Date(t * 1000).toLocaleString("en-GB", Object.assign({ timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }, withDay ? { weekday: "short", day: "numeric", month: "short" } : {})); }
 function renderBanner(){
   const S = SEASON, last = S.firstSlot + (S.draws - 1) * S.interval, now = Math.floor(Date.now() / 1000);
@@ -853,7 +854,7 @@ function renderBanner(){
   const when = now > last + S.interval
     ? ` This season has finished: draw 1 was due at <strong>${ukTime(S.firstSlot, true)}</strong> and the last (${S.draws}) at <strong>${ukTime(last, true)}</strong>. Connect to read its draws; buying is closed.`
     : ` Draw 1 is due at <strong>${ukTime(S.firstSlot, true)}</strong>; if every draw runs, the last (${S.draws}) is due about <strong>${ukTime(last, true)}</strong>. A refunded draw (too few tickets) runs again and moves the rest back ${every}.`;
-  $("wBannerText").innerHTML = shape + when + " UK time. A draw settles on the first Chainlink ETH / USD price at or after its time, so it can land a few minutes late.";
+  $("wBannerText").innerHTML = shape + when + " UK time. A draw settles on the first Chainlink ETH / USD price at or after its time, so it can land a few minutes late." + (S.note ? " " + S.note : "");
 }
 renderBanner();
 $("wGame").value = SEASON.game || load("bulls.game") || "";
