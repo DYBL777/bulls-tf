@@ -5,7 +5,7 @@ transaction here can be opened on [sepolia.basescan.org](https://sepolia.basesca
 contract pages list all of them, including each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 10 used Circle's test USDC. Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 10 and 12 to 15 used Circle's test USDC, and season 11 a separate test token (tUSDC). Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -687,3 +687,133 @@ tickets.
   for the whole season before it starts.
 - Base Sepolia now makes a block about every 0.2 seconds, so reading a day's events needs a window of
   about 430,000 blocks, in pieces the node accepts.
+
+## Seasons 11 to 15: a $1 check season, a refunded draw, and three crowd shapes, 30 November to 4 December 2026
+
+Five more games on Base Sepolia. The game's source in this repository has not changed since 0.4.2, and seasons 12 to 15 were deployed from it. Season 11 is the check season the play page labelled 0.4.2. All five link the same SeasonArc copy (1,310 bytes, [`0xDaD8...4Cb1`](https://sepolia.basescan.org/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1)) and read the same ETH/USD feed ([`0x4aDC...7cb1`](https://sepolia.basescan.org/address/0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1)). Each was created with the test wallet [`0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc`](https://sepolia.basescan.org/address/0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc) as beneficiary.
+
+| Season | Game | Test token | Draws | Ticket | Crowd |
+|---|---|---|---|---|---|
+| 11 | [`0xf618...Ab24`](https://sepolia.basescan.org/address/0xf6184c64c3d7a12FAed175e69E6DCF56CBc7Ab24) | test token tUSDC ([`0x0966...A7cC`](https://sepolia.basescan.org/address/0x0966A4500b5379253874B84CE1310e10089EA7cC)) | 6 | $1 | 34 paid tickets every draw, no free tickets |
+| 12 | [`0x86F6...f07A`](https://sepolia.basescan.org/address/0x86F6a5923d8AF9b7c49d4B927a0DB8fd6F2Cf07A) ([deploy](https://sepolia.basescan.org/tx/0x82760d5eb502ea8e16ac8047e7fa39c5bb3c3ca4d3b89244af0dc091e8cfa3fd)) | Circle's test USDC | 12 | $0.10 | 34 to 39 paid tickets, one planned refund draw |
+| 13 | [`0xd9B4...36AA`](https://sepolia.basescan.org/address/0xd9B488aA692dd8f5f2d19A21Ca8baa10efe036AA) ([deploy](https://sepolia.basescan.org/tx/0xa0863ab7fc3f8be46a3e5001110f6cfcb095bd412222b879aa05e57a5cfbe3cc)) | Circle's test USDC | 12 | $0.10 | 34 growing by 4 a draw to 78 |
+| 14 | [`0x6a0F...6Eba`](https://sepolia.basescan.org/address/0x6a0F5a0F2A80463EeCCb9780eA0cB588A0796Eba) ([deploy](https://sepolia.basescan.org/tx/0xcec2b089078654de33e5c3c1f111b113ea6030150701091869ebf797015f8727)) | Circle's test USDC | 12 planned, 5 resolved | $0.10 | about 80 falling toward 34; stopped after draw 5 |
+| 15 | [`0xC4Cc...f1fa`](https://sepolia.basescan.org/address/0xC4CcA02c2D3AA1d273Bb44a2021a15Bc045af1fa) ([deploy](https://sepolia.basescan.org/tx/0xafcaa7cfc74d39b8beaea5052f91c2291c93337f12a3cd17baa83dcd8dcf8096)) | Circle's test USDC | 12 | $0.10 | 81 falling to 34 |
+
+All five: draws 30 minutes apart, the smallest field 34, picks closing 5 minutes before a draw, a 50% opening, a 20% treasury share and a 10% reseed. Seasons 12 to 15 also had free tickets from 3 draws played (`FREE_FROM` 3, `FREE_MAX` 20, `FREE_STEP` 0), and up to 100 tickets a wallet (34 in season 12). Season 11 had no free tickets. In seasons 12 to 15 a keeper wallet settled each draw and credited the winners with `script/Settle.s.sol`.
+
+Every figure below was read from the contract on 4 December 2026: `epochInfo`, `freeTicketsIn`, `solvency` and `prizePot`. "Paid out" is each tier's prize per winner times the winners the rules give for the paid tickets (1%, 3% and 6% of them, rounded up); "per paid ticket" divides it by the paid tickets. Free tickets are in the "Free" column and are not counted in "Paid". In every season below, feeding the paid tickets of each draw to the Python model in `sim/bulls.py` gave the same prize per winner as the contract, in every tier of every draw.
+
+### Season 11: the check season, $1 tickets, 30 November
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 13:10 | $1,658.16 | 34 | 0 | $12.24 | $0.360 |
+| 2 | 13:40 | $1,643.69 | 34 | 0 | $15.97 | $0.470 |
+| 3 | 14:10 | $1,632.45 | 34 | 0 | $20.84 | $0.613 |
+| 4 | 14:40 | $1,645.31 | 34 | 0 | $27.20 | $0.800 |
+| 5 | 15:10 | $1,630.32 | 34 | 0 | $35.49 | $1.044 |
+| 6, last | 15:40 | $1,633.66 | 34 | 0 | $51.46 | $1.514 |
+
+- **A steady field of 34 paid tickets, and the prize per paid ticket rose in every draw**, from $0.360 to $1.514. With the field flat, the pot's growth is the only thing moving the prizes.
+- **Money in and out.** 204 tickets took $204.00; $163.20 went to players (80%) and $40.80 to the treasury. After draw 6 the prize pot held 0, so the closing draw paid out the whole pot. `solvency()` returned held $92.26, owed $92.26, true.
+
+### Season 12: a refunded draw inside a season, 1 December
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 13:40 | $1,704.31 | 35 | 0 | $1.26 | $0.036 |
+| 2 | 14:10 | $1,691.06 | 39 | 0 | $1.59 | $0.041 |
+| 3 | 14:40 | $1,690.93 | 37 | 0 | $1.71 | $0.046 |
+| 4 | 15:10 | $1,698.08 | 34 | 2 | $1.79 | $0.053 |
+| 5 | 15:40 | $1,696.47 | 34 | 2 | $2.03 | $0.060 |
+| 6, cancelled | 16:10 | cancelled | 10 | 2 | refunded $1.00 | none |
+| 6, reopened | 16:40 | $1,687.42 | 34 | 2 | $2.30 | $0.068 |
+| 7 | 17:10 | $1,689.66 | 34 | 2 | $2.62 | $0.077 |
+| 8 | 17:40 | $1,689.48 | 36 | 3 | $3.13 | $0.087 |
+| 9 | 18:10 | $1,681.30 | 39 | 2 | $3.80 | $0.097 |
+| 10 | 18:40 | $1,690.34 | 34 | 2 | $3.79 | $0.112 |
+| 11 | 19:10 | $1,690.21 | 34 | 2 | $4.35 | $0.128 |
+| 12, last | 19:40 | $1,691.61 | 34 | 2 | $5.55 | $0.163 |
+
+- **A draw below the smallest field was cancelled and refunded, and the season carried on.** Draw 6 got 10 paid tickets against a smallest field of 34 (a planned test). It was cancelled and its $1.00 refunded, and draw 6 then opened again and ran with 34 paid tickets; the draw count did not move. The season still had 12 resolved draws.
+- The scripted crowd bought 34 tickets a draw and other wallets bought the rest (up to 39 paid in total). One scripted wallet changed a pick in draw 3 (ticket 108).
+- **Money in and out.** The 12 resolved draws took $42.40 on 424 paid tickets (and 19 free): $33.92 to players (80%) and $8.48 to the treasury, plus the $1.00 refund. The closing draw left the prize pot at 0. `solvency()` returned held $43.40, owed $43.40, true.
+- The prize per paid ticket rose in every draw, from $0.036 to $0.163. Total paid out was level at draws 9 and 10 (about $3.80 each) while the field fell from 39 to 34 paid tickets, so the prize per paid ticket rose.
+
+### Season 13: a growing crowd, 1 to 2 December
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 05:00 | $1,670.38 | 34 | 0 | $1.22 | $0.036 |
+| 2 | 07:00 | $1,663.47 | 38 | 0 | $1.55 | $0.041 |
+| 3 | 07:30 | $1,665.32 | 42 | 0 | $1.94 | $0.046 |
+| 4 | 08:00 | $1,678.39 | 46 | 2 | $2.40 | $0.052 |
+| 5 | 08:30 | $1,683.72 | 50 | 2 | $2.93 | $0.059 |
+| 6 | 09:00 | $1,674.00 | 54 | 2 | $3.56 | $0.066 |
+| 7 | 09:30 | $1,667.88 | 58 | 2 | $4.27 | $0.074 |
+| 8 | 10:00 | $1,662.99 | 62 | 2 | $5.08 | $0.082 |
+| 9 | 10:30 | $1,663.43 | 66 | 2 | $5.98 | $0.091 |
+| 10 | 11:00 | $1,663.45 | 70 | 2 | $6.95 | $0.099 |
+| 11 | 11:30 | $1,675.38 | 74 | 2 | $7.96 | $0.108 |
+| 12, last | 12:00 | $1,680.23 | 78 | 2 | $9.91 | $0.127 |
+
+- **A crowd that grew by 4 tickets a draw, from 34 to 78.** The prize per paid ticket rose from $0.036 to $0.127, and the winner places grew with the field (1, 1, 2 in draw 1; 1, 3, 4 in draw 12).
+- **Money in and out.** 672 paid tickets (18 free) took $67.20: $53.76 to players (80%) and $13.44 to the treasury. The prize pot ended at 0, and `solvency()` returned held $67.20, owed $67.20, true.
+- **Draw 1 was settled 1 hour 35 minutes after its slot.** The keeper script was not running overnight; it settled at 06:35 against a 05:00 slot. The game waited, settled correctly, and scheduled draw 2 for 07:00.
+
+### Season 14: a declining crowd that stopped, 3 December
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 12:30 | $1,505.91 | 83 | 0 | $2.99 | $0.036 |
+| 2 | 13:00 | $1,506.74 | 79 | 0 | $3.22 | $0.041 |
+| 3 | 13:30 | $1,530.43 | 72 | 0 | $3.34 | $0.046 |
+| 4 | 14:00 | $1,549.53 | 67 | 2 | $3.53 | $0.053 |
+| 5 | 17:30 | $1,606.53 | 63 | 2 | $3.79 | $0.060 |
+| 6, cancelled | 18:00 | cancelled | 3 | 0 | refunded $0.30 | none |
+| 6, cancelled | 18:30 | cancelled | 0 | 0 | refunded $0.00 | none |
+| 6, cancelled | 19:00 | cancelled | 0 | 0 | refunded $0.00 | none |
+
+- **Draws 1 to 5 resolved as planned.** 364 paid tickets (4 free) took $36.40: $16.87 went to the players in prizes, $7.28 to the treasury and the rest stayed in the prize pot. The model matched the contract on all five.
+- **Draw 4 was settled 3 hours 16 minutes after its slot** (14:00 slot, 17:16 settle) because the keeper script had stopped. The game accepted the late settlement, and draw 5 then sold and settled normally. The gap was longer than `STALL_TIMEOUT` (2 hours), so from 16:00 until the settle anyone could have closed the game; nobody did.
+- **The crowd wallet ran out of test ETH after draw 5.** Draw 6 (18:00 slot) got 3 paid tickets against a smallest field of 34 and was cancelled and refunded ($0.30). The next two attempts (18:30 and 19:00 slots) had no tickets and were cancelled, and the fourth (19:30) was still open when the game was closed. Buying reverts with `GameStalled()` an hour after the last draw resolved (settled 17:37), as designed: the game stays open to settlement and, later, to a stall close.
+- **The money stayed whole.** `solvency()` returned held $36.70, owed $36.70, true, and before the close the prize pot held $12.25, not yet paid to any draw.
+- A stall was on the list of things to test. Season 14 was not set up as that test: its crowd wallet ran out of test ETH, and the game's stall rules did the rest.
+- **The game was closed on 4 December at 08:16** ([transaction](https://sepolia.basescan.org/tx/0xd9b2ec8f64f62f408455085764089916e9ad3465bf43e1bf5d4e8c034255881a)). `closeStalledGame()`, which anyone may call once no draw has completed for `STALL_TIMEOUT` (2 hours), ended the game. The open draw had no tickets, so nothing was refunded. It shared the $12.25 left in the pot among the 364 paid tickets of the five resolved draws, $0.033643 a ticket, and the $0.000346 left over by rounding went to the beneficiary. After it, `prizePot()` read 0 and `solvency()` returned held $36.70, owed $36.70, true.
+
+### Season 15: the declining crowd again, 3 to 4 December
+
+The same settings as season 14, deployed fresh after it stopped, with every wallet funded for the whole season first.
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 19:50 | $1,570.51 | 81 | 0 | $2.92 | $0.036 |
+| 2 | 20:20 | $1,600.01 | 76 | 0 | $3.10 | $0.041 |
+| 3 | 20:50 | $1,610.34 | 72 | 0 | $3.34 | $0.046 |
+| 4 | 21:20 | $1,624.98 | 68 | 2 | $3.58 | $0.053 |
+| 5 | 21:50 | $1,634.36 | 63 | 2 | $3.78 | $0.060 |
+| 6 | 22:20 | $1,640.49 | 59 | 2 | $4.05 | $0.069 |
+| 7 | 22:50 | $1,635.24 | 55 | 2 | $4.35 | $0.079 |
+| 8 | 23:20 | $1,618.79 | 51 | 2 | $4.68 | $0.092 |
+| 9 | 23:50 | $1,614.58 | 47 | 2 | $5.07 | $0.108 |
+| 10 | 00:20 | $1,614.25 | 42 | 2 | $5.48 | $0.130 |
+| 11 | 00:50 | $1,611.97 | 38 | 2 | $6.21 | $0.163 |
+| 12, last | 01:20 | $1,610.32 | 34 | 2 | $8.32 | $0.245 |
+
+- **Draw 1 was the opening share, draws 2 to 11 were sized by SeasonArc's arc and draw 12 by the closing rule.** The field fell from 81 paid tickets to 34, and the prize per paid ticket rose from $0.036 to $0.245. The closing draw paid $8.32, the whole pot, and `prizePot()` read 0 afterwards.
+- **Money in and out.** 686 paid tickets (18 free) took $68.60: $54.88 to players (80%) and $13.72 to the treasury. `solvency()` returned held $68.60, owed $68.60, true.
+- The play page's draws table, which shows each tier's pool, winners and prize each, the total paid and what SeasonArc sized the draw at, matched these figures.
+
+### What these five seasons showed
+
+- **Three crowd shapes, one rule.** A flat field (11), a growing one (13) and a shrinking one (15) were each sized by the same SeasonArc copy under the same rules, and each closed with the pot at 0 and the books balanced (held equal to owed).
+- **A refund and a late settlement did not break a season.** A draw below the smallest field was refunded and rerun (12), and settlements 1 hour 35 minutes (13) and 3 hours 16 minutes (14) late changed nothing but the timing.
+- **A game that loses its crowd stops, with the money accounted for.** Season 14 shows the stall rules: below the smallest field a draw is cancelled and refunded, an hour after the last completed draw buying stops, and a stall close shares what is left in the pot among the paid tickets of the resolved draws (season 14, closed on 4 December).
+- **The model reproduced the contract's prizes.** The Python model gave the contract's prize per winner in every draw checked (6 + 12 + 12 + 5 + 12, plus the cancelled draws).
+- Each was one run with a scripted crowd; the direction is clear and the figures are one run each.
+
+### Snags met, for anyone repeating this
+
+- **Fund every wallet for the whole season before it starts.** Season 14's crowd wallet ran out of test ETH after draw 5 (a buy cost about 0.000003 ETH on Base Sepolia, most of it the layer 1 data fee), and the season could not be finished. Season 15 was funded first.
+- **Keep the keeper script running.** It settled draws 1 hour 35 minutes and 3 hours 16 minutes late in seasons 13 and 14 after it stopped; the game waited each time. A gap longer than `STALL_TIMEOUT` lets anyone close the game, as the 3 hours 16 minutes in season 14 did from 16:00.

@@ -212,7 +212,12 @@ settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC 
 game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
 forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
 contract, and season 10 ran 0.4.0 itself for 24 draws, with people playing through the hosted play
-page alongside scripted wallets and agents. The CRE keeper has not yet run on a CRE network, and the
+page alongside scripted wallets and agents.
+Seasons 11 to 15 ran 0.4.2: a $1 check season, a draw refunded and rerun, a growing crowd, and a
+declining crowd twice. The first declining season became the stall test: its crowd ran out of test
+ETH and the game was closed as stalled. The second finished with the pot at 0. In seasons 11 to 15
+the prize per winner on chain matched the Python model in every draw checked.
+The CRE keeper has not yet run on a CRE network, and the
 code has not had a professional audit. Whether a prediction game with prizes counts as gambling or
 betting under UK law, or elsewhere, has not been checked; that check comes before any real-money
 use. The licence does not grant production use before 1 February 2030, so this is

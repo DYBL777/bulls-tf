@@ -847,9 +847,9 @@ const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed
   sized: new Map(), resolved: new Map(), cancelled: new Map() };
 makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
 // The test season this page points at. Change these lines when a new season is deployed.
-const SEASON = { name: "Season 12: twelve draws, half an hour apart",
-  game: "0x86F6a5923d8AF9b7c49d4B927a0DB8fd6F2Cf07A", token: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-  fromBlock: 66035651, firstSlot: 1796132400, draws: 12, interval: 1800, cutoff: 300, ticket: "$0.10",
+const SEASON = { name: "Season 15: twelve draws, half an hour apart",
+  game: "0xC4CcA02c2D3AA1d273Bb44a2021a15Bc045af1fa", token: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  fromBlock: 67019449, firstSlot: 1796327400, draws: 12, interval: 1800, cutoff: 300, ticket: "$0.10",
   note: "Tickets are paid in Circle's test USDC (free from Circle's faucet). Free tickets start once a wallet has played 3 draws." };
 function ukDay(t){ return new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }); }
 function ukTime(t, withDay){ return new Date(t * 1000).toLocaleString("en-GB", Object.assign({ timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }, withDay ? { weekday: "short", day: "numeric", month: "short" } : {})); }
