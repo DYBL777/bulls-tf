@@ -146,8 +146,9 @@ the feed's own answer bounds, and Chainlink's L2 sequencer uptime feed stops a s
 while the network is down or has only just come back. There is no VRF and no Automation dependency:
 every call a season needs is open to anyone. `script/Settle.s.sol` is an optional keeper, and
 [`cre/`](cre/README.md) is another: a Chainlink Runtime Environment workflow that makes those
-calls on a schedule, with a fast Base Sepolia season to try it on. It is tested against mocks and
-has not yet run on a CRE network.
+calls on a schedule, with a fast Base Sepolia season to try it on. It is tested against mocks, it
+settled and credited season 11 from Chainlink's CRE simulator, and it has not yet run on a CRE
+network.
 
 ## How the code was checked
 
@@ -213,10 +214,12 @@ game was settled through the keeper's receiver, with a test wallet standing in f
 forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
 contract, and season 10 ran 0.4.0 itself for 24 draws, with people playing through the hosted play
 page alongside scripted wallets and agents.
-Seasons 11 to 15 ran 0.4.2: a $1 check season, a draw refunded and rerun, a growing crowd, and a
-declining crowd twice. The first declining season became the stall test: its crowd ran out of test
-ETH and the game was closed as stalled. The second finished with the pot at 0. In seasons 11 to 15
-the prize per winner on chain matched the Python model in every draw checked.
+Seasons 11 to 16 ran 0.4.2: a $1 check season settled from Chainlink's CRE simulator, a draw
+refunded and rerun, a growing crowd, a declining crowd twice and a choppy crowd. The first
+declining season became the stall test: its crowd ran out of test ETH and the game was closed as
+stalled. The second finished with the pot at 0, and so did the choppy one, where each draw's total
+followed the crowd up and down while the prize per paid ticket rose in every draw but one. In
+seasons 11 to 16 the prize per winner on chain matched the Python model in every draw checked.
 The CRE keeper has not yet run on a CRE network, and the
 code has not had a professional audit. Whether a prediction game with prizes counts as gambling or
 betting under UK law, or elsewhere, has not been checked; that check comes before any real-money

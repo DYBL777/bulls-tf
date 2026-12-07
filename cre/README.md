@@ -7,8 +7,10 @@ schedule, and a fast Base Sepolia season to try it with.
 
 Status: the receiver, the workflow and the fast season are tested against mocks (Foundry, and
 `bun test` on the CRE SDK's test runtime), and the receiver behind Chainlink's own forwarder
-contract with test signers. The workflow has not been run in the CRE simulator or
-deployed to a CRE network, and nothing here has been audited.
+contract with test signers. The workflow has run one season in Chainlink's CRE simulator with real
+transactions on Base Sepolia (season 11 in [SEPOLIA_TESTS.md](../SEPOLIA_TESTS.md): six settle
+reports and five credit reports). It has not been deployed to a CRE network, and nothing here has
+been audited.
 
 ## How it fits
 
@@ -89,7 +91,8 @@ signed reports, the real metadata, the ERC-165 check it makes, and the worst cre
    first runs, which the tests check only against mocks: how a refused trial settle is worded in
    the log (the workflow counts it as a refusal only when the message says the call reverted),
    and whether the reply to a sent report includes the receiver's outcome (when it does not, the
-   log says so).
+   log says so). Season 11 answered the second: all eleven replies included the receiver's
+   outcome. The first is still open, because no draw was refused in that season.
 3. **CRE simulator, real transactions.** The same command with `--broadcast`. Reports go through
    Chainlink's mock forwarder, and the account needs Base Sepolia ETH. One run does one job, so
    something has to run it every few minutes.

@@ -5,7 +5,7 @@ transaction here can be opened on [sepolia.basescan.org](https://sepolia.basesca
 contract pages list all of them, including each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 10 and 12 to 15 used Circle's test USDC, and season 11 a separate test token (tUSDC). Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 10 and 12 to 16 used Circle's test USDC, and season 11 a separate test token (tUSDC). Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -690,7 +690,7 @@ tickets.
 
 ## Seasons 11 to 15: a $1 check season, a refunded draw, and three crowd shapes, 30 November to 4 December 2026
 
-Five more games on Base Sepolia. The game's source in this repository has not changed since 0.4.2, and seasons 12 to 15 were deployed from it. Season 11 is the check season the play page labelled 0.4.2. All five link the same SeasonArc copy (1,310 bytes, [`0xDaD8...4Cb1`](https://sepolia.basescan.org/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1)) and read the same ETH/USD feed ([`0x4aDC...7cb1`](https://sepolia.basescan.org/address/0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1)). Each was created with the test wallet [`0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc`](https://sepolia.basescan.org/address/0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc) as beneficiary.
+Five more games on Base Sepolia. The game's source in this repository has not changed since 0.4.2, and seasons 12 to 15 were deployed from it. Season 11, the check season, ran the same build: its deployed code matches season 15's byte for byte apart from the settings fixed at deployment. All five link the same SeasonArc copy (1,310 bytes, [`0xDaD8...4Cb1`](https://sepolia.basescan.org/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1)) and read the same ETH/USD feed ([`0x4aDC...7cb1`](https://sepolia.basescan.org/address/0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1)). Each was created with the test wallet [`0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc`](https://sepolia.basescan.org/address/0xC2207Ec081f4393b0DdE2F7b0293eB9c0e8F1bfc) as beneficiary.
 
 | Season | Game | Test token | Draws | Ticket | Crowd |
 |---|---|---|---|---|---|
@@ -700,7 +700,7 @@ Five more games on Base Sepolia. The game's source in this repository has not ch
 | 14 | [`0x6a0F...6Eba`](https://sepolia.basescan.org/address/0x6a0F5a0F2A80463EeCCb9780eA0cB588A0796Eba) ([deploy](https://sepolia.basescan.org/tx/0xcec2b089078654de33e5c3c1f111b113ea6030150701091869ebf797015f8727)) | Circle's test USDC | 12 planned, 5 resolved | $0.10 | about 80 falling toward 34; stopped after draw 5 |
 | 15 | [`0xC4Cc...f1fa`](https://sepolia.basescan.org/address/0xC4CcA02c2D3AA1d273Bb44a2021a15Bc045af1fa) ([deploy](https://sepolia.basescan.org/tx/0xafcaa7cfc74d39b8beaea5052f91c2291c93337f12a3cd17baa83dcd8dcf8096)) | Circle's test USDC | 12 | $0.10 | 81 falling to 34 |
 
-All five: draws 30 minutes apart, the smallest field 34, picks closing 5 minutes before a draw, a 50% opening, a 20% treasury share and a 10% reseed. Seasons 12 to 15 also had free tickets from 3 draws played (`FREE_FROM` 3, `FREE_MAX` 20, `FREE_STEP` 0), and up to 100 tickets a wallet (34 in season 12). Season 11 had no free tickets. In seasons 12 to 15 a keeper wallet settled each draw and credited the winners with `script/Settle.s.sol`.
+All five: draws 30 minutes apart, the smallest field 34, picks closing 5 minutes before a draw, a 50% opening, a 20% treasury share and a 10% reseed. Seasons 12 to 15 also had free tickets from 3 draws played (`FREE_FROM` 3, `FREE_MAX` 20, `FREE_STEP` 0), and up to 100 tickets a wallet (34 in season 12). Season 11 had no free tickets. In seasons 12 to 15 a keeper wallet settled each draw and credited the winners with `script/Settle.s.sol`; season 11 was settled and credited by the CRE workflow in Chainlink's simulator (below).
 
 Every figure below was read from the contract on 4 December 2026: `epochInfo`, `freeTicketsIn`, `solvency` and `prizePot`. "Paid out" is each tier's prize per winner times the winners the rules give for the paid tickets (1%, 3% and 6% of them, rounded up); "per paid ticket" divides it by the paid tickets. Free tickets are in the "Free" column and are not counted in "Paid". In every season below, feeding the paid tickets of each draw to the Python model in `sim/bulls.py` gave the same prize per winner as the contract, in every tier of every draw.
 
@@ -717,6 +717,7 @@ Every figure below was read from the contract on 4 December 2026: `epochInfo`, `
 
 - **A steady field of 34 paid tickets, and the prize per paid ticket rose in every draw**, from $0.360 to $1.514. With the field flat, the pot's growth is the only thing moving the prizes.
 - **Money in and out.** 204 tickets took $204.00; $163.20 went to players (80%) and $40.80 to the treasury. After draw 6 the prize pot held 0, so the closing draw paid out the whole pot. `solvency()` returned held $92.26, owed $92.26, true.
+- **Run by the CRE workflow in Chainlink's CRE simulator.** This repository's `cre/workflow`, unchanged apart from its config (the receiver [`0x4E33...A457`](https://sepolia.basescan.org/address/0x4E33b95A806FF9F5A2CAd5130536F3d84cc0A457) and a 3-minute schedule), ran with `cre workflow simulate --broadcast` (CLI 1.40.0) every 3 minutes from 12:45 to 15:43 UTC. It sent 6 settle reports, one for each draw, and 5 credit reports, for draws 1 to 5 ([first settle](https://sepolia.basescan.org/tx/0x1f3faf772ec5a1cddd883b715452fbaa80099dd066ecca666bb19ae5b671c6e1), [first credit](https://sepolia.basescan.org/tx/0xae861423931b01e4570e74dcd0185755d0b13bb08de49d66f96b1ec75beef3d8), [last settle](https://sepolia.basescan.org/tx/0xc72a92b4234ce791064a590e7315082a77e914436e27e19967191f7d02650f94)). All 11 went through the simulator's forwarder ([`0x8230...F3e5`](https://sepolia.basescan.org/address/0x82300bd7c3958625581cc2F77bC6464dcEcDF3e5)) and succeeded on chain, at 412,095 to 693,996 gas, and every reply included the receiver's outcome. No draw was refused, so how CRE words a refused trial was not seen. The run stopped when the season ended, so draw 6's winners were credited the next day by a keeper wallet ([transaction](https://sepolia.basescan.org/tx/0x8482d06dc2ef202e6a0a59798b88f43d2848a9648f1ba948c9e78044cff97124)), as anyone may.
 
 ### Season 12: a refunded draw inside a season, 1 December
 
@@ -817,3 +818,35 @@ The same settings as season 14, deployed fresh after it stopped, with every wall
 
 - **Fund every wallet for the whole season before it starts.** Season 14's crowd wallet ran out of test ETH after draw 5 (a buy cost about 0.000003 ETH on Base Sepolia, most of it the layer 1 data fee), and the season could not be finished. Season 15 was funded first.
 - **Keep the keeper script running.** It settled draws 1 hour 35 minutes and 3 hours 16 minutes late in seasons 13 and 14 after it stopped; the game waited each time. A gap longer than `STALL_TIMEOUT` lets anyone close the game, as the 3 hours 16 minutes in season 14 did from 16:00.
+
+## Season 16: a choppy crowd, 4 December 2026
+
+One more game from the same 0.4.2 source, to see what a crowd that swings every draw does to the prizes. Its deployed code matches season 15's byte for byte apart from the settings fixed at deployment, and it links the same SeasonArc copy ([`0xDaD8...4Cb1`](https://sepolia.basescan.org/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1)).
+
+| Game | Test token | Draws | Ticket | Crowd |
+|---|---|---|---|---|
+| [`0xA904...2EE2`](https://sepolia.basescan.org/address/0xA904Bd3058B61B73cAF1a0eD1a5749798ff82EE2) ([deploy](https://sepolia.basescan.org/tx/0xc148e801c6b27640cadd0b77d4d66ccb14f828493837b92f9f6cf9a855e6b11f), 4,997,893 gas) | Circle's test USDC | 12 | $0.10 | 120, 40, 200, 60, 240, 80, 180, 40, 220, 50, 160, 100 scripted tickets |
+
+Draws 30 minutes apart, the smallest field 34, picks closing 5 minutes before a draw, a 50% opening, a 20% treasury share and a 10% reseed, as in seasons 11 to 15. Up to 3 tickets a wallet a draw, and no free tickets (`FREE_MAX` 0, `FREE_FROM` 0). The crowd was 120 scripted wallets, each holding 0.0001 test ETH and $2 of test USDC, each ticket a random prediction within 40 cents of the latest feed price. Draw 2 had 2 tickets from another wallet as well. A keeper wallet settled each draw and credited the winners with `script/Settle.s.sol`; the CRE workflow was not used.
+
+Every figure below was read from the contract on 6 December 2026, on the same terms as seasons 11 to 15. Feeding the paid tickets of each draw to the Python model in `sim/bulls.py` gave the same prize per winner as the contract, in every tier of every draw.
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|
+| 1 | 12:00 | $1,566.25 | 120 | 0 | $4.32 | $0.036 |
+| 2 | 12:30 | $1,586.83 | 42 | 0 | $1.73 | $0.041 |
+| 3 | 13:00 | $1,575.78 | 200 | 0 | $9.26 | $0.046 |
+| 4 | 13:30 | $1,588.68 | 60 | 0 | $3.22 | $0.054 |
+| 5 | 14:00 | $1,582.04 | 240 | 0 | $14.21 | $0.059 |
+| 6 | 14:30 | $1,582.68 | 80 | 0 | $5.51 | $0.069 |
+| 7 | 15:00 | $1,561.24 | 180 | 0 | $13.63 | $0.076 |
+| 8 | 15:30 | $1,549.47 | 40 | 0 | $3.97 | $0.099 |
+| 9 | 16:00 | $1,553.95 | 220 | 0 | $21.99 | $0.100 |
+| 10 | 16:30 | $1,555.66 | 50 | 0 | $6.66 | $0.133 |
+| 11 | 17:00 | $1,551.04 | 160 | 0 | $18.78 | $0.117 |
+| 12, last | 17:30 | $1,548.73 | 100 | 0 | $16.07 | $0.161 |
+
+- **The prize per paid ticket rose in every draw but one**, from $0.036 to $0.161; draw 11 paid $0.117 after draw 10's $0.133.
+- **Each draw's total followed the crowd**, from $1.73 in a 42-ticket draw to $21.99 in a 220-ticket one. That comes from how BullsTF calls SeasonArc, not from SeasonArc: the game hands it the last draw's payment scaled by this draw's field against the last one, so a quiet draw after a busy one is sized from a smaller figure, and the next busy draw from a bigger one.
+- **Money in and out.** 1,492 paid tickets took $149.20: $119.36 to players (80%) and $29.84 to the treasury. The closing draw paid out the whole pot, and `prizePot()` read 0 afterwards. `solvency()` returned held $149.20, owed $149.20, true.
+- One run with a scripted crowd, and an extreme one: draw-to-draw swings of up to 5.5 times.

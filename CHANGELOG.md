@@ -5,7 +5,7 @@ NatSpec, comments and documentation are collected in one section at the end.
 
 ## 0.4.2
 
-After an independent review of 0.4.1. The game's source changed in one line.
+After a separate AI review of 0.4.1 (not an outside audit). The game's source changed in one line.
 
 - **A credit report could collect more than it could pay.** PROBLEM: the receiver's scan kept
   2 million gas back whatever it had found, but crediting 100 winners never credited before costs
@@ -44,7 +44,7 @@ After an independent review of 0.4.1. The game's source changed in one line.
 
 ## 0.4.1
 
-The game's source changed, after an independent review of 0.4.0.
+The game's source changed, after a separate AI review of 0.4.0.
 
 - **Changed picks could stall the keeper's crediting.** PROBLEM: ranking a ticket read every
   position vacated in its bucket, about 1.6 million gas a ticket at the 1,000-departure limit, so
@@ -549,7 +549,9 @@ sized by SeasonArc (linked unedited).
   passes; the worst credit report is held to the workflow's 6 million; SECURITY.md's suite table
   adds Variants and counts the gas tests; the mutation check covers the keeper's crediting rules
   as well; a "3.6 million" corrected to 3.7 million; `claimFreeTickets` says two entries may
-  name the same prediction.
+  name the same prediction. SEPOLIA_TESTS.md adds season 16 (a choppy crowd) and records that
+  season 11 was settled and credited by the CRE workflow in Chainlink's simulator; README,
+  `cre/README.md` and KNOWN_ISSUES 23 say the same.
 - 0.4.0: ECONOMICS.md (generated) covers free tickets and late money at the 50% opening, with no
   late-entry price; README, OPERATIONS, SECURITY, VARIANTS, KNOWN_ISSUES (4, 9 to 12, 21, and 24
   to 27 new) and the Season Lab follow the new settings; SEPOLIA_TESTS.md says late money for

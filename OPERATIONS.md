@@ -29,7 +29,7 @@ cut in half by editing. On forge 1.8.1, run the suite
 with `--force` after editing `src/`: a test run after an edit inside a function body was seen to
 pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
 `--force`. Without RPC the fork tests skip, and the gas tests skip outside their own profiles,
-so under the default profile the suite reports 238 passed and 6 skipped.
+so under the default profile the suite reports 239 passed and 6 skipped.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
 `vm.lastCallGas` (used by the gas tests) is deprecated. Its replacement, `lastFrameGas`, is not in
@@ -83,10 +83,11 @@ Ties do not stretch a tier, so the counts are exact:
   changed ranks after every ticket already at its new prediction, and the place it left counts
   for nobody.
 
-Free tickets are ranked like any other ticket, but the tier lines are counted on paid tickets only:
-a draw of 10,000 paid tickets has 1,000 winners however many free tickets it holds.
 - **Same distance, either side of the price** (only possible when the price falls exactly half
   way between two steps): the prediction below the price ranks first.
+
+Free tickets are ranked like any other ticket, but the tier lines are counted on paid tickets only:
+a draw of 10,000 paid tickets has 1,000 winners however many free tickets it holds.
 
 | Field | T1 | T2 | T3 | Winners |
 |---:|---:|---:|---:|---:|
@@ -379,9 +380,11 @@ in `cre/README.md`; in short:
 | `boundaries(epoch)` | where each tier line fell: a prediction and a position in it |
 | `tierOf(ticket)` | a ticket's tier and prize, once its draw has resolved |
 | `quoteTicket(wallet)` | what that wallet pays for its next ticket |
+| `freeTicketsFor(wallet)` | free tickets that wallet may claim in the open draw |
+| `freeTicketsIn(epoch)` | free tickets in a draw (not counted for sizing or the tier lines) |
 | `solvency()` | what the contract holds against what it owes; `ok` false means it holds less |
 
-Events: `GameStarted`, `EpochOpened`, `TicketBought`, `DrawSized` (amount and the SeasonArc
+Events: `GameStarted`, `EpochOpened`, `TicketBought`, `FreeTicketsClaimed`, `PickChanged`, `DrawSized` (amount and the SeasonArc
 rule that decided it), `WalkProgress`, `DrawResolved` (prize per winner and winner counts),
 `DrawCancelled`, `TicketSettled` (tier 0 to 2 a winner, 3 a losing ticket, 4 a refund),
 `PrizeClaimed`, `TreasuryReleased`, `TreasuryWithdrawn`, `GameEnded`, `StalledOut`,
@@ -407,7 +410,7 @@ If no draw completes for 14 days, anyone may call `closeStalledGame()`. Not whil
 under way (`phase()` reads SETTLING): finish it with `continueSettle()` first. An open draw with at
 least `MIN_FIELD` tickets must wait until 14 days after its own slot, whether or not the slot has
 come. The close refunds the open draw (credit its tickets as for any refund), and shares what is
-left in the pot equally per ticket among every ticket of the draws that resolved: each wallet takes
+left in the pot equally per ticket among every paid ticket of the draws that resolved: each wallet takes
 its share with `claimSweep()`. What does not divide evenly goes to the beneficiary.
 
 Ticket sales stop 7 days after the last completed draw, so a game that is not being settled

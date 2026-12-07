@@ -206,7 +206,7 @@ deployment").
 the pot, and what is in the pot when the last draw resolves goes to the beneficiary. In every
 modelled season that is under a cent.
 
-**21. The demo settings trade the $10 target for a running game.** The Base Sepolia demo runs a draw
+**21. The demo settings thin the prizes for a running game.** The Base Sepolia demo runs a draw
 with 50 tickets rather than 100 and lets a wallet hold five tickets in a draw, so that a small group
 of testers keeps draws running. At its smaller fields, rounding the winner counts up dilutes draw
 one's tier-three prize further: from 50 to 1,000 tickets the lowest is $12.50, at 71 tickets
@@ -233,15 +233,16 @@ sending it, so a draw the game will not settle (KNOWN_ISSUES 6 and 7) is tried a
 until the stall close without a failed transaction each time. Only a trial failure that says the
 call reverted counts as a refusal; any other failure (out of gas, since CRE documents no gas limit
 for reads; a node error; unfamiliar wording) sends the settle, so a surprise costs a failed
-transaction rather than a waiting draw. How CRE words a refused trial is not yet confirmed: it is
-one of the checks for the first simulator run (`cre/README.md`).
+transaction rather than a waiting draw. How CRE words a refused trial is not yet confirmed: season
+11, the workflow's one season in the CRE simulator, had no refused draw (`cre/README.md`).
 A settle refused on chain after an accepted trial (the state changed in between) credits earlier
 winners instead, while any are due, and otherwise fails. While the workflow cannot name a round or
 the game refuses the trial, it credits earlier winners instead when any are due, and otherwise
 sends nothing. The receiver and the workflow are tested against mocks, and
-the receiver behind Chainlink's forwarder contract with test signers (`test/Forwarder.t.sol`); they
-have not been run in the CRE simulator or on a CRE network, which forwarder version a network runs
-has not been checked, and deploying a workflow needs Chainlink's approval. The game does not depend
+the receiver behind Chainlink's forwarder contract with test signers (`test/Forwarder.t.sol`). The
+workflow has run one season in the CRE simulator with real transactions (season 11 in
+SEPOLIA_TESTS.md) but not on a CRE network, which forwarder version a network runs has not been
+checked, and deploying a workflow needs Chainlink's approval. The game does not depend
 on any of this: if the workflow stops, anyone makes the same calls (`cre/README.md`).
 
 ## Free tickets and changed picks
