@@ -59,7 +59,8 @@ contract FastSeason is Script {
             pickCutoff: 1 hours,
             minPickWindow: 1 hours,
             stallTimeout: 14 hours,
-            buyHaltAfter: 7 hours
+            buyHaltAfter: 7 hours,
+            revealGrace: 20 minutes
         });
         // The constructor refuses a gate at or past the season's length, so a season too short
         // for the shipped gate runs without free tickets.
@@ -101,8 +102,12 @@ contract FastSeason is Script {
     }
 
     function play() external {
-        BullsTF g = BullsTF(vm.envAddress("GAME"));
-        uint256 want = vm.envOr("TICKETS", MIN_FIELD);
+        playFor(BullsTF(vm.envAddress("GAME")), TestUSDC(vm.envAddress("TEST_USDC")), vm.envOr("TICKETS", MIN_FIELD));
+    }
+
+    /// @notice play() with its settings passed in rather than read from the environment, which
+    ///         tests running side by side share.
+    function playFor(BullsTF g, TestUSDC token, uint256 want) public {
         if (g.phase() != BullsTF.Phase.OPEN || block.timestamp >= g.picksCloseAt()) {
             console.log("Picks are closed for the open draw: nothing to buy");
             return;
@@ -110,7 +115,7 @@ contract FastSeason is Script {
 
         vm.startBroadcast();
         (, address me, ) = vm.readCallers();
-        (uint32 lastEpoch, uint32 held, , , , , , ) = g.players(me);
+        (uint32 lastEpoch, uint32 held, , , , , , , ) = g.players(me);
         uint256 have = lastEpoch == g.currentEpoch() ? held : 0;
         if (have >= want) {
             vm.stopBroadcast();
@@ -119,7 +124,6 @@ contract FastSeason is Script {
         }
         uint256 n = want - have;
 
-        TestUSDC token = TestUSDC(vm.envAddress("TEST_USDC"));
         token.mint(me, g.quoteTicket(me) * n);
         token.approve(address(g), type(uint256).max);
 
@@ -127,8 +131,35 @@ contract FastSeason is Script {
         (, int256 answer, , , ) = g.PRICE_FEED().latestRoundData();
         uint256 centre = uint256(answer) / g.PRICE_STEP();
         uint256 low = centre > n / 2 ? centre - n / 2 : 1;
-        for (uint256 i; i < n; i++) g.buyTicket(low + i);
+        _buyAndOpen(g, me, low, n);
         vm.stopBroadcast();
         console.log("Bought tickets:", n);
+    }
+
+    /// @dev Buys `n` sealed tickets from `low` up, a cent apart, and opens them at once: a test
+    ///      season opens its own picks; a live season leaves them sealed for the keeper. A buy past
+    ///      the free-ticket gate brings a free ticket on the same seal, the next id: it is opened
+    ///      with the paid one, so the lists have room for two a buy.
+    function _buyAndOpen(BullsTF g, address me, uint256 low, uint256 n) internal {
+        uint256 ep = g.currentEpoch();
+        uint256[] memory ids = new uint256[](2 * n);
+        uint256[] memory preds = new uint256[](2 * n);
+        bytes32[] memory secrets = new bytes32[](2 * n);
+        uint256 k;
+        for (uint256 i; i < n; i++) {
+            preds[k] = low + i;
+            secrets[k] = keccak256(abi.encode("fast", me, preds[k], block.timestamp));
+            ids[k] = g.buyTicket(ep, keccak256(abi.encode(me, preds[k], secrets[k])), "", bytes32(0), "");
+            k++;
+            if (g.ticketCount() > ids[k - 1]) {
+                (ids[k], preds[k], secrets[k]) = (ids[k - 1] + 1, preds[k - 1], secrets[k - 1]);
+                k++;
+            }
+        }
+        uint256[] memory openIds = new uint256[](k);
+        uint256[] memory openPreds = new uint256[](k);
+        bytes32[] memory openSecrets = new bytes32[](k);
+        for (uint256 j; j < k; j++) (openIds[j], openPreds[j], openSecrets[j]) = (ids[j], preds[j], secrets[j]);
+        g.reveal(openIds, openPreds, openSecrets);
     }
 }

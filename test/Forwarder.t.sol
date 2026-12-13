@@ -211,7 +211,7 @@ contract ForwarderTest is Base {
         assertLt(used, GAS);
         if (_shipping()) assertLt(used, 6_000_000, "inside the workflow's credit limit");
         for (uint256 id = 1; id <= 100; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertTrue(settled);
         }
     }

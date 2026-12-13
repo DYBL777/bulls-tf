@@ -57,7 +57,7 @@ contract BigFieldTest is Base {
             usdc.mint(w, 10 * U);
             vm.startPrank(w);
             usdc.approve(address(g), type(uint256).max);
-            g.buyTicket(_pred(n, i, sd));
+            _tb(_pred(n, i, sd));
             vm.stopPrank();
         }
     }

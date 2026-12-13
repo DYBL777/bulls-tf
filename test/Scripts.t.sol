@@ -265,7 +265,7 @@ contract ScriptsTest is Base {
         assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED));
         s.credit(1, 150);
         uint256 credited;
-        for (uint256 id = 1; id <= 150; id++) { (, , , bool done, , ) = g.tickets(id); if (done) credited++; }
+        for (uint256 id = 1; id <= 150; id++) { (, , bool done, ) = g.tickets(id); if (done) credited++; }
         assertEq(credited, 15, "the fifteen winners, and no losing ticket");
         assertEq(g.prizesOwed(), 0);
         // An under-filled draw is cancelled with no round, and its refunds are credited.
@@ -274,6 +274,50 @@ contract ScriptsTest is Base {
         s.settle();
         s.credit(151, 170);
         assertEq(g.refundsOwed(), 0);
+    }
+
+    function test_theKeeperWaitsForThePicksToBeOpened() public {
+        vm.setEnv("GAME", vm.toString(address(g)));
+        Settle s = new Settle();
+        _start();
+        // One ticket of 150 left sealed: the keeper waits, then settles once it is opened.
+        for (uint256 i; i < 149; i++) _buy(i, 299_900 + i);
+        uint256 id = _buySealedAs(_wallet(149), 300_100, bytes32(uint256(7)));
+        vm.warp(_slot());
+        feed.push(P0, vm.getBlockTimestamp());
+        s.settle();
+        assertEq(uint8(g.phase()), uint8(BullsTF.Phase.OPEN), "waits while a ticket is sealed");
+        _openAs(_wallet(149), id, 300_100, bytes32(uint256(7)));
+        s.settle();
+        (, BullsTF.Status st, , , , ) = g.epochInfo(1);
+        assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED), "settles once every ticket is open");
+        // The next draw's sealed ticket is never opened: the keeper settles once the grace has run.
+        for (uint256 i; i < 149; i++) _buy(i, 299_900 + i);
+        _buySealedAs(_wallet(149), 300_100, bytes32(uint256(8)));
+        uint256 slot = _slot();
+        vm.warp(slot);
+        feed.push(P0, vm.getBlockTimestamp());
+        s.settle();
+        assertEq(uint8(g.phase()), uint8(BullsTF.Phase.OPEN), "waits inside the grace");
+        vm.warp(slot + g.REVEAL_GRACE());
+        s.settle();
+        (, st, , , , ) = g.epochInfo(2);
+        assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED), "settles when the grace has run");
+        // A draw nobody opened is cancelled once the grace has run, with no feed round needed.
+        for (uint256 i; i < 150; i++) _buySealedAs(_wallet(i), 300_000 + i, bytes32(uint256(100 + i)));
+        slot = _slot();
+        vm.warp(slot + g.REVEAL_GRACE());
+        s.settle();
+        (, st, , , , ) = g.epochInfo(3);
+        assertEq(uint8(st), uint8(BullsTF.Status.REFUNDED), "cancelled without a round");
+    }
+
+    function _buySealedAs(address w, uint256 pred, bytes32 secret) internal returns (uint256 id) {
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(w);
+        id = g.buyTicket(_ep(), _sealFor(w, pred, secret), "", bytes32(0), "");
     }
 
     function test_theKeeperDoesNothingBeforeTheStartOrAfterTheEnd() public {
@@ -301,25 +345,16 @@ contract ScriptsTest is Base {
             for (uint256 i; i < 100; i++) _buy(i, 300_000 + ((i * 7 + d) % 60));
             _settleAt(P0);
         }
-        uint256 firstPaid = g.ticketCount() + 1;
-        for (uint256 i; i < 60; i++) _buy(i, 300_000 + ((i * 7 + 99) % 60));
-        uint256 firstFree = g.ticketCount() + 1;
-        uint256[] memory one = new uint256[](1);
-        for (uint256 i; i < 60; i++) {
-            one[0] = 300_100 + i;
-            vm.prank(_wallet(i));
-            g.claimFreeTickets(one);
-        }
+        uint256 first = g.ticketCount() + 1;
+        for (uint256 i; i < 60; i++) _buy(i, 300_000 + ((i * 7 + 99) % 60));   // each brings a free ticket
+        assertEq(g.freeTicketsIn(g.currentEpoch()), 60);
         vm.warp(_slot());
         s.settle();
-        s.credit(firstPaid, firstFree + 59);
-        for (uint256 id = firstPaid; id < firstFree; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
-            assertTrue(settled, "a paid ticket is refunded");
-        }
-        for (uint256 id = firstFree; id < firstFree + 60; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
-            assertFalse(settled, "a free ticket is passed over: it is owed nothing");
+        s.credit(first, first + 119);
+        for (uint256 id = first; id < first + 120; id++) {
+            (, , bool settled, uint64 paid) = g.tickets(id);
+            if (paid > 0) assertTrue(settled, "a paid ticket is refunded");
+            else assertFalse(settled, "a free ticket is passed over: it is owed nothing");
         }
         assertEq(g.refundsOwed(), 0);
     }

@@ -40,7 +40,7 @@ contract GasTest is Base {
             vm.prank(w);
             usdc.approve(address(g), type(uint256).max);
             vm.prank(w);
-            g.buyTicket(_pred(n, i, sdCents));
+            _tb(_pred(n, i, sdCents));
         }
     }
 
@@ -63,19 +63,65 @@ contract GasTest is Base {
         emit log_named_uint("  heaviest call, gas", maxGas);
     }
 
+    /// @dev A 256-byte stand-in for the drand-locked prediction and secret. The contract does not
+    ///      read it; it is carried in calldata and the TicketBought event, so its size sets part of
+    ///      a buy's cost. A real lock's size depends on the encoding the client uses.
+    /// @dev A stand-in for a drand lock, a byte over the 641 that script/opener/lock.mjs makes, and
+    ///      like a real one (armored text) with no zero bytes.
+    function _lock() internal pure returns (bytes memory b) {
+        b = new bytes(642);
+        for (uint256 i; i < b.length; i++) b[i] = bytes1(uint8(0x41 + (i % 26)));
+    }
+
+    /// @dev Sealed buys, then the keeper opening them once picks close, one call per ticket.
     function test_gas_buy() public {
         _start();
-        address a = _wallet(1);
-        address b = _wallet(2);
-        address c = _wallet(3);
-        _fund(a, 100 * U); _fund(b, 100 * U); _fund(c, 100 * U);
-        vm.prank(a); g.buyTicket(300_000);
-        emit log_named_uint("first ticket in a new price range, gas", vm.lastCallGas().gasTotalUsed);
-        vm.prank(b); g.buyTicket(300_000);
-        emit log_named_uint("ticket on an occupied prediction, gas", vm.lastCallGas().gasTotalUsed);
-        vm.prank(c); g.buyTicket(300_001);
-        emit log_named_uint("ticket on a new prediction in an occupied range, gas", vm.lastCallGas().gasTotalUsed);
-        assertLt(vm.lastCallGas().gasTotalUsed, 300_000);   // the last buy only; a loose bound
+        address[3] memory w = [_wallet(1), _wallet(2), _wallet(3)];
+        uint256[3] memory pred = [uint256(300_000), 300_000, 300_001];
+        uint256[3] memory id;
+        bytes32[3] memory sec;
+        for (uint256 i; i < 3; i++) {
+            _fund(w[i], 100 * U);
+            sec[i] = bytes32(i + 1);
+            vm.prank(w[i]);
+            id[i] = g.buyTicket(_ep(), _sealFor(w[i], pred[i], sec[i]), _lock(), bytes32(0), "");
+            if (i == 0) emit log_named_uint("buyTicket, sealed, the draw's first ticket, gas", vm.lastCallGas().gasTotalUsed);
+            if (i == 1) emit log_named_uint("buyTicket, sealed, a later ticket, gas", vm.lastCallGas().gasTotalUsed);
+        }
+        vm.warp(g.picksCloseAt());
+        string[3] memory label = [
+            "reveal, 1 ticket, the first in a new stretch of 256 predictions, gas",
+            "reveal, 1 ticket, on a prediction already open, gas",
+            "reveal, 1 ticket, a new prediction in an occupied stretch, gas"
+        ];
+        for (uint256 i; i < 3; i++) {
+            uint256[] memory ids = new uint256[](1);
+            uint256[] memory ps = new uint256[](1);
+            bytes32[] memory ss = new bytes32[](1);
+            ids[0] = id[i]; ps[0] = pred[i]; ss[0] = sec[i];
+            g.reveal(ids, ps, ss);
+            emit log_named_uint(label[i], vm.lastCallGas().gasTotalUsed);
+        }
+    }
+
+    /// @dev The keeper opening a whole draw of 100 sealed tickets, sd $50, in one call.
+    function test_gas_reveal_100_sd5000() public {
+        _start();
+        uint256[] memory ids = new uint256[](100);
+        uint256[] memory ps = new uint256[](100);
+        bytes32[] memory ss = new bytes32[](100);
+        for (uint256 i; i < 100; i++) {
+            address w = _wallet(i);
+            _fund(w, 10 * U);
+            ps[i] = _pred(100, i, 5_000);
+            ss[i] = bytes32(i + 1);
+            vm.prank(w);
+            ids[i] = g.buyTicket(_ep(), _sealFor(w, ps[i], ss[i]), _lock(), bytes32(0), "");
+        }
+        vm.warp(g.picksCloseAt());
+        g.reveal(ids, ps, ss);
+        emit log_named_uint("reveal, 100 tickets in one call, sd $50, gas", vm.lastCallGas().gasTotalUsed);
+        assertEq(g.revealedIn(g.currentEpoch()), 100);
     }
 
     function test_gas_settle_100_sd5000() public {
@@ -132,7 +178,7 @@ contract GasTest is Base {
         g.settleTickets(one);
         emit log_named_uint("settleTickets, 1 ticket, gas", vm.lastCallGas().gasTotalUsed);
         for (uint256 i; i < 100; i++) {
-            (, , , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) {
                 vm.prank(_wallet(i));
                 g.claimPrize();
@@ -142,22 +188,38 @@ contract GasTest is Base {
         }
     }
 
-    /// @dev A free ticket claimed by a wallet past the gate, and a pick changed, in draw 12.
-    function test_gas_freeTicketAndChangedPick() public {
+    /// @dev A buy with and without the free ticket it brings, past the gate in draw 12.
+    function test_gas_buyWithItsFreeTicket() public {
         _start();
         for (uint256 d; d < 11; d++) {
             for (uint256 w; w < 100; w++) _buy(w, 299_950 + w);
             _settleAt(P0);
         }
-        uint256 id = _buy(0, 300_000);
-        uint256[] memory preds = new uint256[](1);
-        preds[0] = 300_050;
+        usdc.mint(_wallet(500), 100 * U);
+        vm.prank(_wallet(500));
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(_wallet(500));
+        g.buyTicket(_ep(), keccak256("fresh"), _lock(), bytes32(0), "");
+        emit log_named_uint("buyTicket, sealed, no free ticket, gas", vm.lastCallGas().gasTotalUsed);
+        usdc.mint(_wallet(0), 100 * U);
         vm.prank(_wallet(0));
-        g.claimFreeTickets(preds);
-        emit log_named_uint("claimFreeTickets, 1 ticket, gas", vm.lastCallGas().gasTotalUsed);
-        vm.prank(_wallet(0));
-        g.changePick(id, 300_100);
-        emit log_named_uint("changePick, gas", vm.lastCallGas().gasTotalUsed);
+        g.buyTicket(_ep(), keccak256("paid"), _lock(), keccak256("free"), _lock());
+        emit log_named_uint("buyTicket, sealed, with its free ticket sealed apart, gas", vm.lastCallGas().gasTotalUsed);
         assertEq(g.freeTicketsIn(g.currentEpoch()), 1);
+        uint256[] memory ids = new uint256[](1);
+        uint256[] memory ps = new uint256[](1);
+        bytes32[] memory ss = new bytes32[](1);
+        bytes32 sec = bytes32(uint256(7));
+        usdc.mint(_wallet(1), 100 * U);
+        vm.prank(_wallet(1));
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(_wallet(1));
+        ids[0] = g.buyTicket(_ep(), keccak256(abi.encode(_wallet(1), uint256(300_100), sec)), _lock(), bytes32(0), "");
+        emit log_named_uint("buyTicket, sealed, its free ticket on the same seal, gas", vm.lastCallGas().gasTotalUsed);
+        ps[0] = 300_100; ss[0] = sec;
+        vm.prank(_wallet(1));
+        g.reveal(ids, ps, ss);
+        emit log_named_uint("reveal by its buyer, 1 ticket, gas", vm.lastCallGas().gasTotalUsed);
+        assertEq(g.freeTicketsIn(g.currentEpoch()), 2, "wallet 1's buy brought one too");
     }
 }

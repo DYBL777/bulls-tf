@@ -3,6 +3,7 @@ pragma solidity 0.8.24;
 
 import {Base} from "../Base.sol";
 import {BullsTF} from "../../src/BullsTF.sol";
+import {BullsSettings} from "../../script/BullsSettings.sol";
 
 /**
  * @notice Settlement gas at the field cap, 111,111 tickets. Seating that many tickets one
@@ -36,10 +37,10 @@ contract GasLargeTest is Base {
         for (uint256 i; i < n; i++) {
             address w = _wallet(i);
             usdc.mint(w, 10 * U);
-            vm.startPrank(w);
+            vm.prank(w);
             usdc.approve(address(g), type(uint256).max);
-            g.buyTicket(_pred(n, i, sdCents));
-            vm.stopPrank();
+            vm.prank(w);
+            _tb(_pred(n, i, sdCents));
         }
         vm.resumeGasMetering();
     }
@@ -111,10 +112,10 @@ contract GasLargeTest is Base {
         for (uint256 i; i < 111_111; i++) {
             address w = _wallet(i);
             usdc.mint(w, 10 * U);
-            vm.startPrank(w);
+            vm.prank(w);
             usdc.approve(address(g), type(uint256).max);
-            g.buyTicket(lo + i);
-            vm.stopPrank();
+            vm.prank(w);
+            _tb(lo + i);
         }
         vm.resumeGasMetering();
         (, uint256 m) = _settleReport("111,111 tickets, every one on its own cent");
@@ -125,5 +126,15 @@ contract GasLargeTest is Base {
         _start(); _seat(111_111, 20_000);
         (, uint256 m) = _settleReport("111,111 tickets, sd $200");
         assertLt(m, 10_000_000);
+    }
+}
+
+/// @notice The same field-cap cases with winners at a quarter of the field, the most the
+///         constructor allows (the shipped share is a tenth): the walk ranks and the scan places
+///         two and a half times as many winners.
+contract GasLargeQuarterTest is GasLargeTest {
+    function _params() internal view override returns (BullsSettings.Params memory p) {
+        p = super._params();
+        p.e.t3WinBps = 2_100;   // 1% + 3% + 21% = 25%
     }
 }

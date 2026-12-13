@@ -32,7 +32,11 @@ contract ConstructorTest is Base {
         c = a.winnerCounts(100);
         assertEq(c[0], 1); assertEq(c[1], 3); assertEq(c[2], 6);
         c = a.winnerCounts(111_111);
-        assertEq(c[0], 1_112); assertEq(c[1], 3_333); assertEq(c[2], 6_667);
+        assertEq(c[0], 1_111); assertEq(c[1], 3_333); assertEq(c[2], 6_667);
+        // Below the shipped minimum fields, but allowed by a lower one: at 20 tickets every tier
+        // has its one winner only through the floor.
+        c = a.winnerCounts(20);
+        assertEq(c[0], 1); assertEq(c[1], 1); assertEq(c[2], 1);
     }
 
     function test_addresses() public {
@@ -88,7 +92,7 @@ contract ConstructorTest is Base {
 
         p = _params(); p.ticketPrice = type(uint64).max / 3; p.totalDraws = 4; p.openingBps = 1_000;
         p.maxField = 1_111_110; p.priceStep = 1e30; p.maxPrediction = 2 ** 28;
-        p.e.lateFromPct = 100; p.e.lateBelowBps = 0; p.l.freeFrom = 3;
+        p.l.freeFrom = 3;
         BullsSettings.deploy(p);
         p = _params(); p.totalDraws = 156; p.openingBps = 5_000; BullsSettings.deploy(p);
         p = _params(); p.ticketPrice = 1; p.minField = p.maxField; p.maxPerWallet = p.maxField;
@@ -110,22 +114,18 @@ contract ConstructorTest is Base {
         p = _params(); p.e.t1WinBps = 0; _refused(p, E);
         p = _params(); p.e.t2WinBps = 0; _refused(p, E);
         p = _params(); p.e.t3WinBps = 0; _refused(p, E);
-        p = _params(); p.e.t3WinBps = 601; _refused(p, E);  // sum 1,001
+        p = _params(); p.e.t3WinBps = 2_101; _refused(p, E);  // sum 2,501, over a quarter
         p = _params(); p.minField = 33; _refused(p, E);  // 33 x 300 < BPS
         p = _params(); p.e.t3WinBps = 99; p.minField = 101; _refused(p, E);  // 101 x 99 < BPS
-        p = _params(); p.e.lateFromPct = 49; _refused(p, E);
-        p = _params(); p.e.lateFromPct = 101; _refused(p, E);
-        p = _params(); p.e.lateMultBps = 9_999; _refused(p, E);
-        p = _params(); p.e.lateMultBps = 30_001; _refused(p, E);
-        // From draw 21 of 30, a wallet with every earlier draw has 20. 20 x BPS / 30 = 6,666.
-        p = _params(); p.e.lateFromPct = 69; p.e.lateBelowBps = 6_667; _refused(p, E);
 
         p = _params(); p.e.treasuryBps = 2_000; p.e.reseedBps = 4_000; p.e.t1PrizeBps = 3_000;
-        p.e.t2PrizeBps = 2_999; p.e.lateFromPct = 69; p.e.lateMultBps = 30_000; p.e.lateBelowBps = 6_666;
+        p.e.t2PrizeBps = 2_999;
         p.minField = 34;
         BullsSettings.deploy(p);
+        // Winners at exactly a quarter of the field.
+        p = _params(); p.e.t3WinBps = 2_100; BullsSettings.deploy(p);
         // The lower edges, and a tier-three share of exactly one ticket at the minimum field.
-        p = _params(); p.e.lateFromPct = 50; p.e.lateMultBps = 10_000; p.e.t3WinBps = 100;
+        p = _params(); p.e.t3WinBps = 100;
         BullsSettings.deploy(p);
         p = _params(); p.e.t1PrizeBps = 1; p.e.t2PrizeBps = 1; p.e.t1WinBps = 1; BullsSettings.deploy(p);
     }
@@ -138,15 +138,20 @@ contract ConstructorTest is Base {
         p = _params(); p.t.minPickWindow = 0; _refused(p, E);
         p = _params(); p.t.stallTimeout = 0; _refused(p, E);
         p = _params(); p.t.buyHaltAfter = 0; _refused(p, E);
-        p = _params(); p.t.pickCutoff = 48 hours; _refused(p, E);  // + window = interval
+        p = _params(); p.t.pickCutoff = 47 hours; _refused(p, E);  // + window + wait = interval
         p = _params(); p.t.stallTimeout = 9 days; _refused(p, E);  // three intervals
         p = _params(); p.t.buyHaltAfter = 96 hours - 1; _refused(p, E);  // interval + window
         p = _params(); p.t.buyHaltAfter = 14 days; _refused(p, E);
+        p = _params(); p.t.revealGrace = 0; _refused(p, E);
+        p = _params(); p.t.revealGrace = 24 hours; _refused(p, E);  // cutoff + window + wait = interval
 
-        p = _params(); p.t.pickCutoff = 48 hours - 1; p.t.stallTimeout = 9 days + 1;
+        p = _params(); p.t.pickCutoff = 47 hours - 1; p.t.stallTimeout = 9 days + 1;
         p.t.buyHaltAfter = 96 hours;
         BullsSettings.deploy(p);
         p = _params(); p.t.buyHaltAfter = p.t.stallTimeout - 1; BullsSettings.deploy(p);
         p = _params(); p.t.pickCutoff = 1; p.t.minPickWindow = 1; BullsSettings.deploy(p);
+        p = _params(); p.t.revealGrace = 24 hours - 1; BullsSettings.deploy(p);
+        p = _params(); p.t.pickCutoff = 1; p.t.minPickWindow = 1; p.t.revealGrace = 72 hours - 3;
+        BullsSettings.deploy(p);
     }
 }

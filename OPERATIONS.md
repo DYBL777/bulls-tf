@@ -13,7 +13,7 @@ open to any address; the owner's key is needed only to start the game and to wit
 Tests and checks, from the repository root:
 
     forge test                                                    the suite on the shipping compiler settings
-    FOUNDRY_PROFILE=test forge test                               the suite, optimizer off; two gas-limit tests fail here (SECURITY.md)
+    FOUNDRY_PROFILE=test forge test                               the suite, optimizer off; two gas limits are held only on the shipping settings (SECURITY.md)
     FOUNDRY_PROFILE=gas forge test -vv                            the gas figures in GAS.md
     FOUNDRY_PROFILE=gaslarge forge test -vv                       the field-cap figures in GAS.md
     FOUNDRY_PROFILE=fork forge test --match-path "test/fork/*"    against the real chains
@@ -23,19 +23,19 @@ Tests and checks, from the repository root:
     (cd cre/workflow && bun install && bun test)                  the CRE workflow's tests (needs bun)
 
 On GitHub, `.github/workflows/test.yml` runs both suites, the economics check, the season traces,
-the comment lint and the CRE workflow's tests on every push to main; the fork suite, the gas
-figures and the mutation check run by hand. The `fragscan.py` line is a lint for comment blocks
-cut in half by editing. On forge 1.8.1, run the suite
-with `--force` after editing `src/`: a test run after an edit inside a function body was seen to
-pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
-`--force`. Without RPC the fork tests skip, and the gas tests skip outside their own profiles,
-so under the default profile the suite reports 239 passed and 6 skipped.
+the comment lint, the opener's check (`script/opener/test.mjs`) and the CRE workflow's tests on
+every push to main; the fork suite, the gas figures and the mutation check run by hand. The
+`fragscan.py` line is a lint for comment blocks cut in half by editing. On forge 1.8.1, run the
+suite with `--force` after editing `src/`: a test run after an edit inside a function body was seen
+to pass against the old build there (forge 1.5.1 rebuilt it). `tools/mutate.py` always uses
+`--force`. Without RPC the fork tests skip, and the gas tests skip outside their own profiles, so
+under the default profile the suite reports 261 passed and 7 skipped.
 
 Built with forge 1.5.1 and solc 0.8.24; the suite also passes on forge 1.8.1, which warns that
 `vm.lastCallGas` (used by the gas tests) is deprecated. Its replacement, `lastFrameGas`, is not in
-forge 1.5.1, so the gas tests keep the older call. `foundry.toml` pins the EVM version and optimizer settings,
-because both change the bytecode; verifying a deployment on a block explorer needs the same
-settings, which building from `foundry.toml` gives.
+forge 1.5.1, so the gas tests keep the older call. `foundry.toml` pins the EVM version and optimizer
+settings, because both change the bytecode; verifying a deployment on a block explorer needs the
+same settings, which building from `foundry.toml` gives.
 
 ## The shipped settings
 
@@ -56,9 +56,10 @@ settings, which building from `foundry.toml` gives.
 | Most tickets a draw takes | 111,111 | same | same |
 | Tickets per wallet per draw | 1 | same | 5 |
 | Sequencer check | on | on | off (Chainlink lists no sequencer feed for Base Sepolia) |
-| Late-entry price | none: one ticket price all season | same | same |
-| Free tickets | from 11 draws played, with a paid ticket in the draw, up to the wallet's usual buy (at most 20; one, at one ticket a wallet) | same | same, so up to five at five tickets a wallet |
-| Changing a pick | once per ticket, before picks close | same | same |
+| Ticket price | one price all season, no late-entry price | same | same |
+| Free tickets | from 11 draws played, one with each paid ticket, up to the wallet's usual buy (at most 20; one, at one ticket a wallet) | same | same, so up to five at five tickets a wallet |
+| Picks | sealed when bought; no changes | same | same |
+| Opening wait | settlement waits up to 1 hour past the slot for every ticket to be opened | same | same |
 | Stall | 14 days without a completed draw | same | same |
 | Sales stop | 7 days after the last completed draw (not before draw one) | same | same |
 
@@ -68,20 +69,20 @@ running; what the lower minimum costs is in ECONOMICS.md, "Demo settings".
 
 ## How winners are ranked
 
-Tickets rank by distance from the settled price. The tier lines fall at 1%, 4% and 10% of the field,
-each rounded up: the tickets inside the first line win tier one, those between the first and second
-tier two, those between the second and third tier three. So about the closest 1% win tier one, the
-next 3% tier two and the next 6% tier three, every tier has a winner in any field the game runs, and
-in a field that does not divide evenly, rounding can add one winner (ECONOMICS.md, "Small fields and
+Only opened tickets are ranked (see "Sealed picks" below). Tickets rank by distance from the
+settled price. The tier lines fall at 1%, 4% and 10% of the paid field, each rounded down, with at
+least one winner in each tier: the tickets inside the first line win tier one, those between the
+first and second tier two, those between the second and third tier three. So the closest 1% win tier
+one, the next 3% tier two and the next 6% tier three, and in a small field that does not divide
+evenly a tier can hold a winner more or fewer than its share (ECONOMICS.md, "Small fields and
 rounding"). Every winner in a tier gets the same prize.
 
 Ties do not stretch a tier, so the counts are exact:
 
 - **Same prediction:** the ticket bought first ranks first. If two tickets on the same number
   straddle the tier-one line, the earlier one wins tier one and the later one tier two. This
-  takes the edge off waiting until the last minute to copy the crowd. A ticket whose pick was
-  changed ranks after every ticket already at its new prediction, and the place it left counts
-  for nobody.
+  orders tickets by ticket id, which is buying order; a free ticket comes right after the paid
+  ticket it came with.
 
 - **Same distance, either side of the price** (only possible when the price falls exactly half
   way between two steps): the prediction below the price ranks first.
@@ -94,15 +95,37 @@ a draw of 10,000 paid tickets has 1,000 winners however many free tickets it hol
 | 100 | 1 | 3 | 6 | 10 |
 | 1,000 | 10 | 30 | 60 | 100 |
 | 10,000 | 100 | 300 | 600 | 1,000 |
-| 111,111 | 1,112 | 3,333 | 6,667 | 11,112 |
+| 111,111 | 1,111 | 3,333 | 6,667 | 11,111 |
 
-**The pigeonhole walk** ranks a field without sorting it: tickets go into a bucket per prediction,
-two bitmaps mark which buckets are occupied, and settlement steps outward from the settled price
-until it has passed the three tier lines. The work follows how many distinct predictions sit inside
-the winning band, not how many tickets were sold: a field of 10,000 tickets spread around the price
-settles in two calls, and the full 111,111 in 3 to 19 depending on how thinly the crowd has spread
-itself (GAS.md). The highest prediction a ticket may carry is $1,000,000 for ETH and $100,000,000
-for BTC, which bounds how far the walk can have to look.
+**Sealed picks.** A buy posts `sealedPicks`, keccak256(abi.encode(buyer, prediction, secret)), and
+`locked`, the prediction and secret encrypted to a drand round after picks close; the contract keeps
+the seal and puts `locked` in the `TicketBought` event without reading it. The buyer may open its
+own ticket with `reveal` at any time while the draw is open. Once picks close, anyone may: the
+keeper fetches the drand key for the round, decrypts each ticket's lock and calls `reveal(ids,
+predictions, secrets)`. `script/opener` does both halves: `lock.mjs` makes a buy's seal and lock,
+and `open.mjs` opens a draw's sealed tickets once picks close ("Open the picks" below). Its lock is
+a drand quicknet time lock (tlock, as `tlock-js` makes it) of abi.encode(uint256 prediction, bytes32
+secret), armored, to the first round published after picks close plus a minute's margin (a round at
+the close itself would be published up to one drand period before it), passed as `locked` in UTF-8
+bytes; `node test.mjs` there checks the round against every close time in a period and a seal, lock
+and open round trip. The contract does not depend on this format, but a client that locks another
+way needs its own opener, and a lock to an earlier round makes its pick readable before buying
+shuts. A draw settles once every ticket is open, or once `REVEAL_GRACE` has passed since its slot; a
+ticket still sealed then stays in the field (it counts for the draw's size and its winner numbers)
+but cannot win. If fewer tickets were opened than the tier lines ask for, the last tiers fill short:
+before the last draw their unpaid share goes back to the pot, and in the last draw it is swept over
+every paid ticket of the season (KNOWN_ISSUES 26). A draw with no opened ticket is cancelled and
+refunded. A buy with a zero seal buys in the open, on the wallet's last opened paid pick.
+
+**The pigeonhole walk** ranks a field without sorting it: opened tickets go into a bucket per
+prediction, two bitmaps mark which buckets are occupied, and settlement steps outward from the
+settled price until it has passed the three tier lines. A scan of the draw's ticket ids then finds,
+for each line, the last winner inside its bucket. The walk's work follows how many distinct
+predictions sit inside the winning band, and the scan's how many tickets the draw sold, each
+charged against WALK_BUDGET: a field of 10,000 tickets spread around the price settles in 6
+calls, and the full 111,111 in 40 to 49 depending on how thinly the crowd has spread itself
+(GAS.md). The highest prediction a ticket may carry is $1,000,000 for ETH and $100,000,000 for
+BTC, which bounds how far the walk can have to look.
 
 ## Choosing a field cap
 
@@ -114,25 +137,36 @@ and the most one wallet may hold in a draw (`MAX_TICKETS_PER_WALLET`) are set at
 is a limit, not a forecast: a game whose crowd stays below it runs and pays as that smaller crowd
 does.
 
-**Settling takes a few calls at any size; crediting takes one report per 100 tickets.** Measured on
-the mocks (GAS.md, "Settling"), no settlement call in the fields from 10,000 to 1,111,110 went above
-3.7 million gas (the heaviest call measured anywhere, 6.8 million, is a small field parked at the
-ceiling), and the number of calls follows how thinly the crowd has spread itself, not the tickets
-sold. Crediting (`settleTickets`, which the keeper runs 100 tickets at a time) looks at every
-ticket, so it grows with the field. At the shipped CRE schedule, one report a run every 3 minutes:
+**Opening, settling and crediting all grow with the field.** Measured on the mocks (GAS.md), no
+settlement call at 10,000 or 111,111 tickets went above 3.6 million gas (the heaviest call measured
+anywhere, 6.9 million, is a small field parked at the ceiling). Since picks are sealed, settling
+scans the draw's ticket ids, so its number of calls grows with the tickets sold. Crediting
+(`settleTickets`, which the keeper runs 100 tickets at a time) looks at every ticket too. At the
+shipped CRE schedule, one report a run every 3 minutes:
 
     tickets a draw   settlement calls            credit reports   settling, every 3 min   crediting, every 3 min
-    10,000           2                           100              6 minutes               5.0 hours
-    111,111          3 to 19                     1,112            9 to 57 minutes         55.6 hours
-    500,000          3 (crowd spread $50)        5,000            9 minutes               250 hours
-    1,111,110        3 to 9 measured, about      11,112           9 minutes to about      556 hours
-                     186 every ticket on its                      9.3 hours
-                     own cent (extrapolated)
+    10,000           6                           100              18 minutes              5.0 hours
+    111,111          40 to 49                    1,112            2.0 to 2.5 hours        55.6 hours
+    500,000          about 210 (estimated)       5,000            about 10.5 hours        250 hours
+    1,111,110        about 463 (estimated)       11,112           about 23 hours          556 hours
+
+The estimates are the ticket scan alone, at four work units for every eight tickets; the larger
+fields have not been settled on this version (GAS.md). Opening comes before all of this. It may
+start when picks close and has until the opening wait runs out, `PICK_CUTOFF + REVEAL_GRACE`: 25
+hours as shipped, 50 minutes on the three-hourly pace and 30 on the hourly. At about 50,700 gas a
+ticket, a draw of 10,000 takes about 507 million gas and one of 111,111 about 5.6 billion.
+`script/opener/open.mjs` sends batches of 100 (about 5 million gas each): about 100 transactions
+for 10,000 tickets and 1,112 for 111,111, one every 81 seconds across the shipped window, so a
+large field on a fast pace needs many sent at once, or buyers opening their own. The CRE workflow
+does not open picks: at one 10-million-gas report every 3 minutes it would open about 190 tickets
+a report, and 10,000 tickets would take about 2.6 hours (KNOWN_ISSUES 26).
 
 **How long each has.** Buying for the next draw opens when a draw has settled, and the next draw
 keeps its slot only if `PICK_CUTOFF + MIN_PICK_WINDOW` still lies ahead of it; otherwise it moves a
-whole `DRAW_INTERVAL` later. So settling has `DRAW_INTERVAL - PICK_CUTOFF - MIN_PICK_WINDOW`, 24 hours
-at the shipped timings, which every row above meets. Crediting has no deadline: winners can credit
+whole `DRAW_INTERVAL` later. So settling has `DRAW_INTERVAL - PICK_CUTOFF - MIN_PICK_WINDOW`, 24
+hours at the shipped timings, less the opening wait when a ticket is left sealed (an hour as
+shipped, so 23 hours), which every row above meets, the largest only just with every ticket open
+and not with one sealed. Crediting has no deadline: winners can credit
 their own tickets (`settleTickets` is open to anyone) and claim at any time. But crediting that
 outlasts a draw interval leaves a backlog that grows draw after draw, so it decides how large a cap
 a keeper's schedule can serve.
@@ -158,7 +192,7 @@ per wallet.
     tickets   sales      back to players   treasury   top prize per winner   bottom prize per winner   peak pot
     a draw    a season                                draw 1 to draw 30      draw 1 to draw 30
     10,000    $3.0M      $2.4M (80.0%)     $600k      $144.00 to $655.06     $14.67 to $66.72          $511k
-    111,111   $33.3M     $26.7M (80.0%)    $6.7M      $143.88 to $654.53     $14.67 to $66.72          $5.7M
+    111,111   $33.3M     $26.7M (80.0%)    $6.7M      $144.01 to $655.12     $14.67 to $66.72          $5.7M
     500,000   $150.0M    $120.0M (80.0%)   $30.0M     $144.00 to $655.06     $14.67 to $66.72          $25.6M
     1,000,000 $300.0M    $240.0M (80.0%)   $60.0M     $144.00 to $655.06     $14.67 to $66.72          $51.1M
 
@@ -249,12 +283,14 @@ outside.
    the settings in `foundry.toml`.
 2. The game's code links SeasonArc at the address the deployment printed, and the explorer
    verifies that address's source as `lib/dybl-primitives/sizing/season-arc/src/SeasonArc.sol`
-   (SeasonArc 1.1.6, commit `23c0357` of DYBL777/dybl-primitives). Its code, without the
-   metadata trailer (the last two bytes give the trailer's length; drop that many bytes plus
+   (SeasonArc 1.1.6, identical to `sizing/season-arc` at commit `2b37e72` of
+   DYBL777/dybl-primitives, its `src/SeasonArc.sol` unchanged since `23c0357`). Its code, without
+   the metadata trailer (the last two bytes give the trailer's length; drop that many bytes plus
    two), hashes to `0xc4f7e21e0da4c59421372ffc0770135c73369dd7d2498c115b6a0281c0b6b2fb`, the
    value the deploy script pins and the one SeasonArc's own README lists for 1.1.5 and 1.1.6
    ("Checking a linked copy", in
-   [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)). A deployment from this repository links SeasonArc at
+   [DYBL777/dybl-primitives](https://github.com/DYBL777/dybl-primitives/tree/main/sizing/season-arc)).
+   A deployment from this repository links SeasonArc at
    `0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1` on every chain, and the whole code's hash
    (`cast codehash <address>`) is
    `0x8e11285b4dbff25df6f5b201ef3f5ae194cf2c6bcbf9cd903db116dd7d7e89c7`, the recorded copy in
@@ -283,7 +319,33 @@ draw one can run.
 
 ## Each draw
 
-**Settle.** Once the slot has passed, anyone runs:
+**Open the picks.** Once picks close, the drand round the picks were locked to has been published.
+Anyone may then call `reveal(ids, predictions, secrets)` for the draw's sealed tickets, decrypting
+each ticket's `locked` from its `TicketBought` event with that round's key; a ticket already open
+is skipped, and a wrong prediction or secret reverts the whole call. The opener does this:
+
+    cd script/opener && npm install
+    KEEPER_KEY=0x... node open.mjs <rpc> <game>
+
+It finds the block the open draw began in (its `EpochOpened` event, read back from the newest block;
+a block given as a third argument is used instead and must be at or before it), reads the draw's
+`TicketBought` events from there, skips tickets already open, decrypts each lock, checks it against
+the ticket's seal and range, and sends `reveal` for each batch of 100 as soon as it is full,
+fetching each round's beacon once. A draw whose paid field is under the minimum once picks have
+closed will be refunded, so the opener opens nothing in it. It reads events in windows the node
+accepts (`script/opener/logs.mjs`): some public nodes refuse a wide range (Base Sepolia's own node
+takes 200 blocks a request), so a refused window is halved, from 2,000 blocks, until the node takes
+it, and requests are spaced so a node that limits its request rate (Base Sepolia's own: 25 a second)
+does not turn them away; one it does turn away is sent again after a pause. A lock that does not
+decrypt yet, or does not match its seal (a client's mistake, or on purpose), or a sealed ticket with
+no lock at all, is left out and counted as left sealed, so one bad ticket cannot stop the batch:
+that ticket stays sealed, cannot win, and holds the draw for the whole grace. Run it again until it
+reports `left sealed 0`. The CRE workflow does not open picks, so the opener runs alongside it
+(KNOWN_ISSUES 23). A draw whose tickets are all open settles at its slot; otherwise it waits
+`REVEAL_GRACE` past the slot (an hour as shipped), and a ticket still sealed then cannot win.
+
+**Settle.** Once the slot has passed and every ticket is open, or the opening wait has run, anyone
+runs the line below; run earlier, it says what it is waiting for and sends nothing:
 
     GAME=0x... forge script script/Settle.s.sol --sig "settle()" --rpc-url <rpc> --broadcast --evm-version cancun
 
@@ -300,9 +362,10 @@ It finds the first feed round at or after the slot by walking back from the late
 at most 20,000 rounds; a draw settled so late that its round is further back than that is settled
 with `settleWith`, below. Before the game starts and after it ends, the script says so and does
 nothing. If the draw has fewer than `MIN_FIELD` tickets (100; 50 on the demo) it calls
-`settleDraw(0)`, which cancels and refunds the draw and reopens it. Before the slot, or before the
-feed has published a round at or after it, the script does nothing and says why. Running it every
-ten minutes is enough; running it more often costs nothing but the calls it makes.
+`settleDraw(0)`, which cancels and refunds the draw and reopens it; it does the same for a played
+draw in which no ticket was opened once the wait has run. Before the slot, or before the feed has
+published a round at or after it, the script does nothing and says why. Running it every ten minutes
+is enough; running it more often costs nothing but the calls it makes.
 
 **Credit.** Winners are credited by `settleTickets`. The script credits the winners and refunds in a
 range of ticket ids and skips the rest, whose crediting would pay nothing:
@@ -377,14 +440,16 @@ in `cre/README.md`; in short:
 | `currentDraw()`, `currentEpoch()` | the draw number, and the attempt at it (a cancelled draw reruns as a new epoch) |
 | `epochInfo(epoch)` | draw, status, slot, tickets, settled price, prize per winner by tier |
 | `picksCloseAt()` | when buying shuts for the open draw |
-| `boundaries(epoch)` | where each tier line fell: a prediction and a position in it |
+| `boundaries(epoch)` | where each tier line fell: a prediction and the last ticket id inside the line there |
+| `pickOf(ticket)` | a ticket's opened prediction, or zero while it is sealed |
+| `revealedIn(epoch)` | tickets in a draw whose pick is known: opened, or bought in the open |
 | `tierOf(ticket)` | a ticket's tier and prize, once its draw has resolved |
-| `quoteTicket(wallet)` | what that wallet pays for its next ticket |
-| `freeTicketsFor(wallet)` | free tickets that wallet may claim in the open draw |
+| `quoteTicket(wallet)` | the ticket price, the same for every wallet all season |
+| `freeTicketsFor(wallet)` | free tickets that wallet may still get in the open draw, one with each paid buy |
 | `freeTicketsIn(epoch)` | free tickets in a draw (not counted for sizing or the tier lines) |
 | `solvency()` | what the contract holds against what it owes; `ok` false means it holds less |
 
-Events: `GameStarted`, `EpochOpened`, `TicketBought`, `FreeTicketsClaimed`, `PickChanged`, `DrawSized` (amount and the SeasonArc
+Events: `GameStarted`, `EpochOpened`, `TicketBought`, `PicksRevealed`, `DrawSized` (amount and the SeasonArc
 rule that decided it), `WalkProgress`, `DrawResolved` (prize per winner and winner counts),
 `DrawCancelled`, `TicketSettled` (tier 0 to 2 a winner, 3 a losing ticket, 4 a refund),
 `PrizeClaimed`, `TreasuryReleased`, `TreasuryWithdrawn`, `GameEnded`, `StalledOut`,
@@ -401,8 +466,9 @@ cancelled or stalled, it goes back to the buyers with their tickets.
 
 When the last draw resolves the game is ENDED. Credit the winners as for any draw. What rounding
 left in the pot is owed to the beneficiary; anyone may call `claimResidue()` to send it, together
-with anything sent to the contract uninvited. Withdraw the treasury. Credited prizes stay claimable
-for as long as the contract exists.
+with anything sent to the contract uninvited. Withdraw the treasury. If the last draw's tiers filled
+short, each wallet also takes its per-ticket share with `claimSweep()`, as after a stall
+(KNOWN_ISSUES 26). Credited prizes stay claimable for as long as the contract exists.
 
 ## If the game stalls
 

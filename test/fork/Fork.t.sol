@@ -86,7 +86,7 @@ contract ForkTest is Test {
         deal(p.usdc, buyer, 100e6);
         vm.startPrank(buyer);
         IERC20Metadata(p.usdc).approve(address(g), type(uint256).max);
-        g.buyTicket(uint256(ansB) / p.priceStep);
+        g.buyTicket(g.currentEpoch(), keccak256(abi.encode(buyer, uint256(ansB) / p.priceStep, bytes32(uint256(1)))), "", bytes32(0), "");
         vm.stopPrank();
         assertEq(IERC20Metadata(p.usdc).balanceOf(address(g)), 10e6);
         (, , bool ok) = g.solvency();

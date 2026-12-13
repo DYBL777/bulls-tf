@@ -243,7 +243,7 @@ function refusal(s){
   if(s.t1PrizeBps === 0n || s.t2PrizeBps === 0n) return "The top and middle tiers each need a prize share.";
   if(s.t1PrizeBps + s.t2PrizeBps + s.reseedBps >= BPS) return "Top tier, middle tier and reseed together must leave something for the bottom tier.";
   if(s.t1WinBps === 0n || s.t2WinBps === 0n || s.t3WinBps === 0n) return "Every tier needs a share of the field.";
-  if(s.t1WinBps + s.t2WinBps + s.t3WinBps > 1000n) return "Winners can be at most 10% of the field.";
+  if(s.t1WinBps + s.t2WinBps + s.t3WinBps > 2500n) return "Winners can be at most 25% of the field.";
   if(s.minField * s.t2WinBps < BPS || s.minField * s.t3WinBps < BPS) return "At the minimum field, the middle and bottom tiers must each have at least one winner.";
   const firstLate = (s.draws * s.lateFromPct + 99n) / 100n;
   if(s.lateBelowBps * s.draws > (firstLate - 1n) * BPS) return "With this season length, a wallet that played every draw could pay the late price.";

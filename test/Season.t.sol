@@ -6,6 +6,7 @@ import {Vm} from "forge-std/Vm.sol";
 import {stdStorage, StdStorage} from "forge-std/StdStorage.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {SeasonArc} from "season-arc/SeasonArc.sol";
+import {BullsSettings} from "../script/BullsSettings.sol";
 
 /// @notice Stands in for SeasonArc at its linked address and sizes every draw to nothing, which
 ///         the shipped library is not expected to do while a draw's own money is in the pot.
@@ -19,10 +20,11 @@ contract ZeroSizer {
  * @notice Four seasons replayed against sim/bulls.py, one of them closed by the stall hatch. The
  *         model computes every figure in unbounded integers; the files in test/data are its
  *         output (sim/traces.py). Each epoch here seats the same wallets, and every figure the
- *         model wrote must match to the unit: what the field paid (a late-entry price
- *         included, in the season that has one), the amount sized, the SeasonArc rule that sized it, each tier's prize per
+ *         model wrote must match to the unit: what the field paid, the amount sized, the SeasonArc rule that sized it, each tier's prize per
  *         head, the pot after, the treasury, the refunds owed. Then every ticket is settled and
- *         claimed, and the contract must end holding exactly the treasury.
+ *         claimed, and the contract must end holding exactly the treasury. A fifth season leaves
+ *         tickets sealed through settlement, so tiers fill short and the closing draw shares its
+ *         short tier among the winners found.
  */
 contract SeasonTest is Base {
     function _num(string memory s) internal pure returns (uint256) { return vm.parseUint(s); }
@@ -36,11 +38,14 @@ contract SeasonTest is Base {
             string[] memory f = vm.split(vm.readLine(path), " ");
             uint256 n = _num(f[0]);
             uint256 status = _num(f[1]);
+            uint256 shut = _num(f[11]);
             if (n > wallets) wallets = n;
             uint256 potBefore = g.prizePot();
             uint256 escrowBefore = g.treasuryEscrow();
             for (uint256 w; w < n; w++) {
-                _buy(w, 290_000 + uint256(keccak256(abi.encode(name, e, w))) % 20_000);
+                uint256 pred = 290_000 + uint256(keccak256(abi.encode(name, e, w))) % 20_000;
+                if (w < n - shut) _buy(w, pred);
+                else _buyLeftSealed(w, pred);
             }
             uint256 paid = (g.prizePot() - potBefore) + (g.treasuryEscrow() - escrowBefore);
             assertEq(paid, _num(f[2]), "paid");
@@ -74,6 +79,16 @@ contract SeasonTest is Base {
         _drain(wallets);
     }
 
+    /// @dev Buys one sealed ticket for wallet `i` that nobody opens.
+    function _buyLeftSealed(uint256 i, uint256 pred) internal {
+        address w = _wallet(i);
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(w);
+        g.buyTicket(_ep(), _sealFor(w, pred, bytes32(i + 1)), "", bytes32(0), "");
+    }
+
     /// @dev The SeasonArc rule in the DrawSized event of the settlement just recorded.
     function _bind() internal view returns (uint256) {
         Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -97,7 +112,7 @@ contract SeasonTest is Base {
         assertEq(g.prizesOwed(), 0, "prizes owed after every ticket settled");
         assertEq(g.refundsOwed(), 0, "refunds owed after every ticket settled");
         for (uint256 w; w < wallets; w++) {
-            (, , , , , , , uint256 credit) = g.players(_wallet(w));
+            (, , , , , , , , uint256 credit) = g.players(_wallet(w));
             if (credit > 0) { vm.prank(_wallet(w)); g.claimPrize(); }
             if (g.sweepRate() > 0) {
                 vm.prank(_wallet(w));
@@ -116,12 +131,17 @@ contract SeasonTest is Base {
 
     function test_flatSeasonMatchesTheModel() public { _replay("flat100"); }
     function test_growingSeasonMatchesTheModel() public { _replay("growth"); }
-    /// @dev Under a late-entry price, as sim/traces.py writes this trace (bulls.LATE_PRICE).
-    function test_bumpySeasonWithCancelsAndALateCrowdMatchesTheModel() public {
-        g = _deploy(_withLatePrice(_params()));
-        _replay("bumpy");
-    }
+    function test_bumpySeasonWithCancelsAndALateCrowdMatchesTheModel() public { _replay("bumpy"); }
     function test_stalledSeasonMatchesTheModel() public { _replay("stall"); }
+
+    /// @dev Free tickets are off here: the model does not track them, and an opened free ticket
+    ///      would stand inside a tier line the model counts as short.
+    function test_sealedSeasonWithShortTiersMatchesTheModel() public {
+        BullsSettings.Params memory p = _params();
+        p.l = BullsTF.FreeRules({freeMax: 0, freeFrom: 0, freeStep: 0});
+        g = _deploy(p);
+        _replay("sealed");
+    }
 
     using stdStorage for StdStorage;
 

@@ -2,15 +2,17 @@
 pragma solidity 0.8.24;
 
 import {Test} from "forge-std/Test.sol";
+import {Sealer} from "./Sealer.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {MockUSDC, MockFeed, MockSequencer} from "./Mocks.sol";
 
 /// @notice Drives the game's buying, settling, crediting, claiming, treasury, stall, donation and
-///         sequencer actions in random order; claimResidue runs in the final drain.
-contract Handler is Test {
-    BullsTF public g;
+///         sequencer actions in random order; claimResidue runs in the final drain. Some tickets
+///         are bought sealed and left for the keeper, who opens all, some or none of them, so
+///         draws settle after the opening wait with tiers left short of winners.
+contract Handler is Sealer {
     MockUSDC public usdc;
     MockFeed public feed;
     MockSequencer public seq;
@@ -25,7 +27,7 @@ contract Handler is Test {
     uint256 public stalls;
     uint256 public sweeps;
     uint256 public walks;
-    uint256 public lateResolved;     // draws resolved from draw 21 on, where the late price applies
+    uint256 public lateResolved;     // draws resolved from draw 21 on, the season's last third
 
     uint256 public panics;           // arithmetic or array panics seen; the invariants require none
 
@@ -42,9 +44,11 @@ contract Handler is Test {
     }
 
     function _countResolved(uint256 epoch) internal {
-        (uint256 draw, BullsTF.Status st, , , , ) = g.epochInfo(epoch);
+        (uint256 draw, BullsTF.Status st, , uint256 n, , ) = g.epochInfo(epoch);
         if (st != BullsTF.Status.RESOLVED) return;
         resolved++;
+        uint256[3] memory c = g.winnerCounts(n - g.freeTicketsIn(epoch));
+        if (g.revealedIn(epoch) < c[0] + c[1] + c[2]) shortDraws++;
         if (draw >= 21) lateResolved++;
     }
 
@@ -73,10 +77,67 @@ contract Handler is Test {
             // cross the empty range and span calls.
             bool far = predSeed % 5 == 0 ? r % 20 != 0 : r % 20 == 0;
             uint256 pred = far ? g.MAX_PREDICTION() - r % 1_000 : 299_000 + r % 2_000;
-            vm.prank(w);
-            if (winnings) { try g.buyTicketWithWinnings(pred) {} catch (bytes memory e) { _noPanic(e); } }
-            else { try g.buyTicket(pred) {} catch (bytes memory e) { _noPanic(e); } }
+            (bool ok, bytes memory e) = _tbTry(w, pred, winnings);
+            if (!ok) _noPanic(e);
         }
+    }
+
+    // Tickets bought sealed and not yet opened: the keeper's queue.
+    uint256[] internal pending;
+    mapping(uint256 => uint256) internal pendingPred;
+    mapping(uint256 => bytes32) internal pendingSecret;
+    uint256 public sealedBought;
+    uint256 public opened;
+    uint256 public shortDraws;      // draws resolved with fewer winners found than set
+
+    /// @dev Buys sealed tickets and leaves them sealed, for revealPending to open (or not) later.
+    function buySealed(uint256 seed, uint256 count, uint256 predSeed) external {
+        calls++;
+        count = bound(count, 1, 120);
+        for (uint256 i; i < count; i++) {
+            address w = wallet((seed % WALLETS + i) % WALLETS);
+            usdc.mint(w, g.quoteTicket(w));
+            vm.prank(w);
+            usdc.approve(address(g), type(uint256).max);
+            uint256 pred = 299_000 + uint256(keccak256(abi.encode(predSeed, i))) % 2_000;
+            bytes32 secret = _secret(w, pred);
+            vm.prank(w);
+            try g.buyTicket(_ep(), _sealFor(w, pred, secret), "", bytes32(0), "") returns (uint256 id) {
+                sealedBought++;
+                // A free ticket that came with it shares the paid ticket's seal.
+                for (uint256 j = id; j <= g.ticketCount(); j++) {
+                    pending.push(j);
+                    pendingPred[j] = pred;
+                    pendingSecret[j] = secret;
+                }
+            } catch (bytes memory e) { _noPanic(e); }
+        }
+    }
+
+    /// @dev Opens some of the open draw's sealed tickets: after picks close as a stranger (the
+    ///      keeper), before then as each ticket's owner. Tickets of other draws are dropped.
+    function revealPending(uint256 seed) external {
+        calls++;
+        uint256 ep = g.currentEpoch();
+        uint256 closesAt = g.picksCloseAt();
+        uint256 n = pending.length;
+        uint256 take = n == 0 ? 0 : seed == type(uint256).max ? n : 1 + seed % n;
+        uint256 kept;
+        uint256 tried;
+        for (uint256 i; i < n; i++) {
+            uint256 id = pending[i];
+            (address owner_, uint32 tep, , ) = g.tickets(id);
+            if (tep != ep) continue;
+            if (tried >= take || g.pickOf(id) != 0) { pending[kept++] = id; continue; }
+            tried++;
+            uint256[] memory ids = new uint256[](1);
+            uint256[] memory ps = new uint256[](1);
+            bytes32[] memory ss = new bytes32[](1);
+            ids[0] = id; ps[0] = pendingPred[id]; ss[0] = pendingSecret[id];
+            vm.prank(vm.getBlockTimestamp() >= closesAt ? address(0xBEEF) : owner_);
+            try g.reveal(ids, ps, ss) { opened++; } catch (bytes memory e) { _noPanic(e); pending[kept++] = id; }
+        }
+        while (pending.length > kept) pending.pop();
     }
 
     function warp(uint256 secs) external {
@@ -247,11 +308,13 @@ contract InvariantsTest is Test {
         h = new Handler(g, usdc, feed, seq, owner);
         targetContract(address(h));
         // Weighted by repetition: buying, time and settling dominate, as they do in a season.
-        // Silence and the stall close are one in forty each, since after a close every later call
+        // Silence and the stall close are one in forty-six each, since after a close every later call
         // in the run does nothing; most runs then reach deep into a season first.
-        bytes4[] memory sel = new bytes4[](40);
+        bytes4[] memory sel = new bytes4[](46);
         uint256 k;
         k = _fill(sel, k, Handler.buy.selector, 8);
+        k = _fill(sel, k, Handler.buySealed.selector, 3);
+        k = _fill(sel, k, Handler.revealPending.selector, 3);
         k = _fill(sel, k, Handler.warp.selector, 6);
         k = _fill(sel, k, Handler.settle.selector, 6);
         k = _fill(sel, k, Handler.continueSettle.selector, 4);
@@ -295,7 +358,7 @@ contract InvariantsTest is Test {
         uint256 prizes;
         uint256 refunds;
         for (uint256 id = 1; id <= total; id++) {
-            (, uint32 ep, , bool settled, , uint64 paid) = g.tickets(id);
+            (, uint32 ep, bool settled, uint64 paid) = g.tickets(id);
             if (settled) continue;
             (, BullsTF.Status st, , , , ) = g.epochInfo(ep);
             if (st == BullsTF.Status.RESOLVED) { (, uint256 prize) = g.tierOf(id); prizes += prize; }
@@ -306,13 +369,13 @@ contract InvariantsTest is Test {
         // prize per winner and its winner counts.
         if (g.phase() == BullsTF.Phase.SETTLING) {
             (, , , uint256 n, , uint256[3] memory ph) = g.epochInfo(g.currentEpoch());
-            uint256[3] memory c = g.winnerCounts(n);
+            uint256[3] memory c = g.winnerCounts(n - g.freeTicketsIn(g.currentEpoch()));
             prizes += ph[0] * c[0] + ph[1] * c[1] + ph[2] * c[2];
         }
         assertEq(g.prizesOwed(), prizes, "prizes owed");
         assertEq(g.refundsOwed(), refunds, "refunds owed");
         uint256 credited;
-        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
+        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
         assertEq(g.totalUnclaimed(), credited, "credited");
     }
 
@@ -334,12 +397,25 @@ contract InvariantsTest is Test {
     function testFuzz_structuredSeasons(uint256 seed) public {
         for (uint256 step; step < 60 && g.phase() != BullsTF.Phase.ENDED; step++) {
             uint256 r = uint256(keccak256(abi.encode(seed, step)));
-            h.buy(r, r % 8 == 0 ? 40 + r % 60 : 100 + r % 60, r >> 8, false);
-            if (r % 7 == 0) h.buy(r >> 16, 10, r >> 24, true);
+            // One draw in nine is bought sealed only, so the keeper's opening decides it: a few
+            // tickets opened leave tiers short, none opened cancels the draw.
+            bool sealedOnly = r % 9 == 0;
+            if (sealedOnly) {
+                h.buySealed(r >> 72, 100 + r % 60, r >> 80);
+            } else {
+                h.buy(r, r % 8 == 0 ? 40 + r % 60 : 100 + r % 60, r >> 8, false);
+                if (r % 7 == 0) h.buy(r >> 16, 10, r >> 24, true);
+                if (r % 3 == 0) h.buySealed(r >> 72, 20 + r % 40, r >> 80);
+            }
             this.invariant_all();
             if (r % 11 == 0) h.sequencer(true);
             if (r % 41 == 0) h.quiet(r);
             else h.warp(3 days);
+            // The keeper opens all, some or none of the sealed tickets before settling.
+            if (sealedOnly) { if (r % 2 == 0) h.revealPending((r >> 88) % 6); }
+            else if (r % 4 != 0) h.revealPending(r % 4 == 1 ? r >> 88 : type(uint256).max);
+            h.settle(r >> 32);
+            vm.warp(vm.getBlockTimestamp() + 2 hours);
             h.settle(r >> 32);
             h.sequencer(false);
             h.settle(r >> 32);
@@ -362,6 +438,9 @@ contract InvariantsTest is Test {
         emit log_named_uint("multi-call walks", h.walks());
         emit log_named_uint("stall closes", h.stalls());
         emit log_named_uint("late draws resolved", h.lateResolved());
+        emit log_named_uint("sealed tickets bought", h.sealedBought());
+        emit log_named_uint("sealed tickets opened", h.opened());
+        emit log_named_uint("draws resolved short of winners", h.shortDraws());
         // A season can legitimately end with no draw resolved: an under-filled first draw followed
         // by a long silence is stall-closed. So the floor is that something happened.
         assertGt(h.resolved() + h.cancelled() + h.stalls(), 0, "the campaign did something");
@@ -378,6 +457,9 @@ contract InvariantsTest is Test {
         emit log_named_uint("stall closes", h.stalls());
         emit log_named_uint("late draws resolved", h.lateResolved());
         emit log_named_uint("sweep claims", h.sweeps());
+        emit log_named_uint("sealed tickets bought", h.sealedBought());
+        emit log_named_uint("sealed tickets opened", h.opened());
+        emit log_named_uint("draws resolved short of winners", h.shortDraws());
         emit log_named_uint("tickets", g.ticketCount());
         h.drainAll();
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED), "ended");

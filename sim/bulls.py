@@ -6,13 +6,14 @@ traces written by traces.py on the compiled contract and requires every figure t
 unit, so a disagreement between this file and src/BullsTF.sol on any path the traces cover fails
 the suite.
 
-What it models: ticket prices (with a late-entry price where the settings have one; the shipped
-settings do not), the treasury escrow, sizing by SeasonArc, the tier split, per-head division,
-cancelled draws, the closing draw, the stall close and its per-ticket sweep. What it does not
-model: who wins, or free tickets. Prize money depends on the paid field, not on where anyone
+What it models: the ticket price, the treasury escrow, sizing by SeasonArc, the tier split,
+per-head division, sealed tickets left unopened (a tier that fills short returns its money to the
+pot, or in the closing draw is swept over every paid ticket of the season), cancelled draws, the closing draw,
+the stall close and its per-ticket sweep. What it does not model: who wins, or free tickets. Prize
+money depends on the paid field and on how many tickets were opened, not on where anyone
 predicted, so a draw's winner counts and prize per head are fixed before its price is known; a
-free ticket brings no money and is not counted for sizing or winner numbers, so it changes no
-figure here, only who may win.
+free ticket brings no money and is not counted for sizing or winner numbers. A free ticket can be
+opened and win, and is counted here as an opened ticket like any other.
 """
 import os
 import sys
@@ -38,15 +39,9 @@ class Settings:
     t1_win_bps: int = 100
     t2_win_bps: int = 300
     t3_win_bps: int = 600
-    late_from_pct: int = 100     # no late-entry price: one ticket price all season
-    late_below_bps: int = 0
-    late_mult_bps: int = 10_000
 
 
 SHIPPED = Settings()
-# A late-entry price, for the trace that tests one (test/Season.t.sol deploys with the same):
-# from draw 21 of 30, a wallet that has played 10 or fewer draws pays 2.25x.
-LATE_PRICE = Settings(late_from_pct=69, late_below_bps=3_450, late_mult_bps=22_500)
 
 
 def ceil_div(a, b):
@@ -54,10 +49,24 @@ def ceil_div(a, b):
 
 
 def winner_counts(s, n):
-    k1 = ceil_div(n * s.t1_win_bps, BPS)
-    k2 = ceil_div(n * (s.t1_win_bps + s.t2_win_bps), BPS)
-    k3 = ceil_div(n * (s.t1_win_bps + s.t2_win_bps + s.t3_win_bps), BPS)
+    """Rounded down, at least one winner a tier (the contract's winnerCounts)."""
+    k1 = max(n * s.t1_win_bps // BPS, 1)
+    k2 = max(n * (s.t1_win_bps + s.t2_win_bps) // BPS, k1 + 1)
+    k3 = max(n * (s.t1_win_bps + s.t2_win_bps + s.t3_win_bps) // BPS, k2 + 1)
     return [k1, k2 - k1, k3 - k2]
+
+
+def filled(s, n, opened):
+    """Winners found per tier when `opened` tickets were opened (the contract's _filled): the
+    lines are counted on the paid field, and only opened tickets can stand inside them."""
+    c = winner_counts(s, n)
+    f, cum, prev = [], 0, 0
+    for i in range(3):
+        cum += c[i]
+        upto = min(cum, opened)
+        f.append(upto - prev)
+        prev = upto
+    return f
 
 
 @dataclass
@@ -76,24 +85,20 @@ class Game:
     sold: int = 0                 # tickets in draws that resolved
     played: dict = field(default_factory=dict)   # wallet -> epochs bought into that resolved
     open_wallets: list = field(default_factory=list)
+    open_opened: int = 0          # tickets in the open draw whose pick is known by settlement
     ended: bool = False
     sweep_rate: int = 0
     sweep_pool: int = 0
 
-    def price_for(self, wallet):
-        s = self.s
-        played = self.played.get(wallet, 0)
-        if self.draw * 100 >= s.draws * s.late_from_pct and played * BPS < s.draws * s.late_below_bps:
-            return s.ticket * s.late_mult_bps // BPS
-        return s.ticket
-
-    def buy(self, wallet):
-        price = self.price_for(wallet)
+    def buy(self, wallet, opened=True):
+        """A paid ticket; `opened` False leaves it sealed through settlement."""
+        price = self.s.ticket
         slice_ = price * self.s.treasury_bps // BPS
         self.escrow += slice_
         self.pot += price - slice_
         self.open_paid += price
         self.open_wallets.append(wallet)
+        self.open_opened += 1 if opened else 0
         return price
 
     def _refund_open(self):
@@ -103,6 +108,7 @@ class Game:
         self.open_paid = 0
         self.refunds_owed += paid
         self.open_wallets = []
+        self.open_opened = 0
         return paid
 
     def settle(self):
@@ -112,6 +118,9 @@ class Game:
         if n < s.min_field:
             refunded = self._refund_open()
             return dict(status="cancelled", n=n, refunded=refunded)
+        if self.open_opened == 0:
+            refunded = self._refund_open()
+            return dict(status="cancelled", n=n, refunded=refunded, why="nothing opened")
         income = n * s.ticket * (BPS - s.treasury_bps) // BPS
         anchor = self.last_paid
         if anchor > 0 and self.last_field > 0:
@@ -135,17 +144,31 @@ class Game:
         pot_before = self.pot
         self.pot -= owed
         self.prizes_owed += owed
-        # resolve
+        # resolve: tiers that fill short. Before the last draw their money returns to the pot; in
+        # the last it is shared over every paid ticket of the season as a sweep (the stall close's
+        # claim), the winners found keep their tier's prize, and only rounding is left.
+        found = filled(s, n, self.open_opened)
+        unfilled = sum(heads[i] * (counts[i] - found[i]) for i in range(3))
+        self.sold += n
+        if unfilled > 0:
+            self.prizes_owed -= unfilled
+            if closing:
+                self.sweep_rate = unfilled // self.sold
+                self.sweep_pool = self.sweep_rate * self.sold
+                unfilled -= self.sweep_pool
+            self.pot += unfilled
         released = self.escrow
         self.treasury += released
         self.escrow = 0
         self.open_paid = 0
-        self.sold += n
         for w in self.open_wallets:
             self.played[w] = self.played.get(w, 0) + 1
         self.open_wallets = []
+        opened = self.open_opened
+        self.open_opened = 0
         row = dict(status="resolved", n=n, draw=self.draw, amount=amount, bind=bind, heads=heads,
-                   counts=counts, owed=owed, pot_before=pot_before, pot_after=self.pot,
+                   counts=counts, found=found, opened=opened, owed=owed - unfilled,
+                   unfilled=unfilled, pot_before=pot_before, pot_after=self.pot,
                    released=released, reseed=reseed)
         if closing:
             self.beneficiary_owed += self.pot

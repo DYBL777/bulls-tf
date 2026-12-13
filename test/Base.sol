@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import {Test} from "forge-std/Test.sol";
+import {Sealer} from "./Sealer.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
@@ -11,7 +12,7 @@ import {MockUSDC, MockFeed, MockSequencer} from "./Mocks.sol";
 /// @dev    Tests read the clock with vm.getBlockTimestamp(), not block.timestamp. With the
 ///         optimizer on (the default profile), a read of block.timestamp after vm.warp in the
 ///         same test can return the time before the warp.
-abstract contract Base is Test {
+abstract contract Base is Sealer {
     uint256 internal constant U = 1e6;
     uint256 internal constant STEP = 1e6;          // one cent at 8 decimals
     int256 internal constant P0 = 3_000e8;         // $3,000
@@ -19,7 +20,6 @@ abstract contract Base is Test {
     MockUSDC internal usdc;
     MockFeed internal feed;
     MockSequencer internal seq;
-    BullsTF internal g;
     address internal owner = makeAddr("owner");
     address internal beneficiary = makeAddr("beneficiary");
 
@@ -41,15 +41,6 @@ abstract contract Base is Test {
         p.usdc = address(usdc);
         p.priceFeed = address(feed);
         p.sequencerFeed = address(seq);
-    }
-
-    /// @dev A late-entry price, which the shipped settings leave off: from draw 21 of 30, a
-    ///      wallet that has played 10 or fewer draws pays 2.25x.
-    function _withLatePrice(BullsSettings.Params memory p) internal pure returns (BullsSettings.Params memory) {
-        p.e.lateFromPct = 69;
-        p.e.lateBelowBps = 3_450;
-        p.e.lateMultBps = 22_500;
-        return p;
     }
 
     function _deploy(BullsSettings.Params memory p) internal returns (BullsTF d) {
@@ -91,7 +82,7 @@ abstract contract Base is Test {
             usdc.approve(address(g), type(uint256).max);
         }
         vm.prank(w);
-        id = g.buyTicket(prediction);
+        id = _tb(prediction);
     }
 
     function _slot() internal view returns (uint256 slot) {
@@ -108,8 +99,19 @@ abstract contract Base is Test {
         uint256 slot = _slot();
         if (vm.getBlockTimestamp() < slot) vm.warp(slot);
         rid = feed.push(answer, vm.getBlockTimestamp());
+        _waitForOpening(slot);
         g.settleDraw(rid);
         _finishWalk();
+    }
+
+    /// @dev Settlement waits REVEAL_GRACE past the slot while any ticket is still sealed.
+    function _waitForOpening(uint256 slot) internal {
+        uint256 ep = g.currentEpoch();
+        (, , , uint256 n, , ) = g.epochInfo(ep);
+        if (g.revealedIn(ep) < n) {
+            uint256 t = slot + g.REVEAL_GRACE();
+            if (vm.getBlockTimestamp() < t) vm.warp(t);
+        }
     }
 
     function _finishWalk() internal returns (uint256 calls) {
@@ -123,6 +125,8 @@ abstract contract Base is Test {
     function _cancelOpen() internal {
         uint256 slot = _slot();
         if (vm.getBlockTimestamp() < slot) vm.warp(slot);
+        (, , , uint256 n, , ) = g.epochInfo(g.currentEpoch());
+        if (n - g.freeTicketsIn(g.currentEpoch()) >= g.MIN_FIELD()) _waitForOpening(slot);
         g.settleDraw(0);
     }
 

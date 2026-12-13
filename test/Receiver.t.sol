@@ -208,6 +208,55 @@ contract ReceiverTest is Base {
         assertTrue(need, "at the minimum field: a settlement, with a round");
     }
 
+    /// @dev A played draw with a ticket still sealed is not reported as a settle until it is
+    ///      opened or the opening wait has run; a draw under the minimum field is, since it is
+    ///      refunded without a settlement.
+    function test_noSettleIsReportedWhileAPlayedDrawHasATicketSealed() public {
+        _start();
+        uint256 minField = g.MIN_FIELD();
+        for (uint256 i; i < minField; i++) _buy(i, 300_000 + i);
+        address w = _wallet(minField);
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(w);
+        uint256 id = g.buyTicket(_ep(), _sealFor(w, 300_500, bytes32(uint256(9))), "", bytes32(0), "");
+        uint256 slot = _slot();
+        vm.warp(slot);
+        (BullsKeeperReceiver.Action a, , , , ) = r.nextAction();
+        assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.NONE), "waiting for the opening");
+        uint256 snap = vm.snapshotState();
+        vm.warp(slot + g.REVEAL_GRACE());
+        (a, , , , ) = r.nextAction();
+        assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.SETTLE), "the wait has run");
+        vm.revertToState(snap);
+        _openAs(w, id, 300_500, bytes32(uint256(9)));
+        (a, , , , ) = r.nextAction();
+        assertEq(uint8(a), uint8(BullsKeeperReceiver.Action.SETTLE), "every ticket open");
+    }
+
+    /// @dev A played draw in which no ticket was opened is refunded without a round, so the
+    ///      receiver does not ask for one: a silent feed does not hold the refund up.
+    function test_aPlayedDrawNobodyOpenedNeedsNoRound() public {
+        _start();
+        uint256 minField = g.MIN_FIELD();
+        for (uint256 i; i < minField; i++) {
+            address w = _wallet(i);
+            _fund(w, g.TICKET_PRICE());
+            vm.prank(w);
+            _tbSealed(300_000 + i);
+        }
+        uint256 ep = g.currentEpoch();
+        assertEq(g.revealedIn(ep), 0);
+        vm.warp(_slot() + g.REVEAL_GRACE());
+        (BullsKeeperReceiver.Action a, , bool need, , ) = r.nextAction();
+        assertEq(uint8(a), uint8(SETTLE));
+        assertFalse(need, "nothing opened: a refund, no round");
+        _send(SETTLE, 0);
+        (, BullsTF.Status st, , , , ) = g.epochInfo(ep);
+        assertEq(uint8(st), uint8(BullsTF.Status.REFUNDED));
+    }
+
     /// @dev Free tickets do not count towards the minimum field: 60 paid tickets and 60 free ones
     ///      make a draw that is refunded, so the settle needs no round.
     function test_freeTicketsDoNotCountTowardsTheRoundBeingNeeded() public {
@@ -216,13 +265,8 @@ contract ReceiverTest is Base {
             _fill(100, d);
             _settleAt(P0);
         }
-        _fill(60, 99);
-        uint256[] memory one = new uint256[](1);
-        for (uint256 i; i < 60; i++) {
-            one[0] = 300_100 + i;
-            vm.prank(_wallet(i));
-            g.claimFreeTickets(one);
-        }
+        _fill(60, 99);                              // each qualified buy brings a free ticket
+        assertEq(g.freeTicketsIn(g.currentEpoch()), 60);
         _toSlot();
         (BullsKeeperReceiver.Action a, , bool need, , ) = r.nextAction();
         assertEq(uint8(a), uint8(SETTLE));
@@ -239,28 +283,18 @@ contract ReceiverTest is Base {
             _fill(100, d);
             _settleAt(P0);
         }
-        uint256 firstPaid = g.ticketCount() + 1;
-        _fill(60, 99);
-        uint256 firstFree = g.ticketCount() + 1;
-        uint256[] memory one = new uint256[](1);
-        for (uint256 i; i < 60; i++) {
-            one[0] = 300_100 + i;
-            vm.prank(_wallet(i));
-            g.claimFreeTickets(one);
-        }
+        uint256 first = g.ticketCount() + 1;
+        _fill(60, 99);                              // paid and free tickets alternate
         _toSlot();
         _send(SETTLE, 0);
         uint256 guard;
         while (_act() == CREDIT) { _send(CREDIT, 0); require(++guard < 1_000); }
-        for (uint256 id = firstPaid; id < firstFree; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
-            assertTrue(settled, "a paid ticket is refunded");
+        for (uint256 id = first; id < first + 120; id++) {
+            (, , bool settled, uint64 paid) = g.tickets(id);
+            if (paid > 0) assertTrue(settled, "a paid ticket is refunded");
+            else assertFalse(settled, "a free ticket is passed over: it is owed nothing");
         }
-        for (uint256 id = firstFree; id < firstFree + 60; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
-            assertFalse(settled, "a free ticket is passed over: it is owed nothing");
-        }
-        assertEq(r.creditCursor(), firstFree + 60, "and the cursor moved past them");
+        assertEq(r.creditCursor(), first + 120, "and the cursor moved past them");
         _assertBooks();
     }
 
@@ -296,7 +330,7 @@ contract ReceiverTest is Base {
         uint256 winners;
         for (uint256 id = 1; id <= 100; id++) {
             (uint256 tier, ) = g.tierOf(id);
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertEq(settled, tier < 3, "a winner is credited and a loser is passed over");
             if (tier < 3) winners++;
         }
@@ -351,7 +385,7 @@ contract ReceiverTest is Base {
         while (_act() == CREDIT) _send(CREDIT, 0);
         for (uint256 id = 1; id <= 100; id++) {
             (uint256 tier, ) = g.tierOf(id);
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertEq(settled, tier < 3);
         }
         _assertBooks();
@@ -459,9 +493,9 @@ contract ReceiverTest is Base {
     function _playerFull(address w)
         internal
         view
-        returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 t, uint64 lastBucket, bool swept, uint256 unclaimed)
+        returns (uint32 lastEpoch, uint32 epochTickets, uint32 drawsPlayed, uint32 t, uint32 lastBucket, bool swept, uint256 unclaimed)
     {
-        (lastEpoch, epochTickets, drawsPlayed, t, lastBucket, swept, , unclaimed) = g.players(w);
+        (lastEpoch, epochTickets, drawsPlayed, t, lastBucket, , swept, , unclaimed) = g.players(w);
     }
 
     function test_theCreditCursorStopsAtADrawStillOpen() public {
@@ -485,7 +519,7 @@ contract ReceiverTest is Base {
         assertEq(r.creditCursor(), 251);
         for (uint256 id = 1; id <= 250; id++) {
             (uint256 tier, ) = g.tierOf(id);
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertEq(settled, tier < 3);
         }
         _assertBooks();
@@ -518,10 +552,10 @@ contract ReceiverTest is Base {
         }
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED));
         assertEq(uint8(_act()), uint8(NONE));
-        assertEq(r.creditCursor(), 3_001);
+        assertEq(r.creditCursor(), g.ticketCount() + 1, "past every ticket, free ones included");
         for (uint256 id = 1; id <= 3_000; id++) {
             (uint256 tier, ) = g.tierOf(id);
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertEq(settled, tier < 3);
         }
         _assertBooks();
@@ -549,40 +583,9 @@ contract ReceiverTest is Base {
         assertLt(used, 10_000_000, "inside CRE's transaction limit");
         if (_shipping()) assertLt(used, 6_000_000, "inside the workflow's credit limit");
         for (uint256 id = 1; id <= 100; id++) {
-            (, , , bool settled, , ) = g.tickets(id);
+            (, , bool settled, ) = g.tickets(id);
             assertTrue(settled);
         }
-    }
-
-    /// @dev 2,000 tickets on the price, 1,000 of them moved away: every tier line falls in that
-    ///      bucket among 1,000 vacated positions. Each credit report stays under the 6 million
-    ///      the workflow allows, and reports alone credit every winner.
-    function test_creditReportsInABucketManyPicksLeftStayInsideTheLimit() public {
-        _start();
-        uint256 first = g.ticketCount() + 1;
-        for (uint256 i; i < 2_000; i++) _buy(i, 300_000);
-        for (uint256 id = first; id < first + 1_000; id++) {
-            (address o, , , , , ) = g.tickets(id);
-            vm.prank(o);
-            g.changePick(id, 310_000 + id);
-        }
-        _toSlot();
-        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
-        _send(SETTLE, rid);
-        while (_act() == CONTINUE) _send(CONTINUE, 0);
-        uint256 worst;
-        uint256 reports;
-        while (_act() == CREDIT) {
-            uint256 before_ = gasleft();
-            _send(CREDIT, 0);
-            uint256 used = before_ - gasleft();
-            if (used > worst) worst = used;
-            require(++reports < 100, "credit does not finish");
-        }
-        emit log_named_uint("heaviest credit report among 1,000 vacated positions", worst);
-        if (_shipping()) assertLt(worst, 6_000_000, "inside the workflow's credit limit");
-        assertEq(g.prizesOwed(), 0, "every winner credited by reports alone");
-        _assertBooks();
     }
 
     /// @dev A credit report goes through at every gas limit from SCAN_GAS_FLOOR up to the workflow's
@@ -609,7 +612,7 @@ contract ReceiverTest is Base {
             assertGt(moved, 0, "the cursor moved");
             if (moved < r.CREDIT_SCAN()) shortSeen = true;
             for (uint256 id = start; id < r.creditCursor(); id++) {
-                (, , , bool settled, , ) = g.tickets(id);
+                (, , bool settled, ) = g.tickets(id);
                 assertTrue(settled, "what it passed was credited");
             }
             vm.revertToState(snap);
@@ -664,7 +667,7 @@ contract ReceiverTest is Base {
         emit log_named_uint("moved", r.creditCursor() - start);
         assertLt(stipend, r.SCAN_GAS_FLOOR(), "it goes through below the floor");
         assertEq(r.creditCursor() - start, 1, "one ticket, then the floor");
-        (, , , bool settled, , ) = g.tickets(start);
+        (, , bool settled, ) = g.tickets(start);
         assertTrue(settled, "and it was credited");
     }
 

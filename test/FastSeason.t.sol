@@ -129,35 +129,28 @@ contract FastSeasonTest is Base {
 
     function test_playBuysTheFieldOnceAndStopsWhenPicksClose() public {
         uint256 first = _startFast();
-        vm.setEnv("GAME", vm.toString(address(g)));
-        vm.setEnv("TEST_USDC", vm.toString(address(usdc)));
-        vm.setEnv("TICKETS", "34");
-        fs.play();
+        fs.playFor(g, TestUSDC(address(usdc)), 34);
         assertEq(g.ticketCount(), 34);
-        fs.play(); // already holds them
+        fs.playFor(g, TestUSDC(address(usdc)), 34); // already holds them
         assertEq(g.ticketCount(), 34);
 
         vm.warp(first - 1 hours);
-        fs.play(); // picks have closed
+        fs.playFor(g, TestUSDC(address(usdc)), 34); // picks have closed
         assertEq(g.ticketCount(), 34);
     }
 
     function test_playTopsUpToTheFieldAndSpreadsPredictionsAroundThePrice() public {
         _startFast();
-        vm.setEnv("GAME", vm.toString(address(g)));
-        vm.setEnv("TEST_USDC", vm.toString(address(usdc)));
-        vm.setEnv("TICKETS", "10");
-        fs.play();
+        fs.playFor(g, TestUSDC(address(usdc)), 10);
         assertEq(g.ticketCount(), 10);
-        vm.setEnv("TICKETS", "34");
-        fs.play();
+        fs.playFor(g, TestUSDC(address(usdc)), 34);
         assertEq(g.ticketCount(), 34);
         // Each run spreads its tickets a cent apart around the price: the first ten from 5 cents
         // under, the top-up of 24 from 12 cents under.
-        (, , , , uint64 first10, ) = g.tickets(1);
-        (, , , , uint64 last10, ) = g.tickets(10);
-        (, , , , uint64 first24, ) = g.tickets(11);
-        (, , , , uint64 last24, ) = g.tickets(34);
+        uint256 first10 = g.pickOf(1);
+        uint256 last10 = g.pickOf(10);
+        uint256 first24 = g.pickOf(11);
+        uint256 last24 = g.pickOf(34);
         assertEq(first10, 300_000 - 5);
         assertEq(last10, 300_000 - 5 + 9);
         assertEq(first24, 300_000 - 12);
@@ -219,5 +212,45 @@ contract FastSeasonTest is Base {
         vm.mockCall(sepoliaFeed, abi.encodeWithSelector(AggregatorV3Interface.decimals.selector), abi.encode(uint8(8)));
         vm.expectRevert("FastSeason: wrong feed");
         fs.deploy();
+    }
+}
+
+/// @notice A fast season long enough for free tickets: play() opens them with the paid ones.
+contract FastSeasonFreeTicketsTest is Base {
+    FastSeason internal fs;
+
+    function setUp() public override {
+        fs = new FastSeason();
+        super.setUp();
+    }
+
+    function _params() internal view override returns (BullsSettings.Params memory p) {
+        p = fs.params(beneficiary, address(usdc), 14);
+        p.priceFeed = address(feed);
+        p.sequencerFeed = address(0);
+    }
+
+    function test_playOpensTheFreeTicketsItsBuysBring() public {
+        vm.prank(owner);
+        g.startGame(vm.getBlockTimestamp() + 3 hours);
+        for (uint256 d = 1; d <= 11; d++) {
+            fs.playFor(g, TestUSDC(address(usdc)), 34);
+            _settleAt(P0);
+        }
+        fs.playFor(g, TestUSDC(address(usdc)), 34); // draw 12: free tickets come with the buys
+        uint256 ep = g.currentEpoch();
+        (, , , uint256 all, , ) = g.epochInfo(ep);
+        uint256 free = g.freeTicketsIn(ep);
+        assertGt(free, 0, "free tickets issued");
+        assertEq(all, 34 + free);
+        assertEq(g.revealedIn(ep), all, "every ticket open, the free ones too");
+        // So the draw settles at its slot, with no opening wait.
+        vm.warp(_slot());
+        uint80 rid = feed.push(P0, vm.getBlockTimestamp());
+        g.settleDraw(rid);
+        _finishWalk();
+        (, BullsTF.Status st, , , , ) = g.epochInfo(ep);
+        assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED));
+        _assertBooks();
     }
 }

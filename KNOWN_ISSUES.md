@@ -25,9 +25,7 @@ or after the slot, and, where the deployment has a sequencer feed, only while th
 up for an hour. If the feed or the sequencer stops, the draw waits. If neither recovers, or a feed
 upgrade leaves no acceptable round (6), or the first round after the slot is at the feed's bounds
 (7), the game may be closed 14 days after the draw's slot: the draw's tickets are refunded and the
-pot is shared per paid ticket among the draws that ran, whatever each ticket paid (where a deployment
-sets a late-entry price, a ticket bought at it takes the same share as one at the ticket price);
-free tickets take no share.
+pot is shared per paid ticket among the draws that ran; free tickets take no share.
 
 **5. The settled price is the first update at or after the slot, not the price at the slot.** A
 Chainlink feed publishes on a heartbeat or when the price moves past a deviation threshold, so the
@@ -71,9 +69,9 @@ refuses an answer at or beyond the `minAnswer` or `maxAnswer` of the aggregator 
 points at, read through the proxy's `aggregator()`. BullsEthCRE reads them from the proxy itself,
 which does not expose them, so there the check is skipped. This is one of three changes to its
 pinned read; the others are that a round's `answeredInRound`, which Chainlink marks deprecated, is
-not read, and the overlap rule of KNOWN_ISSUES 6. The bounds are read by low-level call: a bound that cannot be read, or comes back malformed,
-is skipped, and a `maxAnswer` of zero or below means no ceiling.
-Three consequences:
+not read, and the overlap rule of KNOWN_ISSUES 6. The bounds are read by low-level call: a bound
+that cannot be read, or comes back malformed, is skipped, and a `maxAnswer` of zero or below means
+no ceiling. Three consequences:
 
 - Newer Chainlink aggregators may set the bounds very wide or not expose them. There the check is
   live but may never refuse an answer. The fork suite logs the real figures for each shipped feed:
@@ -96,14 +94,31 @@ the beneficiary's share stays on the books, and `solvency()` reports the gap.
 
 ## Game design
 
-**9. Predictions are public.** Every prediction is visible on-chain from the moment it is bought or
-changed, so a later buyer can see where the crowd sits. The buy-order rule takes the edge off
-copying an exact number (the copy ranks behind the original, and so does a pick changed to it), but
-a neighbouring number is open to anyone. Picks close 24 hours before the slot, so nobody buys with
-the last day's price in hand. Whoever sends the transaction that resolves a draw can buy the first
-ticket of the next draw in the same transaction, and the first ticket on a number ranks first on an
-exact tie. On Base and Arbitrum One the sequencer orders transactions, so it decides which of two
-buys of the same number lands first.
+**9. Sealed picks hide the field only as well as the lock.** A buy posts a hash of (buyer,
+prediction, secret) and, in `locked`, the prediction and secret encrypted to a drand round, so a
+sealed pick cannot be read from the chain while picks are open. The contract does not read or check
+`locked`. A client that locks to a round before picks close shows its own pick early; a lock that
+does not open to the sealed pick leaves the ticket for its buyer alone to open, and a ticket nobody
+opens cannot win. A buyer who holds the secret can open its own ticket at any time until settlement
+starts, which can be up to an hour after the slot (26), so it may wait to see the price before
+deciding. Opening or not changes whether its own ticket can win and, in a draw where few tickets are
+opened, how many winner places are filled (26); a ticket left sealed drops out of the ranking, so
+the tickets behind it each move up a place, and one may move up a tier. A buy with a zero seal
+(reusing the wallet's last opened pick) is in the open from the moment it is bought. The seal holds
+no draw or ticket and the predictions are few, so every ticket needs a fresh random secret: one
+reused with the same prediction, or one that can be guessed, gives the pick away (`lock.mjs` draws
+32 random bytes each time). The lock opens on drand's clock, which keeps real time, while buys close
+on the chain's: `lock.mjs` locks to the first round 60 seconds (its margin, which it takes as an
+argument) after picks close, so if the chain's clock trails real time by more than that, as it can
+while a sequencer catches up after a stall, the key is out while buys still land and a buyer could
+read every lock first. Example: picks close at 12:40 and the sequencer stalls from 12:35 to 12:45;
+the key is out at about 12:41, and blocks made after 12:45 are stamped from 12:35 on, so a buy made
+with the field in hand can land stamped before 12:40. A wider margin covers a longer lag and leaves
+the keeper less time to open. Picks close 24 hours before the slot, so nobody buys with the last
+day's price in hand. Whoever sends the transaction that resolves a draw can buy the first ticket of
+the next draw in the same transaction, and between two tickets on the same number the earlier one
+ranks first; on Base and Arbitrum One the sequencer orders transactions, so it decides which of two
+buys lands first.
 
 **10. The ticket limit per wallet is per address, and so is the free-ticket gate.** Anyone can make
 more addresses. The limit (one on the shipped games, five on the demo) shapes ordinary play; it does
@@ -115,8 +130,8 @@ $1 (SEPOLIA_TESTS.md, seasons 8 and 9).
 
 **11. Free tickets hold against a steady crowd, not a deep fall.** Late money (wallets that skip the
 early draws and buy only the rich late ones) is answered by free tickets for wallets that keep
-playing: from 11 draws played, each draw a wallet buys into brings free tickets up to its usual buy,
-so a late wallet competes with two tickets for every loyal wallet's one at average skill. What a late
+playing: from 11 draws played, each paid ticket a wallet buys brings a free one, up to its usual buy,
+so a late wallet meets two tickets from every loyal wallet for its one at average skill. What a late
 ticket is worth is the draw's prize money over every ticket in it, and the pot behind it was built
 by the crowd that played earlier. If the crowd shrinks late in the season, every late ticket is
 worth more. A raid of 1% of the field on draw 30 nets -18.1% against a steady 10,000 holding its
@@ -125,31 +140,32 @@ a draw from draw 16, +2.4% if it falls 30% and +31.6% if it falls 50% (ECONOMICS
 shrinks"). With no free tickets the same raids net +62.9% to +161.8%. What a raid wins comes out of
 the same draw's prizes, so it is taken from the wallets that stayed; the books are unaffected.
 
-The figures assume every wallet that may claim a free ticket does (KNOWN_ISSUES 24). A crowd that
-plays only some draws qualifies later or never, and the raid does better against it. A whole season
-at average skill nets -20%, the treasury's share; starting at draws 2 to 9 nets a little better, and
-buying only the closing draw nets -18.1% (ECONOMICS.md, "Free tickets for wallets that keep
-playing"). The contract still has a late-entry price as a setting; the shipped settings leave it
-off. For comparison, a 2.25x late price from draw 21 at a 35% opening, with no free tickets, held the
+The figures assume every wallet that qualifies keeps buying, so it gets its free ticket. A crowd
+that plays only some draws qualifies later or never, and the raid does better against it. A whole
+season at average skill nets -20%, the treasury's share; starting at draws 2 to 9 nets a little
+better, and buying only the closing draw nets -18.1% (ECONOMICS.md, "Free tickets for wallets that
+keep playing"). There is no late-entry price; the setting was removed in 0.5.0. For comparison,
+measured on 0.4.x, a 2.25x late price from draw 21 at a 35% opening, with no free tickets, held the
 same 1% raid on draw 30 to a loss in two of these six crowds (-11.5% steady, -0.9% at a 15% fall),
 where free tickets at 50% hold it to a loss in four.
 
 **12. Prizes clearing the ticket price is a target, not a guarantee, and small fields miss it.**
 Nothing in the contract checks a prize against the ticket price; the settings are tuned to aim at
-it. In a field that does not divide evenly, rounding the winner counts up adds winners, and in a
-small field that dilutes the tier-three prize: at the shipped 50% opening, the lowest draw-one
-tier-three prize from 100 to 3,000 tickets is $13.31, at 121 tickets, and at a 35% opening 50 of
-those field sizes would put it under $10 (ECONOMICS.md, "Small fields and rounding"). In every crowd
-modelled, every tier-three prize clears the ticket.
+it. Winner counts are whole numbers (each tier's share rounded down, with at least one winner a
+tier), so in a small field a tier can be shared more ways than its share of the field, which
+dilutes its prize: at the shipped 50% opening, the lowest draw-one tier-three prize from 100 to
+3,000 tickets is $13.20, at 120 tickets, and at a 35% opening 62 of those field sizes would put it
+under $10 (ECONOMICS.md, "Small fields and rounding"). In every crowd modelled, every tier-three
+prize clears the ticket.
 
 The same rounding makes a tier's prize per winner move less smoothly than the prize per ticket.
 When a small field shrinks without a tier losing a winner, that tier's pool is shared as many
-ways as before, so each prize in it falls even though the prize per ticket rose: from 150 tickets
-to 101, tier one keeps two winners and each tier-one prize falls by more than a quarter. A field
-that grows past a whole hundred gains a tier-one winner the same way (from 100 to 101, each
-tier-one prize roughly halves). In our runs of 30-draw seasons where players only left, this
-showed in small fields, the worst single dip about 44% with fields down to 100, and none with
-fields kept at 1,000 or more (`test/Opening.t.sol`).
+ways as before, so each prize in it falls even though the prize per ticket rose: from 299 tickets
+to 200, tier one keeps two winners and each tier-one prize falls by more than a quarter. A field
+that grows to a whole hundred gains a tier-one winner the same way (from 199 to 200, each tier-one
+prize roughly halves; `test/Opening.t.sol`). In a run of the Python model over 300 random 30-draw
+seasons where players only left, the worst single dip was about 37% with fields down to 100, and
+about 1% with fields kept at 1,000 or more.
 
 **13. Equal-distance predictions either side of the price rank the lower one first.** When the price
 falls exactly half way between two steps, a prediction one step below and one step above are equally
@@ -158,14 +174,17 @@ feed's answer to land on an exact half cent. Ranking the two by buying order ins
 walk to interleave two buckets' tickets by ticket id.
 
 **14. The walk's cost depends on the crowd.** Settlement work follows the number of distinct
-predictions inside the winning band and the empty price range crossed. A crowd spread thin takes
-more calls than one bunched near the price: at the field cap, from 3 calls for a crowd spread around
-the price with a standard deviation of $50 to 19 when every ticket sits on its own cent. The
+predictions inside the winning band and the empty price range crossed, and a scan of the draw's
+tickets (below): at the field cap a settlement took 40 to 49 calls in the crowds measured. The
 heaviest single call measured is under 7 million gas (GAS.md). Each call is bounded and makes
-progress, so a settlement finishes if someone keeps calling. A prediction every ticket has changed
-away from still counts as occupied, so the walk spends a step on it and finds it empty: at most one
-step for each ticket that changed its pick. Placing a tier line in a bucket picks have left costs
-more work units (KNOWN_ISSUES 26).
+progress, so a settlement finishes if someone keeps calling. Only opened tickets are walked. Once
+the lines are placed, a scan reads the draw's ticket ids from the first, eight at a time for four
+work units, to find each line's last winner inside its bucket, so every draw also costs about one
+unit for every two tickets up to the last line's winner, whatever the crowd's shape: a field of
+10,000 spread around the price took 6 calls, against 2 before picks were sealed. At the contract's
+ceiling of 1,111,110 tickets that is about 463 calls, about 23 hours at one call every 3 minutes,
+close to the 24 hours a draw has to settle before the next one moves (OPERATIONS, "Choosing a
+field cap").
 
 **15. The prediction ceiling.** Predictions above $1,000,000 for ETH or $100,000,000 for BTC are
 refused. The ceiling bounds the walk. If the price itself passed the ceiling, every prediction would
@@ -178,41 +197,50 @@ reruns, but the stall clock and the 7-day sales stop both count from the last dr
 After a completed draw, two prompt cancellations in a row, or one cancelled more than a day late,
 reach the sales stop. Past it nothing is sold until a draw completes: a rerun that already holds
 `MIN_FIELD` tickets still settles at its slot and sales reopen (`test/Stall.t.sol`), and one that
-does not runs out to a stall close. An under-subscribed season ends that way. A draw before the last that SeasonArc sizes to nothing is cancelled the same way; with at
-least `MIN_FIELD` tickets' money in the pot that is not expected, and `test/Season.t.sol` forces it
-to show the refund.
+does not runs out to a stall close. An under-subscribed season ends that way. A draw in which
+nobody opened a ticket is cancelled the same way (26). A draw before the last that SeasonArc sizes
+to nothing is cancelled too; with at least `MIN_FIELD` tickets' money in the pot that is not
+expected, and `test/Season.t.sol` forces it to show the refund.
 
 **17. A late settlement can push the next draw.** The next draw opens on the first slot of the
 schedule that leaves a full 24-hour buying window, so a settlement more than a day late skips a
 slot. The schedule stays on its grid, but the season takes longer.
 
-**18. Somebody has to settle, and winners or a keeper have to claim.** Nothing settles on its own.
-Settling, carrying a settlement on and crediting tickets are open to anyone, and
-`script/Settle.s.sol` does all three, but a winner whose ticket nobody credits has to credit it and
-then withdraw: two transactions. While a settlement is under way across several calls, the game
-cannot be stall-closed and sells no tickets until someone finishes it with `continueSettle`; each
-call makes progress and reads no feed. Credited prizes and refunds have no deadline: they stay
-claimable for as long as the contract exists. After a stall close, a sweep share nobody claims stays
-in the contract: no call sends it on.
+**18. Somebody has to open the picks and settle, and winners or a keeper have to claim.** Nothing
+opens or settles on its own. Opening sealed picks once picks close, settling, carrying a settlement
+on and crediting tickets are open to anyone, and `script/Settle.s.sol` settles, carries on and
+credits; opening the picks needs the drand key for the round they were locked to, which
+`script/opener/open.mjs` fetches to decrypt each ticket's lock (23). A winner whose ticket nobody
+credits has to credit it and then withdraw: two transactions. While a settlement is under way across
+several calls, the game cannot be stall-closed and sells no tickets until someone finishes it with
+`continueSettle`; each call makes progress and reads no feed. If the ticket scan ever reverted
+`ScanIncomplete`, every later `continueSettle` would too and the stall close would stay refused, so
+the money would stay in the contract; no path to it was found, and the invariant campaigns check the
+books it guards. Credited prizes and refunds have no deadline: they stay claimable for as long as
+the contract exists. After a stall close, or a closing draw with short tiers, a sweep share nobody
+claims stays in the contract: no call sends it on.
 
 **19. A mistake at deploy is permanent.** Every setting, both feeds and the beneficiary are fixed at
 deploy, and no call changes them. The constructor refuses settings outside its bounds, and a token,
 feed, sequencer feed or SeasonArc link with no code at its address. The deploy script checks the
 feed's description and decimals, the sequencer's answer and the recorded SeasonArc's instructions
-before deploying, and the SeasonArc link and instructions after. Anyone can check a deployment against this repository (OPERATIONS.md, "Checking a
-deployment").
+before deploying, and the SeasonArc link and instructions after. Anyone can check a deployment
+against this repository (OPERATIONS.md, "Checking a deployment").
 
 **20. Rounding goes to the beneficiary.** Per-winner prizes are rounded down, what is left stays in
-the pot, and what is in the pot when the last draw resolves goes to the beneficiary. In every
-modelled season that is under a cent.
+the pot, and what is in the pot when the last draw resolves goes to the beneficiary. A tier of the
+last draw left short of winners by unopened tickets is swept over the season's paid tickets (item
+26), and what the sweep cannot divide, at most one unit of the token (a millionth of a dollar) per
+season ticket in all, goes to the beneficiary too. In every modelled season that is under a cent.
 
 **21. The demo settings thin the prizes for a running game.** The Base Sepolia demo runs a draw
 with 50 tickets rather than 100 and lets a wallet hold five tickets in a draw, so that a small group
-of testers keeps draws running. At its smaller fields, rounding the winner counts up dilutes draw
-one's tier-three prize further: from 50 to 1,000 tickets the lowest is $12.50, at 71 tickets
+of testers keeps draws running. At its smaller fields, whole-number winner counts dilute draw
+one's tier-three prize further: from 50 to 1,000 tickets the lowest is $12.32, at 70 tickets
 (ECONOMICS.md, "Demo settings"). A five-ticket wallet covers more of the price range than a
-one-ticket wallet, and once past the gate it may claim up to five free tickets a draw. The demo has no sequencer check, because Chainlink lists no sequencer feed for
-Base Sepolia.
+one-ticket wallet, and once past the gate it may get up to five free tickets a draw, one with each
+paid ticket. The demo has no sequencer check, because Chainlink lists no sequencer feed for Base
+Sepolia.
 
 **22. Base's ETH/USD feed may be listed with more than one proxy.** BullsETHtf reads the standard
 `eth-usd` proxy (address in `script/BullsSettings.sol`). When this was written, Chainlink's price
@@ -220,67 +248,106 @@ feed addresses page for Base also listed a Shared SVR proxy for ETH/USD, as the 
 Check that page before deploying. The fork suite checks the standard proxy's description and
 decimals.
 
-**23. The optional CRE keeper has limits.** `cre/` makes the settle, carry-on and credit calls from a
-Chainlink CRE workflow, through a receiver contract. It sends one report a run, and a credit report
-looks at 100 tickets, so a field near the 111,111 cap needs about 1,100 credit reports a draw: use
-a shorter schedule or send batches with `script/Settle.s.sol`. A credit report stops looking once
-it is down to `SCAN_GAS_FLOOR` (300,000) plus `CREDIT_GAS_EACH` (40,000) for each ticket it has
-found, credits what it found and moves the cursor that far. In our tests a report went through at
-every gas limit from 300,000 to 6 million, in steps of 100,000. Its round search reaches a round 31
-back from the feed's latest, within the feed's current phase; a slot further back, or before a
-feed upgrade, is settled with the keeper script. Each run tries the settle as a read before
-sending it, so a draw the game will not settle (KNOWN_ISSUES 6 and 7) is tried again every run
-until the stall close without a failed transaction each time. Only a trial failure that says the
-call reverted counts as a refusal; any other failure (out of gas, since CRE documents no gas limit
-for reads; a node error; unfamiliar wording) sends the settle, so a surprise costs a failed
-transaction rather than a waiting draw. How CRE words a refused trial is not yet confirmed: season
-11, the workflow's one season in the CRE simulator, had no refused draw (`cre/README.md`).
-A settle refused on chain after an accepted trial (the state changed in between) credits earlier
-winners instead, while any are due, and otherwise fails. While the workflow cannot name a round or
-the game refuses the trial, it credits earlier winners instead when any are due, and otherwise
-sends nothing. The receiver and the workflow are tested against mocks, and
-the receiver behind Chainlink's forwarder contract with test signers (`test/Forwarder.t.sol`). The
-workflow has run one season in the CRE simulator with real transactions (season 11 in
-SEPOLIA_TESTS.md) but not on a CRE network, which forwarder version a network runs has not been
-checked, and deploying a workflow needs Chainlink's approval. The game does not depend
-on any of this: if the workflow stops, anyone makes the same calls (`cre/README.md`).
+**23. The optional CRE keeper has limits, and does not open sealed picks.** `cre/` makes the settle,
+carry-on and credit calls from a Chainlink CRE workflow, through a receiver contract. Neither it nor
+`script/Settle.s.sol` opens sealed picks; `script/opener/open.mjs` does, and has to run alongside
+either. Without it, a draw waits an hour as shipped (20 minutes on the fast test season) past its
+slot and is then cancelled and refunded if no buyer opened a ticket, or runs on the tickets that
+were opened, the rest losing (26). It sends one report a run, and a credit report looks at 100
+tickets, so a field near the 111,111 cap needs about 1,100 credit reports a draw: use a shorter
+schedule or send batches with `script/Settle.s.sol`. A credit report stops looking once it is down
+to `SCAN_GAS_FLOOR` (300,000) plus `CREDIT_GAS_EACH` (40,000) for each ticket it has found, credits
+what it found and moves the cursor that far. In our tests a report went through at every gas limit
+from 300,000 to 6 million, in steps of 100,000. Its round search reaches a round 31 back from the
+feed's latest, within the feed's current phase; a slot further back, or before a feed upgrade, is
+settled with the keeper script. Each run tries the settle as a read before sending it, so a draw the
+game will not settle (KNOWN_ISSUES 6 and 7) is tried again every run until the stall close without a
+failed transaction each time. Only a trial failure that says the call reverted counts as a refusal;
+any other failure (out of gas, since CRE documents no gas limit for reads; a node error; unfamiliar
+wording) sends the settle, so a surprise costs a failed transaction rather than a waiting draw. How
+CRE words a refused trial is not yet confirmed: season 11, the workflow's one season in the CRE
+simulator, had no refused draw (`cre/README.md`). A settle refused on chain after an accepted trial
+(the state changed in between) credits earlier winners instead, while any are due, and otherwise
+fails. While the workflow cannot name a round or the game refuses the trial, it credits earlier
+winners instead when any are due, and otherwise sends nothing. The receiver and the workflow are
+tested against mocks, and the receiver behind Chainlink's forwarder contract with test signers
+(`test/Forwarder.t.sol`). The workflow has run one season in the CRE simulator with real
+transactions (season 11 in SEPOLIA_TESTS.md) but not on a CRE network, which forwarder version a
+network runs has not been checked, and deploying a workflow needs Chainlink's approval. The game
+does not depend on any of this: if the workflow stops, anyone makes the same calls
+(`cre/README.md`).
 
-## Free tickets and changed picks
+## Free tickets and sealed picks
 
-**24. Free tickets have to be claimed, once a draw, after the paid ones.** Nothing hands them out:
-a qualified wallet calls `claimFreeTickets` with a prediction for each, before picks close. It may
-claim once a draw, up to what `freeTicketsFor` reports at that moment, which counts the paid
-tickets it already holds in the draw; claiming fewer forfeits the rest for that draw, and paid
-tickets bought after a claim bring no more. A wallet that does not claim simply plays with its paid
-tickets. The claim costs gas on top of the buy (GAS.md).
+**24. Free tickets come with the buy, or not at all.** Nothing is claimed later: a paid buy by a
+qualified wallet brings its free ticket in the same call, sealed with the buy's `freeSeal` if one is
+given, otherwise on the paid ticket's own seal and pick. Each paid buy brings at most one, up to what
+`freeTicketsFor` allows (its usual buy, less what it has taken in the draw). A buy that
+fills the field's last place brings none, and that free ticket is not owed later (27). Buying a
+free ticket costs gas on top of the buy (GAS.md).
 
 **25. The usual buy is fixed at qualifying.** A wallet's free tickets in a draw are capped at its
-average tickets a draw over the 11 draws it qualified on, rounded down, and never more than the paid
-tickets it holds in the draw. A wallet that qualified buying one ticket a draw keeps a usual buy of
-one however many it buys later, so a wallet cannot qualify cheaply and then take many free tickets in
-the rich draws; a wallet that buys more as it comes to like the game is not rewarded for it either.
-At the shipped one ticket a wallet, every qualified wallet's usual buy is one.
+average tickets a draw over the 11 draws it qualified on, rounded down. A buy brings at most one, so
+it never holds more free tickets in a draw than paid ones. A wallet that qualified buying one ticket
+a draw keeps a usual buy of one however many it buys later, so a wallet cannot qualify cheaply and
+then take many free tickets in the rich draws; a wallet that buys more as it comes to like the game
+is not rewarded for it either. At the shipped one ticket a wallet, every qualified wallet's usual
+buy is one.
 
-**26. Changed picks cost settlement work, so departures are capped.** A changed pick leaves its
-old position in its bucket empty. When the walk places a tier line in a bucket, it turns the line's
-rank among the tickets still there into a position, searching the positions vacated in that bucket;
-it does this once per line per draw, and a ticket's tier is then one comparison, whatever has left
-its bucket. The search is charged to the walk's work budget (one unit for every `VACATED_PER_UNIT`,
-6, vacated positions, per line), and a bucket whose search does not fit in what a call has left
-is left to the next call. At most `MAX_DEPARTURES` (1,000) picks may leave one prediction in a
-draw; after that, changing away from it is refused (`DeparturesFull`), while tickets may still
-arrive at it and the tickets there still play. In our measurements (`test/PickChange.t.sol`), with
-all three tier lines in a bucket 1,000 picks had left, the heaviest settlement call was about 3.0
-million gas, crediting a ticket there about 12,000, and a credit report of 100 tickets about 3.9
-million. Free tickets can change too, so filling a bucket's departures takes 1,000 tickets, paid or
-free, all moved away; once it is full, nobody else can move a pick away from that prediction in
-that draw. In 0.4.0, ranking read every vacated position for each ticket credited, about 1.6
-million gas a ticket at the limit, which could keep the CRE keeper's credit reports from fitting
-their gas (CHANGELOG 0.4.1).
+**26. A ticket nobody opens stays in the field and cannot win.** Winner counts and the draw's size
+come from the paid field, sealed tickets included. Settlement waits until every ticket is open or
+`REVEAL_GRACE` (an hour as shipped, 20 minutes on the fast test season) has passed since the slot;
+then any ticket still sealed loses. If fewer tickets were opened than the tier lines ask for, the
+last tiers fill short: before the last draw, what they did not pay goes back to the pot; in the last
+draw it is swept over every paid ticket of the season, the same per-ticket claim as the stall close
+(`claimSweep`), and the winners found keep their tier's prize. A draw with no opened ticket is
+cancelled and refunded. So the outcome of a draw whose keeper failed to open the picks turns on
+whether anyone opened their own: none, and everyone is refunded; one, and that ticket wins its
+tier's prize while every ticket left sealed loses. In the repo's model (10,000 wallets, a $10
+ticket, $100,000 a draw) a lone opened ticket in draw 15 takes the normal tier-one prize of about
+$284 and the other 9,999 lose their $10; the rest of that draw's roughly $71,000 of prizes goes back
+to the pot, and in the last draw it is swept over the season's tickets, about 54 cents a ticket and
+about $16 to a wallet that played every draw, rather than paid to the one ticket. Any one sealed
+ticket makes the draw wait the whole grace, so a season whose keeper opens nothing settles every
+draw an hour late if any buyer opens its own ticket (otherwise each draw is refunded), and a buyer
+who keeps a ticket sealed holds settlement back for that hour. A lock that does not open to its
+ticket's seal is left out by the opener (a reveal batch with one wrong entry would revert whole), so
+such a ticket stays sealed and holds the draw for the whole grace in the same way.
+
+Opening costs gas for every ticket, about 50,700 each in a batch of 100 (GAS.md), and all of it
+has to land between picks closing and the grace running out (the cutoff plus the grace: 25 hours
+as shipped, 30 minutes on the hourly pace): about 507 million gas for a draw of 10,000 and 5.6
+billion for one of 111,111. A CRE workflow sending one 10-million-gas report a run would open
+about 190 tickets a run, too few for a large draw on a fast pace, and the CRE workflow does not
+open picks; `script/opener/open.mjs` sends batches of 100, so for a large field on a fast pace it
+has to send many transactions at once, or buyers have to open their own tickets. The cutoff and
+the grace are fixed at deploy, so they have to be set for the largest field the deployment
+expects.
+
+Refunding a draw unless every ticket is open was considered and not taken: a buyer could keep its
+ticket sealed (locked to a round far off, or with a lock that does not match its seal), see the
+price, then open it if it wins and leave it sealed to force a refund if it does not, a bet that
+cannot lose, and doing it every draw would stall the season. A softer rule, refunding a draw when
+fewer than half its tickets are opened, is a design option for a later version: one small buyer
+could not trigger it, but a wallet holding over half a draw could. Anyone can open a draw's tickets
+once picks close (the opener, or the play page's button for it), so the case it would cover needs
+nobody at all to open them.
 
 **27. Free tickets count towards the field limit.** `MAX_FIELD` bounds the tickets a draw takes,
 free ones included, because every ticket has to be ranked at settlement. A crowd that all qualifies
 for free tickets fills a draw sooner: at one ticket a wallet, 111,111 tickets is about 55,556 paid
-and 55,555 free, and once the field is full, further buys and claims are refused. At the shipped
-settings that needs a draw of more than 55,000 paying wallets.
+and 55,555 free, and once the field is full, further buys are refused, and a buy that takes the
+last place brings no free ticket. At the shipped settings that needs a draw of more than 55,000
+paying wallets.
 
+**28. A deployment may set winners up to a quarter of the field.** The shipped settings make a
+tenth of the paid tickets winners; the constructor accepts tier shares adding to at most a quarter.
+The prize money a draw pays does not grow with the number of winners, so each prize is smaller: at
+the shipped prize shares and a quarter of 10,000 tickets winning, a bottom-tier prize runs from
+$4.19 in draw 1 to $19.06 in draw 30 (from $14.67 to $66.72 at a tenth), under the $10 ticket for
+most of the season, a win that pays back less than the ticket cost. A deployment that raises the
+winner share would usually move prize share toward the bottom tier too. Settlement at the field
+cap was measured at a quarter as well (GAS.md): the heaviest call is unchanged, because each call
+stops at the same work budget, but a field of 111,111 takes 52 to 76 calls instead of 40 to 49.
+Crediting looks at 100 tickets a report either way, so the number of credit reports does not
+change; more of each report's tickets are winners.

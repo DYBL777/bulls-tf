@@ -46,7 +46,7 @@ contract GameTest is Base {
     }
 
     function _unclaimedOf(address w) internal view returns (uint256 u) {
-        (, , , , , , , u) = g.players(w);
+        (, , , , , , , , u) = g.players(w);
     }
 
     function test_aPrizeIsClaimedOnceAndASecondClaimIsRefused() public {
@@ -78,7 +78,7 @@ contract GameTest is Base {
         vm.warp(slot - 24 hours);
         vm.expectRevert(BullsTF.PicksClosed.selector);
         vm.prank(_wallet(1));
-        g.buyTicket(300_000);
+        _tb(300_000);
     }
 
     function test_aDrawCannotSettleBeforeItsSlot() public {
@@ -121,20 +121,39 @@ contract GameTest is Base {
         _fund(_wallet(1), 100 * U);
         vm.prank(_wallet(1));
         vm.expectRevert(BullsTF.WrongPhase.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
     }
 
     function test_predictionBounds() public {
         _start();
         _fund(_wallet(1), 100 * U);
+        _fund(_wallet(2), 100 * U);
         uint256 max = g.MAX_PREDICTION();
-        vm.startPrank(_wallet(1));
+        // A zero seal needs a last pick to reuse; none yet.
+        vm.prank(_wallet(1));
         vm.expectRevert(BullsTF.BadPrediction.selector);
-        g.buyTicket(0);                          // nothing to reuse yet
+        _tb(0);
+        // A seal hides its prediction, so a prediction above the ceiling is refused when opened.
+        vm.prank(_wallet(1));
+        (uint256 id, bytes32 secret) = _tbSealed(max + 1);
+        uint256[] memory ids = new uint256[](1);
+        uint256[] memory ps = new uint256[](1);
+        bytes32[] memory ss = new bytes32[](1);
+        ids[0] = id; ps[0] = max + 1; ss[0] = secret;
+        vm.prank(_wallet(1));
         vm.expectRevert(BullsTF.BadPrediction.selector);
-        g.buyTicket(max + 1);
-        g.buyTicket(max);
-        vm.stopPrank();
+        g.reveal(ids, ps, ss);
+        // A pick of zero reads as no pick, so the scan could not find it and the draw could not
+        // settle: it is refused when opened.
+        _fund(_wallet(3), 100 * U);
+        vm.prank(_wallet(3));
+        (ids[0], ss[0]) = _tbSealed(0);
+        ps[0] = 0;
+        vm.prank(_wallet(3));
+        vm.expectRevert(BullsTF.BadPrediction.selector);
+        g.reveal(ids, ps, ss);
+        vm.prank(_wallet(2));
+        _tb(max);
     }
 
     function test_aStandingPredictionIsReusedByZero() public {
@@ -143,7 +162,7 @@ contract GameTest is Base {
         _fill(99, 100);
         _settleAt(P0);
         uint256 id = _buy(1, 0);
-        (, , , , uint64 bucket, ) = g.tickets(id);
+        uint256 bucket = g.pickOf(id);
         assertEq(bucket, 312_345);
     }
 
@@ -153,7 +172,7 @@ contract GameTest is Base {
         _fund(_wallet(1), 100 * U);
         vm.prank(_wallet(1));
         vm.expectRevert(BullsTF.WalletLimit.selector);
-        g.buyTicket(300_001);
+        _tb(300_001);
     }
 
     function test_aFullFieldRefusesTheNextTicket() public {
@@ -165,7 +184,7 @@ contract GameTest is Base {
         _fund(_wallet(500), 100 * U);
         vm.prank(_wallet(500));
         vm.expectRevert(BullsTF.FieldFull.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
     }
 
     function test_twentyPercentIsEscrowedAndTheRestIsPot() public {
@@ -194,7 +213,7 @@ contract GameTest is Base {
         _fund(_wallet(1), 0);
         vm.prank(_wallet(1));
         vm.expectRevert(BullsTF.InsufficientBalance.selector);
-        g.buyTicketWithWinnings(300_000);
+        _tbw(300_000);
     }
 
     function test_aWinnerBuysTheNextTicketFromWinnings() public {
@@ -205,12 +224,12 @@ contract GameTest is Base {
         uint256[] memory ids = new uint256[](1);
         ids[0] = id;
         g.settleTickets(ids);
-        (, , , , , , , uint256 credit) = g.players(_wallet(1));
+        (, , , , , , , , uint256 credit) = g.players(_wallet(1));
         assertGt(credit, 10 * U);
         uint256 before = usdc.balanceOf(_wallet(1));
         vm.prank(_wallet(1));
-        g.buyTicketWithWinnings(0);
-        (, , , , , , , uint256 after_) = g.players(_wallet(1));
+        _tbw(0);
+        (, , , , , , , , uint256 after_) = g.players(_wallet(1));
         assertEq(after_, credit - 10 * U);
         assertEq(usdc.balanceOf(_wallet(1)), before, "no transfer");
         _assertBooks();
@@ -305,7 +324,7 @@ contract GameTest is Base {
         }
         assertEq(g.prizesOwed(), 0);
         for (uint256 i; i < 100; i++) {
-            (, , , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) { vm.prank(_wallet(i)); g.claimPrize(); }
         }
         assertEq(g.totalUnclaimed(), 0);
@@ -318,94 +337,21 @@ contract GameTest is Base {
         _assertBooks();
     }
 
-    // ── Late-entry price ──────────────────────────────────────────────────────
-    // Off in the shipped settings; these tests deploy with one (Base._withLatePrice).
-
-    /// @dev Draws 1..20 with wallets 0..99 every draw, wallets 1000..1009 for the first ten, and
-    ///      wallet 2000 for the first eleven.
-    function _toDraw21() internal {
-        _start();
-        for (uint256 d = 1; d <= 20; d++) {
-            _fill(100, 0);
-            if (d <= 10) _fill(10, 1000);
-            if (d <= 11) _buy(2000, 300_000);
-            _settleAt(P0);
-        }
-        assertEq(g.currentDraw(), 21);
-    }
-
-    function test_theLatePriceAppliesFromDraw21ToWalletsWithTenOrFewerDraws() public {
-        g = _deploy(_withLatePrice(_params()));
-        _toDraw21();
-        assertEq(g.quoteTicket(_wallet(9999)), 22_500_000, "fresh wallet");
-        assertEq(g.quoteTicket(_wallet(1000)), 22_500_000, "ten draws played");
-        assertEq(g.quoteTicket(_wallet(2000)), 10 * U, "eleven draws played");
-        assertEq(g.quoteTicket(_wallet(0)), 10 * U, "every draw played");
-        uint256 id = _buy(9999, 300_000);
-        (, , , , , uint64 paid) = g.tickets(id);
-        assertEq(paid, 22_500_000);
-    }
-
-    /// @dev Both late-price lines exactly on a draw: ten draws, late from 50% (draw 5), for
-    ///      wallets that have played fewer than 30% of the draws (fewer than three).
-    function test_theLatePriceLinesAreExactWhereTheyFallOnADraw() public {
-        BullsSettings.Params memory p = _withLatePrice(_params());
-        p.totalDraws = 10;
-        p.e.lateFromPct = 50;
-        p.e.lateBelowBps = 3_000;
-        p.l = BullsTF.FreeRules({freeMax: 0, freeFrom: 0, freeStep: 0});   // no gate in ten draws
-        g = _deploy(p);
-        _start();
-        for (uint256 d = 1; d <= 4; d++) {
-            _fill(100, 0);
-            if (d <= 3) _buy(500, 300_000);      // wallet 500: three draws played
-            if (d <= 2) _buy(600, 300_000);      // wallet 600: two
-            _settleAt(P0);
-        }
-        assertEq(g.currentDraw(), 5);
-        assertEq(g.quoteTicket(_wallet(9999)), 22_500_000, "late from draw 5 exactly");
-        assertEq(g.quoteTicket(_wallet(600)), 22_500_000, "two played: under 30%");
-        assertEq(g.quoteTicket(_wallet(500)), 10 * U, "three played: 30% exactly is not under it");
-    }
-
-    function test_theLatePriceIsOffBeforeDraw21() public {
-        g = _deploy(_withLatePrice(_params()));
-        _start();
-        for (uint256 d = 1; d <= 19; d++) _draw(100, 0);
-        assertEq(g.currentDraw(), 20);
-        assertEq(g.quoteTicket(_wallet(9999)), 10 * U);
-    }
+    // ── Draws played ──────────────────────────────────────────────────────────
 
     function test_aCancelledDrawIsNotADrawPlayed() public {
         _start();
         // Wallet 7 buys into a draw that is cancelled; the draw reruns and it buys again.
         _buy(7, 300_000);
         _cancelOpen();
-        (, , uint32 played, uint32 tix, , , , ) = g.players(_wallet(7));
+        (, , uint32 played, uint32 tix, , , , , ) = g.players(_wallet(7));
         assertEq(played, 1, "counted at the buy, corrected at the next");
         _buy(7, 300_000);
-        (, , played, tix, , , , ) = g.players(_wallet(7));
+        (, , played, tix, , , , , ) = g.players(_wallet(7));
         assertEq(played, 1);
         assertEq(tix, 1);
     }
 
-    function test_theQuoteMatchesTheChargeAfterARefundedDraw() public {
-        g = _deploy(_withLatePrice(_params()));
-        _toDraw21();
-        // Wallet 2000 has 11 played, wallet 1000 has 10. Both buy into draw 21, which is
-        // cancelled. Neither the quote nor the charge counts the cancelled draw as played.
-        _buy(2000, 300_000);
-        _buy(1000, 300_000);
-        _cancelOpen();
-        assertEq(g.quoteTicket(_wallet(2000)), 10 * U);
-        assertEq(g.quoteTicket(_wallet(1000)), 22_500_000, "the cancelled draw did not lift it to 11");
-        uint256 id = _buy(2000, 300_000);
-        (, , , , , uint64 paid) = g.tickets(id);
-        assertEq(paid, 10 * U);
-        id = _buy(1000, 300_000);
-        (, , , , , paid) = g.tickets(id);
-        assertEq(paid, 22_500_000);
-    }
 
     // ── Cancelled draws ───────────────────────────────────────────────────────
 
@@ -436,19 +382,6 @@ contract GameTest is Base {
         _assertBooks();
     }
 
-    function test_aCancelledDrawRefundsTheLatePriceInFull() public {
-        g = _deploy(_withLatePrice(_params()));
-        _toDraw21();
-        uint256 id = _buy(9999, 300_000);
-        _cancelOpen();
-        uint256[] memory ids = new uint256[](1);
-        ids[0] = id;
-        g.settleTickets(ids);
-        vm.prank(_wallet(9999));
-        g.claimPrize();
-        assertEq(usdc.balanceOf(_wallet(9999)), 22_500_000);
-        _assertBooks();
-    }
 
     function test_aCancelDoesNotMoveTheStallClock() public {
         _start();
@@ -478,7 +411,7 @@ contract GameTest is Base {
         ids[1] = id;
         vm.prank(makeAddr("stranger"));
         g.settleTickets(ids);
-        (, , , , , , , uint256 credit) = g.players(_wallet(1));
+        (, , , , , , , , uint256 credit) = g.players(_wallet(1));
         assertEq(credit, 144_000_000, "credited once");
         assertEq(g.totalUnclaimed(), 144_000_000);
         vm.prank(makeAddr("stranger"));
@@ -492,7 +425,7 @@ contract GameTest is Base {
         uint256[] memory ids = new uint256[](1);
         ids[0] = id;
         g.settleTickets(ids);
-        (, , , bool settled, , ) = g.tickets(id);
+        (, , bool settled, ) = g.tickets(id);
         assertFalse(settled);
         vm.expectRevert(BullsTF.DrawNotResolved.selector);
         g.tierOf(id);
@@ -594,22 +527,6 @@ contract GameTest is Base {
         g.settleDraw(first);
     }
 
-    function test_theQuoteForASecondTicketInTheSameDrawIsWhatItCharges() public {
-        BullsSettings.Params memory p = _withLatePrice(_params());
-        p.maxPerWallet = 2;
-        g = _deploy(p);
-        _toDraw21();
-        // Wallet 1000 has 10 draws played: late. It buys one; its quote for a second ticket in
-        // the same draw must still be the late price, and so must the charge.
-        _buy(1000, 300_000);
-        assertEq(g.quoteTicket(_wallet(1000)), 22_500_000);
-        uint256 id = _buy(1000, 300_001);
-        (, , , , , uint64 paid) = g.tickets(id);
-        assertEq(paid, 22_500_000);
-        // Wallet 2000 has 11: the ticket price, first and second.
-        _buy(2000, 300_000);
-        assertEq(g.quoteTicket(_wallet(2000)), 10 * U);
-    }
 
     function test_creditExactlyEqualToTheTicketBuysIt() public {
         _start();
@@ -617,8 +534,8 @@ contract GameTest is Base {
         _cancelOpen();
         _settleIds(1, 1);
         vm.prank(_wallet(1));
-        g.buyTicketWithWinnings(0);
-        (, , , , , , , uint256 credit) = g.players(_wallet(1));
+        _tbw(0);
+        (, , , , , , , , uint256 credit) = g.players(_wallet(1));
         assertEq(credit, 0);
         _assertBooks();
     }
@@ -660,7 +577,7 @@ contract GameTest is Base {
         _fund(_wallet(0), 100 * U);
         vm.prank(_wallet(0));
         vm.expectRevert(BullsTF.WalletLimit.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
         _settleAt(P0);
         (, BullsTF.Status st, , uint256 n, , uint256[3] memory ph) = g.epochInfo(1);
         assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED));
@@ -694,7 +611,7 @@ contract GameTest is Base {
         _fund(_wallet(500), 100 * U);
         vm.prank(_wallet(500));
         vm.expectRevert(BullsTF.WrongPhase.selector);
-        g.buyTicket(1);
+        _tb(1);
         vm.warp(vm.getBlockTimestamp() + 30 days);
         vm.expectRevert(BullsTF.WrongPhase.selector);
         g.closeStalledGame();
@@ -725,10 +642,10 @@ contract GameTest is Base {
         _fund(_wallet(0), 100 * U);
         vm.prank(_wallet(0));
         vm.expectRevert(BullsTF.WrongPhase.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
         vm.prank(_wallet(0));
         vm.expectRevert(BullsTF.WrongPhase.selector);
-        g.buyTicketWithWinnings(300_000);
+        _tbw(300_000);
         vm.expectRevert(BullsTF.WrongPhase.selector);
         g.settleDraw(0);
         vm.expectRevert(BullsTF.WrongPhase.selector);

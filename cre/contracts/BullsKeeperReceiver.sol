@@ -14,7 +14,8 @@ import {BullsTF} from "../../src/BullsTF.sol";
  *         THREE JOBS, all of which BullsTF already leaves open to any address:
  *
  *         SETTLE.   Settles the open draw on a feed round the workflow names, once its slot has
- *                   passed (round 0 for a draw below the minimum field, which is refunded).
+ *                   passed (round 0 for a draw below the minimum field, or a played draw in which
+ *                   no ticket was opened: both are refunded).
  *         CONTINUE. Carries on a settlement walk that did not finish in one call.
  *         CREDIT.   Credits the winning tickets and the refunds of finished draws, in ticket
  *                   order, a scan of CREDIT_SCAN tickets at a time. Losing tickets are passed
@@ -207,7 +208,8 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
     /// @return action  What to send; NONE if there is nothing to do.
     /// @return slot    For SETTLE, the open draw's slot: the round to name is the first at or after it.
     /// @return needsRound For SETTLE, whether a round is needed (false for a draw below the
-    ///         minimum field, which is refunded and takes round 0).
+    ///         minimum field, or one in which no ticket was opened: both are refunded and take
+    ///         round 0).
     /// @return game    The game, whatever the action. Returned so a workflow learns it in this
     ///         one read rather than spending reads of its own (CRE allows 15 a run).
     /// @return feed    The game's price feed, for the same reason.
@@ -221,13 +223,20 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
         BullsTF.Phase ph = GAME.phase();
         if (ph == BullsTF.Phase.SETTLING) return (Action.CONTINUE, 0, false, game, feed);
         if (ph == BullsTF.Phase.OPEN) {
-            uint256 n;
+            uint256 all;
             uint256 epoch = GAME.currentEpoch();
-            (, , slot, n, , ) = GAME.epochInfo(epoch);
+            (, , slot, all, , ) = GAME.epochInfo(epoch);
             // Free tickets do not count towards the minimum field: under it, the draw is refunded
             // and needs no round.
-            n -= GAME.freeTicketsIn(epoch);
-            if (block.timestamp >= slot) return (Action.SETTLE, slot, n >= GAME.MIN_FIELD(), game, feed);
+            uint256 n = all - GAME.freeTicketsIn(epoch);
+            bool played = n >= GAME.MIN_FIELD();
+            // A played draw with tickets still sealed waits for them to be opened, or for the
+            // opening wait to run: the game refuses a settlement before then, so none is reported.
+            bool waiting = played && GAME.revealedIn(epoch) < all
+                && block.timestamp < slot + GAME.REVEAL_GRACE();
+            if (block.timestamp >= slot && !waiting) {
+                return (Action.SETTLE, slot, played && GAME.revealedIn(epoch) > 0, game, feed);
+            }
         }
         if ((ph == BullsTF.Phase.OPEN || ph == BullsTF.Phase.ENDED) && creditDue()) {
             return (Action.CREDIT, 0, false, game, feed);
@@ -250,7 +259,7 @@ contract BullsKeeperReceiver is IReceiver, IERC165, Ownable2Step {
         end = creditCursor;
         for (uint256 i; i < CREDIT_SCAN; i++) {
             if (i > 0 && gasleft() < SCAN_GAS_FLOOR + n * CREDIT_GAS_EACH) break;
-            (address owner_, uint32 epoch, , bool settled, , uint64 paid) = GAME.tickets(end);
+            (address owner_, uint32 epoch, bool settled, uint64 paid) = GAME.tickets(end);
             if (owner_ == address(0)) break;
             (, BullsTF.Status st, , , , ) = GAME.epochInfo(epoch);
             if (st != BullsTF.Status.RESOLVED && st != BullsTF.Status.REFUNDED) break;

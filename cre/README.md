@@ -62,6 +62,12 @@ makes calls any address could make.
   rather than reporting the job done.
 - **Reads use the latest block.** Finalized blocks on Base trail the latest by several minutes, so
   `nextAction` read there would name jobs already done.
+- **It does not open sealed picks.** Since 0.5.0 a pick is sealed when it is bought and has to be
+  opened with `reveal` once picks close, using the drand key for the round it was locked to. The
+  workflow and the receiver do not do this; `script/opener/open.mjs` does, and runs alongside the
+  workflow. Without it, a draw waits an hour as shipped (20 minutes on the fast test season) past
+  its slot and is then cancelled if no buyer opened a ticket, or runs on the tickets that were
+  opened, the rest losing (KNOWN_ISSUES 23 and 26).
 
 ## Files
 
@@ -133,8 +139,12 @@ every two hours, so the script deploys its own mintable token.
 
 `play()` tops up to `TICKETS` (default 34) and does nothing once picks have closed, so it is safe
 to run on a timer. Add `--slow` when the signer is an EIP-7702 smart account (OPERATIONS.md,
-"Deploy"). SEPOLIA_TESTS.md records a whole season run this way. To play it yourself, open `play/index.html`, choose Play on Base Sepolia, and
-paste the game's address and the test token's (`TEST_USDC`). Picks are open from a draw's settlement until an hour before the next slot.
+"Deploy"). SEPOLIA_TESTS.md records a whole season run this way. `play()` buys
+sealed and opens its own tickets at once, the free tickets that come with its buys included, so
+the season does not need a keeper to open picks.
+`play/index.html` has not been updated for sealed picks yet (README.md), so it cannot buy on a
+0.5.0 game; `script/opener/lock.mjs` makes a seal and lock for a buy by hand. Picks are open from
+a draw's settlement until an hour before the next slot.
 
 The ETH/USD feed on Base Sepolia updates when it chooses to, not on a clock. The game settles on
 the first round at or after a slot, so a feed that updates rarely makes a 3-hour draw settle

@@ -1,0 +1,13 @@
+{
+  "name": "bulls-tf-opener",
+  "private": true,
+  "type": "module",
+  "description": "Seals a pick with a drand time lock, and opens a draw's sealed picks once picks close.",
+  "dependencies": {
+    "ethers": "6.17.0",
+    "tlock-js": "0.9.0"
+  },
+  "overrides": {
+    "ws": "8.23.0"
+  }
+}

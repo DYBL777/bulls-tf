@@ -5,7 +5,7 @@ transaction here can be opened on [sepolia.basescan.org](https://sepolia.basesca
 contract pages list all of them, including each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 10 and 12 to 16 used Circle's test USDC, and season 11 a separate test token (tUSDC). Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 10 and 12 to 16 used Circle's test USDC, and seasons 11, 17 and 18 a separate test token (tUSDC) that anyone may mint. Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -850,3 +850,96 @@ Every figure below was read from the contract on 6 December 2026, on the same te
 - **Each draw's total followed the crowd**, from $1.73 in a 42-ticket draw to $21.99 in a 220-ticket one. That comes from how BullsTF calls SeasonArc, not from SeasonArc: the game hands it the last draw's payment scaled by this draw's field against the last one, so a quiet draw after a busy one is sized from a smaller figure, and the next busy draw from a bigger one.
 - **Money in and out.** 1,492 paid tickets took $149.20: $119.36 to players (80%) and $29.84 to the treasury. The closing draw paid out the whole pot, and `prizePot()` read 0 afterwards. `solvency()` returned held $149.20, owed $149.20, true.
 - One run with a scripted crowd, and an extreme one: draw-to-draw swings of up to 5.5 times.
+
+## Season 17: 0.5.0 with sealed picks, 11 December 2026
+
+The first season of 0.5.0, where every pick is sealed when it is bought and opened after picks close. Built from the 0.5.0 source in this repository; the only difference from the code as released is the winner-share ceiling, which read a tenth in this build and reads a quarter since (season 18). It links the same SeasonArc copy ([`0xDaD8...4Cb1`](https://sepolia.basescan.org/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1)).
+
+| Game | Receiver (not used) | Test token | Draws | Ticket |
+|---|---|---|---|---|
+| [`0xceBc...7aF0`](https://sepolia.basescan.org/address/0xceBc437Cb101772D472A228C55C70D9C28c87aF0) ([deploy](https://sepolia.basescan.org/tx/0x229ed82ab080659f7fe6dc7a0c77662b56ab6aea2db3b53b79d8f80fdc024bf2), 5,249,735 gas) | [`0xed43...5249`](https://sepolia.basescan.org/address/0xed43Ab71F4838Bbb6366683c37a188959c175249) | tUSDC ([`0x0966...A7cC`](https://sepolia.basescan.org/address/0x0966A4500b5379253874B84CE1310e10089EA7cC)) | 24 | $0.10 |
+
+Draws 30 minutes apart, picks closing 5 minutes before a draw, a 10-minute opening wait, the smallest field 34, a 50% opening, a 20% treasury share, a 10% reseed and a tenth of the paid tickets winning (1%, 3% and 6%). Up to 200 tickets a wallet, and a free ticket with each paid buy from a wallet's fourth draw played (`FREE_FROM` 3, `FREE_MAX` 20, `FREE_STEP` 0). A crowd wallet topped each draw up to 34 paid tickets plus 4 more a draw, each a random prediction within 40 cents of the latest feed price, sealed with a real drand time lock by `script/opener/lock.mjs`. Once picks closed, a keeper wallet opened every sealed ticket from its lock with `script/opener/open.mjs`; on every third draw the crowd opened its own tickets first. The keeper then settled each draw and credited the winners with `script/Settle.s.sol`; the CRE workflow was not used. 16 paid tickets came from other wallets, bought on the play page.
+
+Five draws ran a test:
+
+- **Draw 11, the opening button.** The keeper was paused, and the play page's "Open everyone's sealed tickets" button opened all 97 tickets from their locks in the browser.
+- **Draw 12, few opened.** Only 4 of 98 tickets were opened. The draw waited the full opening wait, then settled on the 4: the tier lines are drawn on the paid field, so 4 of its 7 winner places filled ([1, 2, 1] of [1, 2, 4]) and the bottom tier's unfilled money went back to the pot.
+- **Draw 14, nothing opened.** Refunded, and run again under the same number.
+- **Draw 16, a small field.** 20 paid tickets, under the 34 minimum. Refunded, and run again.
+- **Draw 24, the last, few opened.** Only 4 of 146 tickets were opened, so the short tiers' money was shared over every paid ticket of the season (below).
+
+Every figure below was read from the contract on 12 December 2026. Feeding each draw's paid tickets and the number opened to the Python model in `sim/bulls.py` gave the same prize per winner as the contract in every tier of all 26 draws, refunded ones included, and the same sweep rate, rounding left to the beneficiary and treasury total, to the unit.
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Opened | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|---|
+| 1 | 09:11 | $1,441.21 | 35 | 0 | 35 | $1.26 | $0.036 |
+| 2 | 09:41 | $1,446.20 | 41 | 0 | 41 | $1.57 | $0.038 |
+| 3 | 10:11 | $1,458.67 | 42 | 0 | 42 | $1.71 | $0.041 |
+| 4 | 10:41 | $1,456.09 | 46 | 20 | 66 | $1.99 | $0.043 |
+| 5 | 11:11 | $1,461.02 | 50 | 20 | 70 | $2.29 | $0.046 |
+| 6 | 11:41 | $1,457.73 | 56 | 20 | 76 | $2.72 | $0.049 |
+| 7 | 12:11 | $1,454.91 | 58 | 20 | 78 | $2.99 | $0.052 |
+| 8 | 12:41 | $1,448.28 | 65 | 20 | 85 | $3.55 | $0.055 |
+| 9 | 13:11 | $1,452.83 | 66 | 20 | 86 | $3.81 | $0.058 |
+| 10 | 13:41 | $1,445.74 | 70 | 20 | 90 | $4.28 | $0.061 |
+| 11 | 14:11 | $1,440.82 | 76 | 21 | 97 | $4.90 | $0.065 |
+| 12 | 14:41 | $1,419.64 | 78 | 20 | 4 | $4.34 | $0.056 |
+| 13 | 15:11 | $1,421.49 | 83 | 22 | 105 | $5.96 | $0.072 |
+| 14, refunded | 15:41 | - | 87 | 21 | 0 | refunded | - |
+| 14 | 16:11 | $1,438.84 | 86 | 20 | 106 | $6.51 | $0.076 |
+| 15 | 16:41 | $1,437.96 | 90 | 20 | 110 | $7.17 | $0.080 |
+| 16, refunded | 17:11 | - | 20 | 20 | 0 | refunded | - |
+| 16 | 17:41 | $1,439.68 | 94 | 20 | 114 | $7.86 | $0.084 |
+| 17 | 18:11 | $1,442.53 | 98 | 20 | 118 | $8.59 | $0.088 |
+| 18 | 18:41 | $1,444.70 | 102 | 20 | 122 | $9.34 | $0.092 |
+| 19 | 19:11 | $1,444.98 | 106 | 20 | 126 | $10.12 | $0.095 |
+| 20 | 19:41 | $1,440.67 | 111 | 21 | 132 | $11.00 | $0.099 |
+| 21 | 20:11 | $1,435.82 | 114 | 20 | 134 | $11.70 | $0.103 |
+| 22 | 20:41 | $1,438.41 | 118 | 20 | 138 | $12.47 | $0.106 |
+| 23 | 21:11 | $1,445.10 | 66 | 20 | 86 | $8.29 | $0.126 |
+| 24, last | 21:41 | $1,443.69 | 126 | 20 | 4 | $15.75 | $0.125 |
+
+- **The prize per paid ticket rose from $0.036 in draw 1 to $0.125 in the last**, with two dips: draw 12, where only 4 tickets were opened and the bottom tier's money went back to the pot, and the last draw, just under draw 23's $0.126. The last draw's figure includes the sweep, paid to every ticket of the season.
+- **The last draw's sweep.** With 126 paid tickets, 12 places were to win (1, 4 and 7). The 4 opened tickets filled the top place ($6.30) and 3 of the 4 middle places ($1.40 each). The 8 empty places held $5.248473, shared over the season's 1,877 paid tickets in draws that ran: $0.002796 a ticket ($5.248092), with $0.000381 of rounding to the beneficiary. The crowd wallet's `claimSweep` took $5.203356, exactly 1,861 tickets at that rate ([transaction](https://sepolia.basescan.org/tx/0xdf400683667dbd6abd0a6a65ed4adeac759b93321a5406a427150e4a68330d7b)).
+- **Money in and out.** 1,877 paid tickets in draws that ran took $187.70: $150.16 to players (80%), the sweep included, and $37.54 to the treasury. The 107 paid tickets of the two refunded draws were refunded in full. After the last draw `prizePot()` read 0, and `solvency()` returned held $193.196644, owed $193.196644, true.
+- **Gas.** A sealed buy cost about 192,000 gas a ticket, and opening about 24,000 a ticket (126 tickets in one 3,076,058-gas batch).
+
+### Snags met, for anyone repeating this
+
+- The ETH / USD feed sometimes published its first round after a draw's time up to about 15 minutes late, so those draws settled late. A draw can only settle on that round.
+- The opener first stopped on the public node's limit of 25 requests a second (draws 1 and 3). It now spaces its requests and retries a refused one, and ran without a stop after that change.
+- The play page first offered "Open my sealed tickets" before picks closed, which would show a pick to everyone; a buyer opened one that way in draw 8. The button now shows only after picks close.
+- In draw 23 the late settle of draw 22 left the crowd 3 minutes to buy, and it bought 66 of the 122 tickets it meant to. The draw ran normally.
+
+## Season 18: a quarter of the tickets winning, and a stalled game closed, 12 December 2026
+
+The same 0.5.0 source as released, set so a quarter of the paid tickets win, to run that setting on chain and then close the game as stalled. Its deployed code matches season 17's apart from the winner-share ceiling and the settings fixed at deployment, and it links the same SeasonArc copy.
+
+| Game | Receiver (not used) | Test token | Draws | Ticket |
+|---|---|---|---|---|
+| [`0x59bd...D7eC`](https://sepolia.basescan.org/address/0x59bd22450336b807f0086a7500583C10247Ed7eC) ([deploy](https://sepolia.basescan.org/tx/0x7e9f573db4315b7dc657e2047e5d99fb672f5fae610e2677c48474ed03fcc45c), 5,249,735 gas) | [`0xF16a...6402`](https://sepolia.basescan.org/address/0xF16a6b08a8f101E3993F3D81A1b0d81F7e506402) | tUSDC ([`0x0966...A7cC`](https://sepolia.basescan.org/address/0x0966A4500b5379253874B84CE1310e10089EA7cC)) | 8 | $0.10 |
+
+Settings as in season 17, except: 8 draws; the closest 1%, the next 3% and the next 21% winning (`T3_WIN_BPS` 2,100), so a quarter of the paid tickets; a stall timeout of 95 minutes, the shortest the contract accepts at a 30-minute draw interval (it must be longer than three intervals); and sales stopping 60 minutes after the last completed draw. The same crowd wallet, sealed buys, opener and keeper as season 17. The keeper settled and credited draws 1 to 6 and was then stopped, leaving draw 7 open.
+
+Every figure below was read from the contract on 12 December 2026. Feeding each draw's paid tickets to the Python model in `sim/bulls.py`, then its stall close, gave the same prize per winner as the contract in every tier of draws 1 to 6, and the same refund, sweep rate, rounding left to the beneficiary and treasury total, to the unit.
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Winners (top, middle, bottom) | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|---|
+| 1 | 06:32 | $1,460.60 | 34 | 0 | 1, 1, 6 | $1.22 | $0.036 |
+| 2 | 07:02 | $1,462.79 | 38 | 0 | 1, 1, 7 | $1.66 | $0.044 |
+| 3 | 08:02 | $1,459.20 | 42 | 0 | 1, 1, 8 | $2.21 | $0.053 |
+| 4 | 08:32 | $1,460.11 | 46 | 20 | 1, 1, 9 | $2.91 | $0.063 |
+| 5 | 09:32 | $1,462.46 | 50 | 20 | 1, 1, 10 | $3.78 | $0.076 |
+| 6 | 10:02 | $1,460.50 | 54 | 20 | 1, 1, 11 | $4.82 | $0.089 |
+| 7, stalled | 11:02 | - | 58 | 20 | - | refunded | - |
+
+- **A quarter of the paid tickets won** in every draw that ran: 8 of 34 in draw 1 (1, 1 and 6) up to 13 of 54 in draw 6 (1, 1 and 11). The draw's prize money is sized the same way at any winner share; a larger share spreads the bottom tier over more tickets, so each bottom-tier winner got $0.05 to $0.11 here.
+- **The prize per paid ticket rose in every draw**, from $0.036 to $0.089, faster than in season 17 because the pot is spread over 8 draws, not 24.
+- **The stall close.** A close tried at 11:55, after 95 minutes without a completed draw, was refused (`StillSettleable`): draw 7 held 58 paid tickets, enough to run, so it had its own 95 minutes from its draw time. The crowd wallet closed the game at 12:39 ([transaction](https://sepolia.basescan.org/tx/0x53ba8fb1e1dce379316759d6b3acba6a7f2270a6654282885eac2d32b1e489fa), 155,046 gas). Draw 7's 58 paid tickets were refunded in full ($5.80), and the $4.519313 left in the pot was shared over the 264 paid tickets of draws 1 to 6: $0.017118 a ticket ($4.519152), with $0.000161 of rounding to the beneficiary. The crowd wallet, which held all 264, took the whole share with `claimSweep` ([transaction](https://sepolia.basescan.org/tx/0x30d23e60b8865c8c3be69e471e564835dc63ac45109e4903fc4b2e8257015ff2)).
+- **Money in and out.** 264 paid tickets in draws that ran took $26.40: $21.12 to players (80%), $16.60 in prizes and $4.52 in the stall share, and $5.28 to the treasury. After the close `prizePot()` read 0, and `solvency()` returned held $32.20, owed $32.20, true.
+
+### Snags met, for anyone repeating this
+
+- The feed's late rounds pushed three draws back half an hour: when a draw settled too late to leave the next one its 10-minute buying window, the next draw moved to the following slot (draws 3, 5 and 7). This is the rule doing its job, and it made the season about 1 hour 30 minutes longer than planned.
+- The CRE workflow was planned for draws 4 to 6 and not used: its CLI needed a fresh sign-in, so the keeper settled them.

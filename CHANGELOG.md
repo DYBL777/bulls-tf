@@ -3,6 +3,128 @@
 Code changes only, newest first: each entry is what was wrong and what fixed it. Changes to
 NatSpec, comments and documentation are collected in one section at the end.
 
+## 0.5.0
+
+Sealed picks. Free tickets come with the buy; pick changes and the late-entry price are gone.
+
+- **Every pick was public while picks were open.** PROBLEM: `buyTicket(prediction)` put the
+  prediction on chain at once, so a later buyer could read the field and place around it. SOLUTION:
+  `buyTicket(epoch, sealedPicks, locked, freeSeal, freeLocked)` stores keccak256(abi.encode(buyer,
+  prediction, secret)) and puts `locked` (the prediction and secret encrypted to a drand round) in
+  the event, unread. `reveal` opens tickets: the buyer at any time, anyone once picks close. A
+  ticket still sealed when settlement starts stays in the field and cannot win. A zero seal buys in
+  the open on the wallet's last opened paid pick.
+- **A buy that landed late was taken into the next draw.** PROBLEM: a buy carried no draw, so one
+  mined after its draw had settled or been refunded went into the next draw, playing a prediction
+  made for the earlier slot under a lock already open, readable by anyone while that draw sold.
+  SOLUTION: the buy names its epoch and reverts `PicksClosed` unless it is the open one.
+- **A buy's lock had no size limit.** PROBLEM: `locked` went into the event at any length, and the
+  opener reads every lock of a draw. SOLUTION: `locked` and `freeLocked` over `MAX_LOCK_BYTES`
+  (1,024; a lock from `lock.mjs` is 641) revert `LockTooLong`.
+- **A draw could be settled part-way through the opening.** PROBLEM: once the slot passed, anyone
+  could settle while the keeper was still opening tickets, and every ticket not yet opened lost.
+  SOLUTION: until every ticket is open, settlement waits `REVEAL_GRACE` past the slot, a new deploy
+  setting (one hour as shipped). A draw with no opened ticket is cancelled
+  and refunded.
+- **A tier could be owed to tickets nobody opened.** PROBLEM: winner counts come from the paid field,
+  sealed tickets included. SOLUTION: a tier that fills short pays the winners found; what it did not
+  pay goes back to the pot, and `DrawResolved` reports the winners found.
+- **In the last draw, short tiers went to the beneficiary.** PROBLEM: with no later draw, the unpaid
+  share of a short tier was left in the pot and swept to the beneficiary; scaling it up to the
+  winners found instead would hand the closing pot to one opened ticket whenever the opener failed.
+  SOLUTION: it is swept over every paid ticket of the season, the stall close's per-ticket claim
+  (`claimSweep`); the winners found keep their tier's prize, and only rounding is left.
+- **A free-ticket cap that could no longer bind.** PROBLEM: `freeTicketsFor` capped a wallet's free
+  tickets at its paid tickets held in the draw, but a buy brings at most one free ticket, so the cap
+  changed no ticket and only understated what the view reported. SOLUTION: the line is removed; a
+  wallet still holds no more free tickets in a draw than paid ones.
+- **A long opening wait could cost the season a slot every draw.** PROBLEM: the constructor only
+  held the wait under the draw interval, so a wait that did not leave the cutoff and a buying
+  window inside the interval let one sealed ticket a draw push every next draw a whole interval
+  later. SOLUTION: the wait, the cutoff and the window together must fit inside the interval.
+- **Tickets were filed into price buckets at the buy.** PROBLEM: a sealed pick has no price until it
+  is opened, and the stored positions needed the departure cap and its search. SOLUTION: tickets
+  are filed when opened; each tier line records its bucket and the highest ticket id inside the
+  line, found by a scan of the draw's ticket ids (four work units for every eight tickets). Ties go by
+  ticket id, which is buying order. `ScanIncomplete` guards the scan. `MAX_DEPARTURES`,
+  `VACATED_PER_UNIT` and `DeparturesFull` are removed.
+- **Free tickets needed a second transaction.** PROBLEM: a qualified wallet had to call
+  `claimFreeTickets` after buying. SOLUTION: the free ticket comes in the same call as the paid
+  one, sealed with `freeSeal` or on the paid ticket's seal, and ranks right after it. A buy that
+  fills the field brings none. `claimFreeTickets`, `FreeNotAllowed` and `FreeTicketsClaimed` are
+  removed.
+- **Pick changes are removed.** PROBLEM: a changed pick needed its own place in the tie order and a
+  cap on departures, and a sealed pick already hides it until picks close. SOLUTION: `changePick`,
+  `PickChanged` and `PickNotChangeable` are removed; a pick cannot be changed once bought.
+- **Winner counts rounded up.** PROBLEM: one extra ticket past a whole hundred added a tier-one
+  winner and roughly halved each tier-one prize. SOLUTION: each tier's share is rounded down, with
+  at least one winner in each tier.
+- **The late-entry price was a setting the shipped games left off.** PROBLEM: it kept three
+  immutables and their constructor checks for a rule no deployment used. SOLUTION: removed;
+  `quoteTicket` returns the ticket price.
+- **Nothing opened sealed picks but their buyers.** PROBLEM: the keeper script and the CRE
+  workflow settle and credit but do not open, so a draw whose buyers left their tickets sealed waited
+  the grace and was cancelled. SOLUTION: `script/opener` makes a buy's seal and drand lock
+  (`lock.mjs`) and opens a draw's sealed tickets once picks close (`open.mjs`), in batches of 100,
+  leaving out any lock that does not match its seal so one bad ticket cannot revert a batch.
+- **The opener could not read a draw through Base Sepolia's public node.** PROBLEM: it read events
+  in 9,000-block ranges from a block given by hand, and that node refuses more than 200, so it
+  stopped before opening anything. SOLUTION: `script/opener/logs.mjs` reads in windows the node
+  accepts, halving a refused one from 2,000 blocks and retrying a request turned away for its rate,
+  and the opener starts from the draw's `EpochOpened` block.
+- **Winners could be at most a tenth of the field.** PROBLEM: the constructor refused tier
+  shares adding to more than a tenth, so a deployment could not choose more winners with smaller
+  prizes. SOLUTION: the ceiling is a quarter; the shipped settings stay at a tenth. Tested at
+  exactly a quarter and one step over, a draw of 400 tickets with a quarter winning, and settlement
+  gas at the field cap with a quarter winning (KNOWN_ISSUES 28).
+- **The play page could not buy on 0.5.0.** PROBLEM: it bought with a public pick, and changed
+  picks and claimed free tickets through calls 0.5.0 removed. SOLUTION: its Base Sepolia side seals
+  the pick in the browser (a fresh random secret, and a drand lock made with tlock-js bundled into
+  the page), buys naming the epoch, and reads opened picks from `PicksRevealed`. Once picks close, while
+  tickets are still sealed, it offers to open the player's own tickets and everyone's, decrypting
+  each lock as the opener does, so any player can stand in for the keeper. Its practice season
+  still plays the 0.4.2 rules.
+- **The opener sent nothing until every lock was decrypted, and opened draws due a refund.**
+  PROBLEM: on a short pace minutes of the opening window passed before the first ticket was open,
+  and a draw under the minimum field had its picks opened and published for nothing. SOLUTION: each
+  batch of 100 is sent as soon as it is full, and a draw under the minimum field is left alone.
+  `lock.mjs` takes its margin past the close as an argument (KNOWN_ISSUES 9), and the opener moves
+  to ethers 6.17.0 with `ws` 8.23.0.
+- **The opener stopped when a public node turned it away for its request rate.** PROBLEM: on Base
+  Sepolia's own node (25 requests a second) the check of each ticket's pick ran past the limit and
+  the script stopped with an error before opening anything; found on the first 0.5.0 season on
+  Base Sepolia. SOLUTION: the opener's provider sends one request at a time, spaced apart, sends a
+  request turned away for its rate again after a pause, and reads the network once.
+- **The receiver asked for a round a draw did not need.** PROBLEM: for a played draw with no ticket
+  opened, `nextAction` reported `needsRound`, but `settleDraw` cancels that draw without a round, so
+  a silent feed held up its refund. SOLUTION: a round is needed only when a ticket was opened, as
+  the keeper script already had it.
+- **The fast season's `play()` left free tickets sealed.** PROBLEM: it opened only the paid tickets,
+  so past the free-ticket gate each draw waited the whole grace and its free tickets could not win.
+  SOLUTION: the free ticket a buy brings is opened with it.
+- **The keeper script tried to settle while tickets were being opened.** PROBLEM:
+  `script/Settle.s.sol` sent `settleDraw` once the slot passed, which the game refuses inside the
+  grace. SOLUTION: it waits, and says until when, while a played draw has tickets still sealed.
+- **Tests.** `test/SealedPicks.t.sol` (30) covers sealing, opening, the opening wait, short tiers, a
+  buy naming a draw that is not open, the lock limit and opening lists of different lengths; the
+  invariant campaign leaves tickets sealed and opens all, some or none of them; `sim/bulls.py`
+  models unopened tickets and `test/Season.t.sol` replays a fifth season with short tiers;
+  `test/Scripts.t.sol` tests the keeper script's wait; `test/Constructor.t.sol` tests a field small
+  enough to need tier three's floor; `test/Receiver.t.sol` a draw nobody opened;
+  `test/FastSeason.t.sol` a season long enough for free tickets; `test/Game.t.sol` a pick of zero
+  refused when opened; `test/FreeGate.t.sol` a paid ticket bought in the open past the gate, its
+  free ticket sealed apart or on the paid pick; `script/opener/test.mjs` the log reader against a
+  200-block limit; `test/PickChange.t.sol` is removed with pick changes.
+- Interface: the buy calls as above; new `reveal`, `pickOf`, `revealedIn`, `REVEAL_GRACE`,
+  `PicksRevealed`, `MAX_LOCK_BYTES` and the errors `BadReveal` and `LockTooLong`; `Timings` gains
+  `revealGrace`; `Economics` loses the three late-price fields; `tickets()` drops `pos` and
+  `bucket`; `players()` adds `lastPickId` and its `lastBucket` is a uint32 (was uint64);
+  `lastFreeEpoch()` and `pickChanged()` are removed; `boundaries()` returns ticket ids;
+  `TicketBought` carries the seal and `locked`; `sweepRate` and `claimSweep` also serve the last
+  draw's short tiers. The keeper receiver reads the new `tickets()` and reports no settle during the
+  opening wait; `script/Settle.s.sol` waits with it; `cre/script/FastSeason.s.sol` buys sealed and
+  opens its own picks. The contract is 23,695 runtime bytes (22,497 before).
+
 ## 0.4.2
 
 After a separate AI review of 0.4.1 (not an outside audit). The game's source changed in one line.
@@ -101,7 +223,7 @@ rules on a copy of the contract (SEPOLIA_TESTS.md).
 - **A prediction could not be changed once bought.** PROBLEM: a player who changed their mind had to
   buy again. SOLUTION: `changePick` changes a ticket's prediction once, by its owner, before picks
   close; the ticket keeps what it paid and goes behind every ticket already at its new prediction,
-  and the place it left is skipped in ranking (KNOWN_ISSUES 26 has the gas).
+  and the place it left is skipped in ranking.
 - **The climb made the late draws the ones to buy.** PROBLEM: at a 35% opening the closing draw was
   about 7.1 times draw one at a steady crowd. SOLUTION: the shipped opening is 50%, the contract's
   highest: about 4.1 times. A crowd shrinking 5% a draw now has 8 draws sized below the one before
@@ -545,6 +667,29 @@ sized by SeasonArc (linked unedited).
 
 ## NatSpec, comments and documentation
 
+- 0.5.0: README, OPERATIONS, GAS, SECURITY, VARIANTS, `cre/README.md` and KNOWN_ISSUES (9, 11, 12,
+  14, 16, 18, 20, 21, 23, 24, 26 and 27) follow sealed picks and the other changes, and ECONOMICS.md
+  is regenerated; the demo note in `script/BullsSettings.sol` had kept figures from an older model
+  ($8.75 at 71 tickets) and now gives the current one. Notices corrected where they still described
+  removed features or one case of two: the last draw's short tiers in `_filled`, `totalTicketsSold`
+  and `sweepPool`; paid tickets in `lastFieldSize`; free tickets in `ticketCount` and `epochInfo`;
+  the zero-step rule in `freeTicketsFor`; which tickets `reveal` skips; the ticket-price bound's
+  reason; "live" and "dead" tickets. The keeper script's figures follow GAS.md; GAS.md measures buys
+  with a lock of a real lock's size; VARIANTS.md says which settings the deploy script covers. Then:
+  `maxPerWallet` counts paid tickets; reveal, not the buy, refuses a prediction over the ceiling;
+  `WalkProgress` is not emitted by scan calls; a secret must be fresh for every ticket and a client
+  sends a free seal whenever its wallet may qualify; `BadSetting` and the receiver's round-0 cases
+  described; README's status carries the version tested on Base Sepolia; KNOWN_ISSUES 9 gives the
+  lock's clock limit and the fresh-secret rule, 18 the scan's one stuck case, 26 the prizes returned
+  (about $71,000, not $80,000). Then: what the beneficiary gets from the last draw's sweep; when
+  `claimSweep` refuses; the zero-seal buy described once in the header; the opening-wait bound's
+  remainder; SECURITY lists the round-id cast and says 0.5.0 has not yet run on Base Sepolia.
+  ECONOMICS.md shows how many tickets win and who gains by the share of loyal wallets
+  (`sim/economics.py`), and README says winners number a tenth of the paid tickets rather than of
+  all tickets. Then: SEPOLIA_TESTS.md adds seasons 17 and 18, run on 0.5.0 (sealed picks, a last draw
+  swept over every paid ticket, a quarter of the paid tickets winning, a stalled game closed);
+  README and SECURITY say 0.5.0 has run on Base Sepolia; the mutation result covers all 127 mutants
+  on the final code.
 - 0.4.2: the gas-limit tests are held on the shipping settings only, so the test-settings job
   passes; the worst credit report is held to the workflow's 6 million; SECURITY.md's suite table
   adds Variants and counts the gas tests; the mutation check covers the keeper's crediting rules

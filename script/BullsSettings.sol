@@ -61,7 +61,8 @@ library BullsSettings {
             pickCutoff: 24 hours,
             minPickWindow: 24 hours,
             stallTimeout: 14 days,
-            buyHaltAfter: 7 days
+            buyHaltAfter: 7 days,
+            revealGrace: 1 hours
         });
         p.e = BullsTF.Economics({
             treasuryBps: 2_000,        // 20% of every ticket
@@ -70,15 +71,12 @@ library BullsSettings {
             t2PrizeBps: 3_200,
             t1WinBps: 100,             // winners: the closest 1%, the next 3%, the next 6%
             t2WinBps: 300,
-            t3WinBps: 600,
-            lateFromPct: 100,          // no late-entry price: one ticket price all season
-            lateBelowBps: 0,
-            lateMultBps: 10_000
+            t3WinBps: 600
         });
         p.l = BullsTF.FreeRules({
             freeMax: 20,               // free tickets in a draw, at most ...
             freeFrom: 11,              // ... for a wallet that has played 11 draws ...
-            freeStep: 0                // ... up to its usual buy and its paid tickets in that draw
+            freeStep: 0                // ... up to its usual buy
                                        // (one, at one ticket a wallet, so the 20 does not bind)
         });
     }
@@ -112,14 +110,14 @@ library BullsSettings {
      *
      *         MINIMUM FIELD 50, NOT 100. A demo with a few testers would otherwise see every draw
      *         cancelled and refunded until a stall close ends the game. The cost: winner
-     *         counts round up, and in a small field that dilutes tier three. From 50 to 422
-     *         tickets, 67 field sizes put draw one's tier-three prize under the $10 ticket, the
-     *         lowest $8.75 at 71 tickets, and in a flat season at most two draws fall under it
-     *         (ECONOMICS.md, "Demo settings"). The constructor's floor is 34 at these tier shares.
+     *         counts are whole numbers, and in a small field a tier can take more than its share.
+     *         From 50 to 1,000 tickets no field size puts draw one's tier-three prize under the
+     *         $10 ticket; the lowest is $12.32, at 70 tickets (ECONOMICS.md, "Demo settings").
+     *         The constructor's floor is 34 at these tier shares.
      *
      *         FIVE TICKETS PER WALLET, NOT ONE. Ten testers can fill a draw. A wallet may hold
      *         five predictions in one draw, so it covers more of the price range than a one-ticket
-     *         wallet; the late-entry price still counts draws per wallet, not tickets.
+     *         wallet; the free-ticket gate still counts draws played, not tickets.
      *
      *         NO SEQUENCER FEED. Chainlink lists none for Base Sepolia, so the sequencer check is
      *         off; the price feed is still read the same way.
@@ -142,9 +140,11 @@ library BullsSettings {
      *         one on mocks and settle a draw at `samplePrice`.
      *
      *         ADDRESSES ARE NOT HERE. A variant's feed, USDC and sequencer feed are taken from
-     *         Chainlink's and Circle's directories for the chain it is deployed on, and the deploy
-     *         script refuses a feed that does not report 8 decimals. Only BullsETHtf on Base and
-     *         BullsBTCtf on Arbitrum One have their addresses above.
+     *         Chainlink's and Circle's directories for the chain it is deployed on. Only BullsETHtf
+     *         on Base and BullsBTCtf on Arbitrum One have their addresses above, and only they and
+     *         the Base Sepolia demo have a path in script/Deploy.s.sol, which refuses a feed that
+     *         does not report 8 decimals; a variant needs a deploy entry of its own with the same
+     *         checks.
      */
     struct Variant {
         string name;
@@ -190,7 +190,8 @@ library BullsSettings {
                 pickCutoff: 24 hours,
                 minPickWindow: 24 hours,
                 stallTimeout: 35 days,
-                buyHaltAfter: 14 days
+                buyHaltAfter: 14 days,
+                revealGrace: 1 hours
             });
         } else if (v.pace == Pace.Hourly || v.pace == Pace.ThreeHourly) {
             bool hourly = v.pace == Pace.Hourly;
@@ -207,7 +208,8 @@ library BullsSettings {
                 pickCutoff: hourly ? 20 minutes : 30 minutes,
                 minPickWindow: hourly ? 20 minutes : 1 hours,
                 stallTimeout: 2 days,
-                buyHaltAfter: 1 days
+                buyHaltAfter: 1 days,
+                revealGrace: hourly ? 10 minutes : 20 minutes
             });
         }
     }

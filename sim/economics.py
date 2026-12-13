@@ -47,12 +47,12 @@ def _shipped():
     model = {"ticketPrice": S.ticket, "totalDraws": S.draws, "openingBps": S.opening_bps,
              "minField": S.min_field, "treasuryBps": S.treasury_bps, "reseedBps": S.reseed_bps,
              "t1PrizeBps": S.t1_prize_bps, "t2PrizeBps": S.t2_prize_bps, "t1WinBps": S.t1_win_bps,
-             "t2WinBps": S.t2_win_bps, "t3WinBps": S.t3_win_bps, "lateFromPct": S.late_from_pct,
-             "lateBelowBps": S.late_below_bps, "lateMultBps": S.late_mult_bps}
+             "t2WinBps": S.t2_win_bps, "t3WinBps": S.t3_win_bps}
     for key, value in model.items():
         assert read(shared, key) == value, f"sim/bulls.py SHIPPED.{key} differs from BullsSettings"
     return dict(interval_h=read(shared, "drawInterval") // 3_600,
                 halt_d=read(shared, "buyHaltAfter") // 86_400,
+                grace_h=read(shared, "revealGrace") // 3_600,
                 demo_min=read(demo, "minField"), demo_per_wallet=read(demo, "maxPerWallet"),
                 free_from=read(shared, "freeFrom"), free_max=read(shared, "freeMax"),
                 free_step=read(shared, "freeStep"),
@@ -61,8 +61,8 @@ def _shipped():
 
 SHIP = _shipped()
 # FREE TICKETS. A wallet holding a paid ticket in a draw, that has played FREE_FROM draws that ran
-# before it, may claim free tickets up to its usual buy. Every wallet here buys one ticket a draw,
-# so its usual buy is one and it claims one; every wallet that may claim does. A free ticket brings
+# before it, gets free tickets with its paid buy up to its usual buy. Every wallet here buys one
+# ticket a draw, so its usual buy is one and it gets one with each buy once past the gate. A free ticket brings
 # no money and is not counted for sizing or winner numbers (sim/bulls.py is unchanged by them), but
 # it is ranked, so at average skill a draw's prize money is shared over every ticket, free ones
 # included.
@@ -81,7 +81,7 @@ def mult(x):
 
 def season(fields, raid=None, s=S, free=True):
     """raid: dict(draw, wallets) of fresh one-draw wallets added at that draw. free: whether
-    wallets past the gate claim their free ticket. Each row gains "free" (free tickets in the
+    wallets past the gate get their free ticket. Each row gains "free" (free tickets in the
     draw) and "ranked" (every ticket in it)."""
     g = B.Game(s=s)
     rows = []
@@ -112,7 +112,6 @@ def flat(n):
 
 
 def settings_table():
-    late = "none: one ticket price all season" if S.late_mult_bps == B.BPS else "set"
     return "\n".join([
         "| Setting | Value |",
         "|---|---|",
@@ -132,13 +131,15 @@ def settings_table():
         f"| Tickets per wallet per draw | {SHIP['per_wallet']} |",
         f"| Free tickets | to a wallet that has played {FREE_FROM} draws, with each paid ticket "
         f"it buys, up to its usual buy (one, at one ticket a wallet) |",
-        f"| Late-entry price | {late} |",
+        "| Ticket price | one price all season, no late-entry price |",
+        f"| Picks | sealed when bought and opened once picks close; a draw waits up to "
+        f"{SHIP['grace_h']} hour{'s' if SHIP['grace_h'] != 1 else ''} past its slot for every ticket to be opened |",
     ])
 
 
 def winner_table():
     out = ["| Field | T1 | T2 | T3 | Winners |", "|---:|---:|---:|---:|---:|"]
-    for n in [100, 101, 150, 1_000, 10_000, 55_555, 111_111]:
+    for n in [100, 150, 199, 200, 1_000, 10_000, 55_555, 111_111]:
         c = B.winner_counts(S, n)
         out.append(f"| {n:,} | {c[0]:,} | {c[1]:,} | {c[2]:,} | {sum(c):,} ({sum(c) * 100 / n:.2f}%) |")
     return "\n".join(out)
@@ -187,7 +188,7 @@ def summary_table(ns):
 
 def starts(n, s=S, free=True):
     """Net of an average-skill wallet that starts at draw q and buys every draw after, by q,
-    beside a crowd of n that plays every draw. Past the gate it claims its free ticket too."""
+    beside a crowd of n that plays every draw. Past the gate it gets its free ticket too."""
     _, rows, _, _ = season(flat(n), s=s, free=free)
     value = [r["owed"] / r["ranked"] for r in rows]
     res = {}
@@ -216,6 +217,73 @@ def start_table(n):
     beat = [q for q in range(2, S.draws + 1) if res[q][2] > res[1][2]]
     return "\n".join(out), best_q, res[best_q][2], res[1][2], best_none, none[best_none][2], beat
 
+
+
+def loyal_season(fields, loyal, raid=0):
+    """A crowd in which a share `loyal` of each draw's wallets plays every draw from draw 1 and the
+    rest are casual, a fresh set each draw, so they never reach the gate. `raid` fresh wallets also
+    buy the last draw. Each row gains "free", "ranked" and "winners" (every ticket is opened)."""
+    g = B.Game(s=S)
+    rows, nxt = [], 10_000_000
+    for d, n in enumerate(fields, start=1):
+        nl = round(n * loyal)
+        free = sum(1 for w in range(nl) if g.played.get(w, 0) >= FREE_FROM)
+        for w in range(nl):
+            g.buy(w)
+        r = raid if d == S.draws else 0
+        for w in range(nxt, nxt + n - nl + r):
+            g.buy(w)
+        nxt += n - nl + r
+        row = g.settle()
+        ok = row["status"] == "resolved"
+        row["free"] = free if ok else 0
+        row["ranked"] = n + r + row["free"]
+        row["winners"] = sum(B.winner_counts(S, n + r)) if ok else 0
+        rows.append(row)
+    return rows
+
+
+def loyal_summary(fields, loyal):
+    """Share of all tickets winning in draws 12 to 30; season net of one loyal wallet (two tickets a
+    draw from draw 12) and of a casual ticket; net of 1% late money buying only the last draw."""
+    rows = loyal_season(fields, loyal)
+    value = [r["owed"] / r["ranked"] for r in rows]
+    later = rows[FREE_FROM:]
+    share = sum(r["winners"] / r["ranked"] for r in later) / len(later)
+    back = sum(v * (2 if d >= FREE_FROM else 1) for d, v in enumerate(value))
+    raid = fields[-1] // 100
+    last = loyal_season(fields, loyal, raid=raid)[-1]
+    return dict(share=share, loyal=(back - T * S.draws) / (T * S.draws),
+                casual=(sum(value) / S.draws - T) / T, raid=(last["owed"] / last["ranked"] - T) / T)
+
+
+LOYAL_SHARES = (0.0, 0.2, 0.4, 0.6)
+
+
+def grows(n):
+    return [round(n * (1 + 9 * (d - 1) / (S.draws - 1)) / 10) for d in range(1, S.draws + 1)]
+
+
+def loyal_tables(n):
+    """Two tables at a crowd of n: how many tickets win, and who gains, by loyal share."""
+    flat_, grow_ = {}, {}
+    for L in LOYAL_SHARES:
+        flat_[L] = loyal_summary(flat(n), L)
+        grow_[L] = loyal_summary(grows(n), L)
+    win = ["| Loyal share of wallets | Flat crowd | Crowd growing 10x over the season |",
+           "|---:|---:|---:|"]
+    for L in LOYAL_SHARES:
+        win.append(f"| {L * 100:.0f}% | {flat_[L]['share'] * 100:.1f}% | {grow_[L]['share'] * 100:.1f}% |")
+    net = ["| Loyal share of wallets | One loyal wallet, season | A casual ticket, season | 1% late money on draw 30 | Same, growing crowd |",
+           "|---:|---:|---:|---:|---:|"]
+    for L in LOYAL_SHARES:
+        f, g = flat_[L], grow_[L]
+        loyal_cell = "-" if L == 0 else f"{f['loyal'] * 100:+.1f}%"
+        net.append(f"| {L * 100:.0f}% | {loyal_cell} | {f['casual'] * 100:+.1f}% | {f['raid'] * 100:+.1f}% | {g['raid'] * 100:+.1f}% |")
+    # The shares do not depend on the crowd's size: checked at a small and the largest field.
+    for m in (1_000, 111_111):
+        assert abs(loyal_summary(flat(m), 0.4)["share"] - flat_[0.4]["share"]) < 0.001, "share of winners depends on size"
+    return "\n".join(win), "\n".join(net), flat_
 
 
 # The Base Sepolia demo (script/BullsSettings.sol): a lower minimum field. More tickets per
@@ -371,6 +439,7 @@ def economics_md():
     gives_at = min(gives) if gives else None
     assert gives_at is None or holds_at < gives_at, "free tickets hold at a deeper fall than one they give way at"
     raids, best_raid, best_raid_none = raid_table(10_000)
+    loyal_win, loyal_net, lf = loyal_tables(10_000)
     s35 = season(flat(10_000), s=B.Settings(**{**S.__dict__, "opening_bps": 3_500}))[1]
     shrink5 = [round(10_000 * 0.95 ** k) for k in range(S.draws)]
     shrink5_falls = sum(1 for a, b in zip(season(shrink5)[1], season(shrink5)[1][1:]) if b["amount"] < a["amount"])
@@ -395,9 +464,9 @@ def economics_md():
     return f"""# Economics
 
 Every figure on this page is generated by `sim/economics.py` from `sim/bulls.py`, a model of the
-contract's money that `test/Season.t.sol` holds to the compiled contract to the unit across four
-seasons, cancelled draws, a late crowd and a stall included. `python3 sim/economics.py
---check` fails if this page differs from what the generator writes.
+contract's money that `test/Season.t.sol` holds to the compiled contract to the unit across five
+seasons, cancelled draws, a late crowd, a stall and tickets left sealed included.
+`python3 sim/economics.py --check` fails if this page differs from what the generator writes.
 
 **Read every figure as a result under assumptions, not a promise.** The main one: every ticket is
 of average skill, so a ticket's expected prize is its draw's prize money divided by the field.
@@ -413,15 +482,22 @@ change is who is likely to win: a ticket's expected prize is its draw's prize mo
 ranked ticket, free ones included, and a wallet past the gate holds two tickets a draw for the
 price of one.
 
+Every ticket here is opened. A pick is sealed when it is bought and opened after picks close; a
+ticket still sealed when its draw settles cannot win, and a tier left short of winners that way
+returns what it did not pay to the pot, or in the last draw sweeps it over every paid ticket of
+the season.
+
 ## The settings these figures use
 
 {settings_table()}
 
 ## Winners per draw
 
-Winner counts are exact: tier one is the closest {S.t1_win_bps / 100:.0f}% of tickets rounded up, tiers
-one and two together the closest {(S.t1_win_bps + S.t2_win_bps) / 100:.0f}% rounded up, all three the closest
-{(S.t1_win_bps + S.t2_win_bps + S.t3_win_bps) / 100:.0f}% rounded up. Ties do not stretch a tier: between
+Winner counts are exact and set by the paid tickets: tier one is the closest
+{S.t1_win_bps / 100:.0f}% of tickets rounded down, tiers one and two together the closest
+{(S.t1_win_bps + S.t2_win_bps) / 100:.0f}% rounded down, all three the closest
+{(S.t1_win_bps + S.t2_win_bps + S.t3_win_bps) / 100:.0f}% rounded down, with at least one winner in each
+tier. Ties do not stretch a tier: between
 tickets at the same prediction the one bought first ranks first, and between two predictions the
 same distance either side of the price the one below ranks first.
 
@@ -480,8 +556,8 @@ prize per paid ticket did not fall when players left (test/Opening.t.sol).
 
 ## Small fields and rounding
 
-Winner counts round up, so in a field that does not divide evenly the tiers take a little more
-than {S.t1_win_bps / 100:.0f}%, {S.t2_win_bps / 100:.0f}% and {S.t3_win_bps / 100:.0f}%. In a large field that is a fraction of a winner. In a small one it is not:
+Winner counts are whole numbers, so in a field that does not divide evenly a tier takes a little
+more or less than its {S.t1_win_bps / 100:.0f}%, {S.t2_win_bps / 100:.0f}% or {S.t3_win_bps / 100:.0f}%. In a large field that is a fraction of a winner. In a small one it is not:
 at {w_n} tickets the closest {sum(w_c)} win ({w_c[0]}, {w_c[1]} and {w_c[2]}), which is {sum(w_c) * 100 / w_n:.2f}% of the
 field, and draw one's tier-three pool is shared {w_c[2]} ways where {S.t3_win_bps / 100:.0f}% of the field is {w_n * S.t3_win_bps / B.BPS:.2f}.
 
@@ -497,7 +573,7 @@ At an opening of {alt_open / 100:.0f}%, {'none' if alt_under == 0 else alt_under
 The demo on Base Sepolia keeps every money rule and changes three settings: a draw runs with
 {DEMO.min_field} tickets rather than {S.min_field}, a wallet may hold {DEMO_PER_WALLET} tickets in a draw, and there is no
 sequencer check. The lower minimum lets a small group of testers keep draws running, and takes the
-rounding above further down: from {DEMO.min_field} to {small_top:,} tickets, {f'{len(d_under)} field sizes put' if d_under else 'no field size puts'} draw
+rounding above down to smaller fields: from {DEMO.min_field} to {small_top:,} tickets, {f'{len(d_under)} field sizes put' if d_under else 'no field size puts'} draw
 one's tier-three prize under the {usd(T, False)} ticket; the lowest is {usd(d_worst[0])}, at {d_worst[1]} tickets
 ({d_worst[2][0]} / {d_worst[2][1]} / {d_worst[2][2]} winners){f', and in a flat season at any of these sizes at most {d_flat} draws are under the ticket' if d_under else ''}.
 
@@ -519,7 +595,7 @@ fixed from then on). At one ticket a wallet, that is one free ticket a draw, on 
 There is no late-entry price: every ticket costs the same all season.
 
 An average-skill wallet that starts at a given draw and buys every draw after it, beside a crowd of
-10,000 that plays every draw and claims its free tickets (every wallet that may claim one does):
+10,000 that plays every draw and gets its free tickets (every wallet that may get one does):
 
 {start_rows}
 
@@ -529,6 +605,26 @@ Starting at {beat_text}, does a little better than a whole season (the best star
 which nets {best_start * 100:+.1f}%), and every other start does worse. With no free tickets the best start would be
 draw {best_q_none}, at {best_start_none * 100:+.1f}%: the climb alone rewards skipping the early draws, and the free
 tickets take most of that away from a wallet that starts too late to qualify.
+
+### How many tickets win, and who gains, by how many wallets are loyal
+
+Winners are counted on paid tickets only (a tenth of them, rounded down), and free tickets are
+ranked beside them, so free tickets lower the share of all tickets that win without changing any
+prize. Here a share of each draw's wallets plays every draw from draw 1 (loyal), and the rest are
+casual: a fresh set of wallets each draw, which never reaches the gate. One $10 ticket a wallet a
+draw, average skill, every ticket opened. Share of all tickets that win, draws {FREE_FROM + 1} to {S.draws}, at
+10,000 wallets (the same at 1,000 and 111,111):
+
+{loyal_win}
+
+Net over a season, flat crowd of 10,000, and the net of late money (fresh wallets, 1% of the field)
+buying only the last draw, flat and growing:
+
+{loyal_net}
+
+At a fifth to two-fifths of wallets loyal, about {lf[0.4]['share'] * 100:.0f} to {lf[0.2]['share'] * 100:.0f}% of all tickets win. The free tickets
+take the edge from late money ({lf[0.0]['raid'] * 100:+.1f}% with no loyal wallets, {lf[0.4]['raid'] * 100:+.1f}% at two-fifths), and the
+cost of that falls on casual players, who are ranked against the free tickets without holding any.
 
 ## Late money
 
@@ -557,7 +653,9 @@ KNOWN_ISSUES 11 has the limits.
 ## What is not modelled
 
 - Skill. Every ticket is average.
-- Gas. A buy and a claim cost gas on top of the ticket; GAS.md has the figures.
+- Gas. A buy and a claim cost gas on top of the ticket, and opening the picks costs the keeper
+  gas; GAS.md has the figures.
+- Tickets left sealed. Every ticket here is opened (see the top of this page).
 - A crowd that reacts to prizes. Each crowd above is fixed in advance.
 - Cancelled draws, beyond the season test's traces: a draw under the minimum field refunds and
   reruns, which delays a season without changing its money, unless cancellations reach the

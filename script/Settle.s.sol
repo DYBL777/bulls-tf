@@ -23,10 +23,10 @@ import {BullsTF} from "../src/BullsTF.sol";
  *         calls on a schedule.
  */
 contract Settle is Script {
-    // Tickets credited per transaction: about 3.4 million gas at 200 (GAS.md has 100 at 1.7
-    // million), well inside a block.
+    // Tickets credited per transaction: about 3.1 million gas at 200 (GAS.md has 100 at
+    // 1,542,752), well inside a block.
     uint256 internal constant CREDIT_BATCH = 200;
-    // A bound on the script's settlement loop, far above the 19 calls the heaviest measured
+    // A bound on the script's settlement loop, far above the 49 calls the heaviest measured
     // field takes (GAS.md).
     uint256 internal constant MAX_WALK_CALLS = 1_000;
     // A bound on the search back from the latest round: about one round a minute across the 14
@@ -68,14 +68,24 @@ contract Settle is Script {
         BullsTF g = _game();
         if (_idle(g)) return;
         if (g.phase() == BullsTF.Phase.OPEN) {
-            (, , uint256 slot, uint256 n, , ) = g.epochInfo(g.currentEpoch());
-            n -= g.freeTicketsIn(g.currentEpoch());   // free tickets do not count towards the minimum
+            uint256 ep = g.currentEpoch();
+            (, , uint256 slot, uint256 all, , ) = g.epochInfo(ep);
+            uint256 n = all - g.freeTicketsIn(ep);   // free tickets do not count towards the minimum
             if (block.timestamp < slot) {
                 console.log("Not yet: the slot is", slot);
                 return;
             }
             uint80 id;
-            if (n >= g.MIN_FIELD()) {
+            // A draw nobody opened a ticket in is cancelled without a round, like one under the
+            // minimum field; a played draw waits for its sealed tickets to be opened, or for the
+            // grace to run, and then needs the first round at or after its slot.
+            uint256 opened = g.revealedIn(ep);
+            bool played = n >= g.MIN_FIELD();
+            if (played && opened < all && block.timestamp < slot + g.REVEAL_GRACE()) {
+                console.log("Waiting for the picks to be opened, until", slot + g.REVEAL_GRACE());
+                return;
+            }
+            if (played && opened > 0) {
                 id = firstRoundAtOrAfter(g.PRICE_FEED(), slot);
                 if (id == 0) {
                     console.log("The feed has no round at or after the slot yet");
@@ -109,7 +119,7 @@ contract Settle is Script {
         uint256[] memory batch = new uint256[](CREDIT_BATCH);
         uint256 k;
         for (uint256 id = from; id <= to; id++) {
-            (, uint32 epoch, , bool settled, , uint64 paid) = g.tickets(id);
+            (, uint32 epoch, bool settled, uint64 paid) = g.tickets(id);
             if (settled) continue;
             (, BullsTF.Status st, , , , ) = g.epochInfo(epoch);
             bool due;

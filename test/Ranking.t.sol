@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import {Base} from "./Base.sol";
+import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 
 /**
@@ -128,10 +129,10 @@ contract RankingTest is Base {
         for (uint256 i; i < 150; i++) { ts[i].id = _buy(i, 300_000); ts[i].bucket = 300_000; ts[i].pos = i + 1; }
         _settleAt(int256(3_000e8 + 37));
         _check(ts, 3_000e8 + 37);
-        // One bucket: the first two buyers win tier one, the next four tier two (cumulative 4%
-        // of 150 is six), the next nine tier three (cumulative 10% is fifteen).
+        // One bucket: the first buyer wins tier one (1% of 150 rounds down to one), the next five
+        // tier two (cumulative 4% of 150 is six), the next nine tier three (cumulative 10% is fifteen).
         (uint64[3] memory b, uint32[3] memory p) = g.boundaries(1);
-        assertEq(b[0], 300_000); assertEq(p[0], 2);
+        assertEq(b[0], 300_000); assertEq(p[0], 1);
         assertEq(p[1], 6); assertEq(p[2], 15);
     }
 
@@ -147,10 +148,10 @@ contract RankingTest is Base {
         assertEq(tb, 0, "below wins tier one");
         assertEq(ta, 1, "above, bought first, ranks second");
         // Tier one's line falls on the last (only) ticket of its bucket: the boundary is that
-        // bucket and position one, not the next bucket at position zero.
+        // bucket and that ticket's id, not the next bucket.
         (uint64[3] memory bb, uint32[3] memory pp) = g.boundaries(1);
         assertEq(bb[0], 300_000);
-        assertEq(pp[0], 1);
+        assertEq(pp[0], below);
     }
 
     function test_withinABucketTheFirstBuyerRanksFirst() public {
@@ -297,6 +298,55 @@ contract RankingTest is Base {
         _check(ts, price);
         _settleAll(ts);
         assertEq(g.prizesOwed(), 0);
+        _assertBooks();
+    }
+
+    /// @dev The ticket scan is charged SCAN_WORD_UNITS (4) a word against WALK_BUDGET (1,200) a
+    ///      call. 5,250 tickets far from the price, then 1,000 on it: the cut falls inside the
+    ///      second group, so the scan reads about 735 words (5,874 ids, eight to a word) before it
+    ///      finds the last winner. At four units a word that is about 2,900 units, the settle
+    ///      call plus two more; at three it would fit the settle call and one more, at five it
+    ///      would need a third more, at one the settle call alone. The call count pins the charge.
+    function test_theScanIsChargedFourUnitsAWord() public {
+        assertEq(g.WALK_BUDGET(), 1_200);
+        _start();
+        uint256 px = 300_000;
+        for (uint256 i; i < 5_250; i++) _buy(i, px + 50_000);
+        for (uint256 i = 5_250; i < 6_250; i++) _buy(i, px);
+        uint256 slot = _slot();
+        vm.warp(slot);
+        uint80 rid = feed.push(int256(px) * 1e6, vm.getBlockTimestamp());
+        g.settleDraw(rid);
+        assertEq(uint8(g.phase()), uint8(BullsTF.Phase.SETTLING), "the scan does not fit one call");
+        assertEq(_finishWalk(), 2, "at four units a word it takes the settle call and two more");
+        _assertBooks();
+    }
+}
+
+/// @notice A deployment with winners at a quarter of the field, the most the constructor allows:
+///         the counts, every ticket's tier and the books after a draw of 400 tickets.
+contract QuarterWinnersTest is Base {
+    function _params() internal view override returns (BullsSettings.Params memory p) {
+        p = super._params();
+        p.e.t3WinBps = 2_100;   // 1% + 3% + 21% = 25%
+    }
+
+    function test_aQuarterOfTheFieldWins() public {
+        _start();
+        uint256 n = 400;
+        for (uint256 i = 1; i <= n; i++) _buy(i, 300_000 + i * 7);
+        _settleAt(int256(300_000 + 1_400) * 1e6);
+        _finishWalk();
+        uint256 ep = g.currentEpoch() - 1;
+        (, BullsTF.Status st, , , , uint256[3] memory ph) = g.epochInfo(ep);
+        assertEq(uint8(st), uint8(BullsTF.Status.RESOLVED));
+        uint256[3] memory c = g.winnerCounts(n);
+        assertEq(c[0] + c[1] + c[2], n / 4, "a quarter win");
+        assertEq(c[0], 4); assertEq(c[1], 12); assertEq(c[2], 84);
+        uint256[4] memory seen;
+        for (uint256 id = 1; id <= n; id++) { (uint256 t,) = g.tierOf(id); seen[t]++; }
+        assertEq(seen[0], c[0]); assertEq(seen[1], c[1]); assertEq(seen[2], c[2]);
+        assertEq(g.prizesOwed(), ph[0] * c[0] + ph[1] * c[1] + ph[2] * c[2]);
         _assertBooks();
     }
 }

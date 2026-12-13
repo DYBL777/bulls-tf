@@ -11,10 +11,10 @@ import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 ///         calls it, at the shipped settings: the last prize handed to the library is scaled
 ///         to this draw's field (and floored at 1), the reseed stays in the pot, the closing
 ///         draw pays the reseed out, and each tier's pool is divided among a winner count that
-///         rounds up. `test/Season.t.sol` holds the contract to the same arithmetic, to the unit,
-///         through four seasons.
+///         rounds down, with at least one winner a tier. Every ticket is taken as opened.
+///         `test/Season.t.sol` holds the contract to the same arithmetic, to the unit, through
+///         five seasons.
 ///
-///         The shipped settings have no late-entry price; one test adds one to show its effect.
 ///         Free tickets bring no money and are not counted for sizing or winner numbers, so
 ///         they change nothing measured here.
 ///
@@ -54,9 +54,12 @@ contract OpeningTest is Test {
         pools[0] = (amount * s.e.t1PrizeBps) / base;
         pools[1] = (amount * s.e.t2PrizeBps) / base;
         pools[2] = amount - reseed - pools[0] - pools[1];
-        uint256 k1 = (n * s.e.t1WinBps + BPS - 1) / BPS;
-        uint256 k2 = (n * (s.e.t1WinBps + s.e.t2WinBps) + BPS - 1) / BPS;
-        uint256 k3 = (n * (s.e.t1WinBps + s.e.t2WinBps + s.e.t3WinBps) + BPS - 1) / BPS;
+        uint256 k1 = (n * s.e.t1WinBps) / BPS;
+        if (k1 == 0) k1 = 1;
+        uint256 k2 = (n * (s.e.t1WinBps + s.e.t2WinBps)) / BPS;
+        if (k2 <= k1) k2 = k1 + 1;
+        uint256 k3 = (n * (s.e.t1WinBps + s.e.t2WinBps + s.e.t3WinBps)) / BPS;
+        if (k3 <= k2) k3 = k2 + 1;
         counts = [k1, k2 - k1, k3 - k2];
         for (uint256 i; i < 3; i++) {
             heads[i] = pools[i] / counts[i];
@@ -66,24 +69,7 @@ contract OpeningTest is Test {
 
     // A season of `fields.length` draws, one field per draw, at `openingBps`.
     function _season(uint256[] memory fields, uint256 openingBps) internal returns (Draw[] memory d) {
-        return _run(fields, openingBps, false);
-    }
-
-    // The same, with a late-entry price (from draw 21 of 30, 2.25x for a wallet with 10 or fewer
-    // draws played; the shipped settings have none) charged as the game charges it, for a crowd
-    // that only grows: wallet w first plays the first draw whose field is above w, so from draw 21
-    // the wallets that joined in the last ten draws (those above draw d-11's field) pay the late
-    // price. The premium reaches the pot; the income handed to SeasonArc is at the ticket price.
-    function _seasonWithLatePrice(uint256[] memory fields, uint256 openingBps) internal returns (Draw[] memory d) {
-        return _run(fields, openingBps, true);
-    }
-
-    function _run(uint256[] memory fields, uint256 openingBps, bool late) internal returns (Draw[] memory d) {
         BullsSettings.Params memory s = _s();
-        if (late) {
-            s.e.lateFromPct = 69;
-            s.e.lateMultBps = 22_500;
-        }
         uint256 draws = fields.length;
         d = new Draw[](draws);
         uint256 pot;
@@ -93,12 +79,6 @@ contract OpeningTest is Test {
             uint256 n = fields[i];
             uint256 income = (n * s.ticketPrice * (BPS - s.e.treasuryBps)) / BPS;
             pot += income;
-            uint256 drawNo = i + 1;
-            if (late && drawNo * 100 >= draws * s.e.lateFromPct && drawNo > 11) {
-                uint256 lateTickets = n - fields[drawNo - 12];
-                uint256 premium = (s.ticketPrice * (s.e.lateMultBps - BPS)) / BPS;
-                pot += (lateTickets * premium * (BPS - s.e.treasuryBps)) / BPS;
-            }
             uint256 anchor = lastPaid;
             if (anchor > 0 && lastField > 0) {
                 anchor = (anchor * n) / lastField;
@@ -216,11 +196,11 @@ contract OpeningTest is Test {
         assertEq(_ticketFalls(_season(f, openingBps)), 0, "players left and the prize per ticket fell");
     }
 
-    /// @dev A crowd that grows 1%, 2%, 3% or 5% a draw, at openings of 10%, 35% and 50%. With a
-    ///      late-entry price charged, no draw's prize per ticket is below the one before. Without
-    ///      one, as shipped, a crowd growing 5% a draw has one such draw, the closing one, by
-    ///      about 1% at 35% and 1.3% at 50%: SeasonArc forecasts this draw's income for the rest
-    ///      of the season, so a crowd that keeps growing outruns the forecast a little.
+    /// @dev A crowd of 1,000 that grows 1%, 2%, 3% or 5% a draw, at openings of 10%, 35% and
+    ///      50%. No draw's prize per ticket is below the one before, except that a crowd growing
+    ///      5% a draw has one such draw, the closing one, by about 1% at 35% and 1.3% at 50%:
+    ///      SeasonArc forecasts this draw's income for the rest of the season, so a crowd that
+    ///      keeps growing outruns the forecast a little.
     function test_aGrowingCrowdDoesNotLowerThePrizePerTicket() public {
         uint256[4] memory rate = [uint256(10), 20, 30, 50];
         uint256[3] memory open = [uint256(1_000), 3_500, 5_000];
@@ -232,47 +212,44 @@ contract OpeningTest is Test {
                 c = (c * (1_000 + rate[i])) / 1_000;
             }
             for (uint256 k; k < 3; k++) {
-                assertEq(_ticketFalls(_seasonWithLatePrice(f, open[k])), 0, "a growing crowd lowered the prize per ticket");
-            }
-            for (uint256 k; k < 3; k++) {
                 Draw[] memory flat = _season(f, open[k]);
                 if (rate[i] < 50 || k == 0) {
-                    assertEq(_ticketFalls(flat), 0, "without the late price: a fall");
+                    assertEq(_ticketFalls(flat), 0, "a growing crowd lowered the prize per ticket");
                     continue;
                 }
-                assertEq(_ticketFalls(flat), 1, "without the late price: one fall");
+                assertEq(_ticketFalls(flat), 1, "one fall");
                 assertLt(flat[29].amount * flat[28].n, flat[28].amount * flat[29].n, "at the closing draw");
                 assertGe(flat[29].amount * flat[28].n * 100, flat[28].amount * flat[29].n * 98, "of under 2%");
             }
         }
     }
 
-    /// @dev The prize per ticket is not quite the prize per winner: winner counts round up. In a
-    ///      small field that shrinks without a tier losing a winner, that tier's pool is shared
-    ///      as many ways as before, so each prize in it falls even though the prize per ticket
-    ///      rose. From 150 tickets to 101, tier one keeps two winners and each tier-one prize
-    ///      falls by more than a quarter.
+    /// @dev The prize per ticket is not quite the prize per winner: winner counts are whole
+    ///      numbers. In a small field that shrinks without a tier losing a winner, that tier's
+    ///      pool is shared as many ways as before, so each prize in it falls even though the prize
+    ///      per ticket rose. From 299 tickets to 200, tier one keeps two winners and each tier-one
+    ///      prize falls by more than a quarter.
     function test_aSmallFieldThatShrinksCanLowerATierPrize() public {
         uint256[] memory f = new uint256[](30);
-        for (uint256 i; i < 30; i++) f[i] = i == 0 ? 150 : 101;
+        for (uint256 i; i < 30; i++) f[i] = i == 0 ? 299 : 200;
         Draw[] memory d = _season(f, _s().openingBps);
-        assertEq(d[0].counts[0], 2, "two tier-one winners at 150");
-        assertEq(d[1].counts[0], 2, "still two at 101");
+        assertEq(d[0].counts[0], 2, "two tier-one winners at 299");
+        assertEq(d[1].counts[0], 2, "still two at 200");
         assertEq(_ticketFalls(d), 0, "the prize per ticket does not fall");
         assertLt(d[1].heads[0] * 100, d[0].heads[0] * 75, "each tier-one prize falls by more than 25%");
     }
 
-    /// @dev Winner counts round up, so a field that GROWS past a whole hundred gains a tier-one
-    ///      winner, and each tier-one prize in it is shared more ways. From 100 tickets to 101,
+    /// @dev Winner counts round down, so a field that GROWS to a whole hundred gains a tier-one
+    ///      winner, and each tier-one prize in it is shared more ways. From 199 tickets to 200,
     ///      tier one goes from one winner to two: the prize per ticket rises, each tier-one
     ///      prize roughly halves. ECONOMICS.md, "Small fields and rounding", has the effect by
     ///      field size.
-    function test_aFieldThatGrowsPastAHundredAddsATierOneWinner() public {
+    function test_aFieldThatGrowsToAWholeHundredAddsATierOneWinner() public {
         uint256[] memory f = new uint256[](30);
-        for (uint256 i; i < 30; i++) f[i] = i == 0 ? 100 : 101;
+        for (uint256 i; i < 30; i++) f[i] = i == 0 ? 199 : 200;
         Draw[] memory d = _season(f, _s().openingBps);
-        assertEq(d[0].counts[0], 1, "one tier-one winner at 100");
-        assertEq(d[1].counts[0], 2, "two at 101");
+        assertEq(d[0].counts[0], 1, "one tier-one winner at 199");
+        assertEq(d[1].counts[0], 2, "two at 200");
         assertEq(_ticketFalls(d), 0, "the prize per ticket does not fall");
         assertLt(d[1].heads[0] * 10, d[0].heads[0] * 6, "each tier-one prize falls by more than 40%");
     }

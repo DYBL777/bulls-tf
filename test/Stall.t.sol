@@ -13,7 +13,7 @@ contract StallTest is Base {
 
     function _claimAll(uint256 from, uint256 to) internal {
         for (uint256 i = from; i < to; i++) {
-            (, , , , , , , uint256 credit) = g.players(_wallet(i));
+            (, , , , , , , , uint256 credit) = g.players(_wallet(i));
             if (credit > 0) { vm.prank(_wallet(i)); g.claimPrize(); }
         }
     }
@@ -299,7 +299,7 @@ contract StallTest is Base {
         _fund(_wallet(901), 100 * U);
         vm.prank(_wallet(901));
         vm.expectRevert(BullsTF.GameStalled.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
     }
 
     /// @dev KNOWN_ISSUES 16: one cancellation called more than a day late reaches the sales stop.
@@ -318,7 +318,7 @@ contract StallTest is Base {
         _fund(_wallet(900), 100 * U);
         vm.prank(_wallet(900));
         vm.expectRevert(BullsTF.GameStalled.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
     }
 
     /// @dev KNOWN_ISSUES 16. A rerun that filled before the sales stop still settles at its slot,
@@ -339,12 +339,12 @@ contract StallTest is Base {
         _fund(late, 100e6);
         vm.prank(late);
         vm.expectRevert(BullsTF.GameStalled.selector);
-        g.buyTicket(300_000);
+        _tb(300_000);
 
         _settleAt(P0);
         assertEq(g.currentDraw(), 3, "the rerun resolved after the sales stop");
         vm.prank(late);
-        g.buyTicket(300_000);
+        _tb(300_000);
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.OPEN));
         _assertBooks();
     }

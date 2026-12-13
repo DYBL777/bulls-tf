@@ -73,6 +73,20 @@ jobs:
       - name: Comment gate
         run: python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
 
+  opener:
+    name: opener (lock round after the close, seal and open round trip)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: script/opener
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node test.mjs
+
   cre:
     name: CRE workflow (bun test, type check)
     runs-on: ubuntu-latest

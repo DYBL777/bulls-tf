@@ -2,8 +2,7 @@
 
 BullsTF is one contract. The price feed, the price step, the prediction range and the draw timing
 are all set when it is deployed, so the same game runs on another asset or another chain with
-other settings and no change to the code. These are the variants named for it, as of
-15 November 2026.
+other settings and no change to the code. These are the variants named for it.
 
 A variant needs three things on its chain: a Chainlink feed for the asset in US dollars reporting
 8 decimals, Circle's USDC (six decimals), and, on an L2, Chainlink's sequencer uptime feed (on a
@@ -29,12 +28,14 @@ answering different questions (the share in market hours, the share around the c
 particular tokenized share); which feed and chain each variant reads is not yet chosen.
 
 Every variant takes predictions up to $1,000,000 (BullsBTCtf up to $100,000,000) and keeps the
-shipped money rules: 20% treasury, winners the closest 10%, and except for the agent variants a $10
-ticket and 30 draws (OPERATIONS.md has them in full). "Settings only" means the settings are in
-`script/BullsSettings.sol` and tested, and the addresses are not: before a deploy, the feed is taken
-from Chainlink's directory for that chain and checked to exist there, and the deploy script refuses
-one that does not report 8 decimals. `test/Variants.t.sol` deploys every variant on mocks and
-settles a draw at a price of its own size.
+shipped money rules: 20% treasury, winners the closest 10% (a deployment may set up to 25%; see
+KNOWN_ISSUES 28), and except for the agent variants a $10 ticket and 30 draws (OPERATIONS.md has
+them in full). "Settings only" means the settings are in `script/BullsSettings.sol` and tested, and
+the addresses are not: before a deploy, the feed is taken from Chainlink's directory for that chain
+and checked to exist there. `script/Deploy.s.sol` deploys only BullsETHtf on Base, BullsBTCtf on
+Arbitrum One and the Base Sepolia demo, and refuses a feed that does not report 8 decimals; a
+variant needs a deploy entry of its own with the same checks. `test/Variants.t.sol` deploys every
+variant on mocks and settles a draw at a price of its own size.
 
 ## Agent variants
 
@@ -42,7 +43,8 @@ BullsETHtf-1h and BullsETHtf-3h are paced for automated players: a draw every ho
 hours, a $1 ticket, 156 draws (a season of 6.5 or 19.5 days), up to ten tickets a wallet and at most
 1,500 or 4,500 tickets a draw. Hourly: picks close 20 minutes before the draw and a draw keeps at
 least 20 minutes of buying, which leaves the keeper 20 minutes after each slot to settle before the
-next draw moves an hour. Three-hourly: 30 minutes, an hour, and 90 minutes. The same timings suit
+next draw moves an hour; a draw with tickets still sealed waits 10 minutes of that for the keeper
+to open them. Three-hourly: 30 minutes, an hour, and 90 minutes, and a 20-minute opening wait. The same timings suit
 the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, draw after draw.
 
 - Wallets cost an automated player nothing, so a limit per wallet does not limit play; the ticket
@@ -52,8 +54,10 @@ the other crypto variants. `test/Variants.t.sol` runs a whole hourly season, dra
   market a feed may wait for its heartbeat, its slowest regular update, which on some feeds is a
   large part of an hour. Draws shorter than an hour would need Chainlink Data Streams, which the
   game does not read.
-- Predictions are public as soon as they are bought (KNOWN_ISSUES 9), and an automated player reads
-  them: the last buyer before the cutoff sees the whole field.
+- Picks are sealed until picks close (KNOWN_ISSUES 9), so the last buyer before the cutoff does not
+  see the field. The keeper has to open every ticket between picks closing and the opening wait
+  running out, 30 or 50 minutes on these paces, which at 1,500 or 4,500 tickets is a short time
+  for it (KNOWN_ISSUES 26).
 - The field caps are about 75% of what the keeper can credit in one draw (OPERATIONS, "Choosing a
   field cap"). A keeper sends one report a run; at a run every three minutes that is 20 an hour,
   and a credit report looks at 100 tickets, so about 2,000 tickets an hour or 6,000 every three

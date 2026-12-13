@@ -27,7 +27,6 @@ contract FreeGateTest is Base {
         p.totalDraws = DRAWS;
         p.minField = 34;
         p.maxPerWallet = 20;
-        p.e.lateMultBps = 10_000;                   // one ticket price all season
         p.l = _rules();
     }
 
@@ -40,11 +39,8 @@ contract FreeGateTest is Base {
         for (uint256 i = 1; i <= CROWD; i++) { _buy(i, PX - CROWD / 2 + i); _buy(i, PX + CROWD / 2 + i); }
     }
 
-    function _claim(uint256 i, uint256 n) internal {
-        uint256[] memory preds = new uint256[](n);
-        for (uint256 k; k < n; k++) preds[k] = PX + k;
-        vm.prank(_wallet(i));
-        g.claimFreeTickets(preds);
+    function _freeNow() internal view returns (uint256) {
+        return g.freeTicketsIn(g.currentEpoch());
     }
 
     function _playTo(uint256 draw) internal {
@@ -55,13 +51,15 @@ contract FreeGateTest is Base {
         }
     }
 
+    /// @dev Free tickets now come with the buy: the crowd's two buys a draw carry them.
     function test_gate_opensAtTheGateRisesByStepAndStopsAtTheMax() public {
         for (uint256 d = 1; d <= DRAWS; d++) {
             assertEq(g.currentDraw(), d);
             _crowd();
             uint256 played = d - 1;
             uint256 want = played < 10 ? 0 : played < 13 ? 1 : 2;
-            assertEq(g.freeTicketsFor(_wallet(1)), want, "free tickets by draws played");
+            assertEq(_freeNow(), CROWD * want, "free tickets by draws played, issued with the buys");
+            assertEq(g.freeTicketsFor(_wallet(1)), 0, "nothing left to take");
             _settleAt(int256(PX) * 1e6);
         }
     }
@@ -69,39 +67,27 @@ contract FreeGateTest is Base {
     function test_gate_needsAPaidTicketInTheDraw() public {
         _playTo(15);
         assertEq(g.freeTicketsFor(_wallet(1)), 0, "nothing before a paid ticket in this draw");
-        uint256[] memory one = new uint256[](1);
-        one[0] = PX;
-        vm.prank(_wallet(1));
-        vm.expectRevert(BullsTF.FreeNotAllowed.selector);
-        g.claimFreeTickets(one);
         _buy(1, PX);
-        assertEq(g.freeTicketsFor(_wallet(1)), 1, "no more free tickets than paid ones held");
+        assertEq(_freeNow(), 1, "one free ticket with the first paid one");
         _buy(1, PX + 1);
-        assertEq(g.freeTicketsFor(_wallet(1)), 2);
+        assertEq(_freeNow(), 2, "and one with the second, up to the paid tickets held");
+        _buy(1, PX + 2);
+        assertEq(_freeNow(), 2, "no more than the maximum of 2");
     }
 
-    function test_gate_onceADrawAndNoMoreThanDue() public {
+    function test_gate_noMoreThanDue() public {
         _playTo(12);
-        _crowd();
-        uint256[] memory two = new uint256[](2);
-        two[0] = PX; two[1] = PX + 1;
-        vm.prank(_wallet(1));
-        vm.expectRevert(BullsTF.FreeNotAllowed.selector);
-        g.claimFreeTickets(two);                     // one is due at 11 draws played
-        _claim(1, 1);
-        assertEq(g.freeTicketsFor(_wallet(1)), 0, "claimed this draw");
-        uint256[] memory one = new uint256[](1);
-        one[0] = PX;
-        vm.prank(_wallet(1));
-        vm.expectRevert(BullsTF.FreeNotAllowed.selector);
-        g.claimFreeTickets(one);
+        _crowd();                     // one is due at 11 draws played
+        assertEq(_freeNow(), CROWD, "one each, though each bought two");
+        _buy(1, PX);
+        assertEq(_freeNow(), CROWD, "a third buy brings none");
     }
 
     function test_gate_aFreshWalletPaysTheTicketPriceAndGetsNoFreeTickets() public {
         _playTo(20);
         assertEq(g.quoteTicket(_wallet(500)), g.TICKET_PRICE(), "one price all season");
         _buy(500, PX);
-        assertEq(g.freeTicketsFor(_wallet(500)), 0);
+        assertEq(_freeNow(), 0);
         assertEq(g.freeTicketsFor(_wallet(1)), 0, "wallet 1 has not bought in this draw");
     }
 
@@ -111,10 +97,10 @@ contract FreeGateTest is Base {
         _cancelOpen();                               // under the minimum field: refunded
         assertEq(g.currentDraw(), 10, "the draw reopens");
         _crowd();
-        assertEq(g.freeTicketsFor(_wallet(1)), 0, "the refunded draw is not counted");
+        assertEq(_freeNow(), 0, "the refunded draw is not counted");
         _settleAt(int256(PX) * 1e6);
         _crowd();
-        assertEq(g.freeTicketsFor(_wallet(1)), 1, "10 draws played");
+        assertEq(_freeNow(), CROWD, "10 draws played");
         _settleAt(int256(PX) * 1e6);
         _settleIds(1, g.ticketCount());
         _assertBooks();
@@ -124,12 +110,7 @@ contract FreeGateTest is Base {
         uint256 freeTotal;
         for (uint256 d = 1; d <= DRAWS; d++) {
             _crowd();
-            uint256 pot = g.prizePot();
-            for (uint256 i = 1; i <= CROWD; i++) {
-                uint256 due = g.freeTicketsFor(_wallet(i));
-                if (due > 0) { _claim(i, due); freeTotal += due; }
-            }
-            assertEq(g.prizePot(), pot, "free tickets bring no money");
+            freeTotal += _freeNow();
             _settleAt(int256(PX + d) * 1e6);
             assertEq(g.lastFieldSize(), 2 * CROWD, "sized on paid tickets");
             _assertBooks();
@@ -140,43 +121,48 @@ contract FreeGateTest is Base {
         _assertBooks();
     }
 
-    /// @dev A claim that would take the draw past its field cap is refused, like a buy.
-    function test_gate_aClaimIntoAFullFieldIsRefused() public {
+    function test_gate_freeTicketsBringNoMoney() public {
+        _playTo(12);
+        uint256 pot = g.prizePot();
+        _buy(1, PX);
+        assertEq(_freeNow(), 1);
+        assertEq(g.prizePot() - pot, g.TICKET_PRICE() - g.TICKET_PRICE() * g.TREASURY_BPS() / 10_000, "the paid ticket's share only");
+    }
+
+    /// @dev A free ticket that would pass the field cap is not issued; the paid buy still goes in.
+    function test_gate_aFreeTicketPastAFullFieldIsSkipped() public {
         BullsSettings.Params memory p = _params();
-        p.maxField = uint32(2 * CROWD);             // the crowd's two tickets each fill the draw
+        p.maxField = 200;
         g = _deploy(p);
         _start();
         _playTo(11);
-        _crowd();
-        assertGt(g.freeTicketsFor(_wallet(1)), 0, "qualified");
-        uint256[] memory preds = new uint256[](1);
-        preds[0] = PX;
-        vm.prank(_wallet(1));
-        vm.expectRevert(BullsTF.FieldFull.selector);
-        g.claimFreeTickets(preds);
+        for (uint256 i; i < 199; i++) _buy(600 + i / 20, PX + i);   // fresh wallets: no free tickets
+        assertEq(_openTickets(), 199);
+        _buy(1, PX);                                                // wallet 1 is due one
+        assertEq(_openTickets(), 200, "the paid ticket takes the last place");
+        assertEq(_freeNow(), 0, "the free one is skipped");
     }
 
-    /// @dev Changing a free ticket's pick leaves the wallet's last pick, which a buy passing zero
-    ///      reuses, where its last paid ticket put it; changing a paid ticket's pick moves it.
-    function test_gate_aFreeTicketsChangedPickIsNotTheLastPick() public {
+    /// @dev A free ticket defaults to the paid ticket's pick, or takes its own; either way the
+    ///      wallet's last pick stays where its paid ticket put it.
+    function test_gate_aFreeTicketTakesItsOwnPickOrThePaidOne() public {
         _playTo(11);
-        _crowd();                                   // wallet 1's last paid pick: PX + CROWD / 2 + 1
-        uint256 paidPick = PX + CROWD / 2 + 1;
-        _claim(1, 1);
-        uint256 freeId = g.ticketCount();
-        vm.prank(_wallet(1));
-        g.changePick(freeId, PX + 5_000);
-        (, , , , uint64 lb, , , ) = g.players(_wallet(1));
-        assertEq(lb, paidPick, "a free ticket's change does not move the last pick");
-        uint256 paidId = freeId - 1;                // wallet 40's second ticket; find wallet 1's
-        for (uint256 id = freeId - 1; id > 0; id--) {
-            (address o, , , , , uint64 paid) = g.tickets(id);
-            if (o == _wallet(1) && paid > 0) { paidId = id; break; }
-        }
-        vm.prank(_wallet(1));
-        g.changePick(paidId, PX + 7_000);
-        (, , , , lb, , , ) = g.players(_wallet(1));
-        assertEq(lb, PX + 7_000, "a paid ticket's change does");
+        (uint256 id, uint256 fid) = _tbfAs(_wallet(1), PX + 3, PX + 5_000);
+        assertEq(fid, id + 1, "the free ticket sits right after the paid one");
+        assertEq(g.pickOf(fid), PX + 5_000, "its own pick");
+        (, , , , uint32 lb, , , , ) = g.players(_wallet(1));
+        assertEq(lb, PX + 3, "the last pick is the paid ticket's");
+        usdc.mint(_wallet(2), g.TICKET_PRICE());
+        (id, fid) = _tbfAs(_wallet(2), PX + 4, 0);
+        assertEq(g.pickOf(fid), PX + 4, "default: the paid ticket's pick");
+    }
+
+    function _tbfAs(address w, uint256 pred, uint256 freePred) internal returns (uint256 id, uint256 fid) {
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        vm.prank(w);
+        (id, fid) = _tbf(pred, freePred);
     }
 
     function test_gate_settings() public {
@@ -193,6 +179,58 @@ contract FreeGateTest is Base {
         vm.expectRevert(BullsTF.BadSetting.selector);
         BullsSettings.deploy(p);
     }
+
+    // ── A paid ticket bought in the open by a wallet past the gate ────────────
+
+    /// @dev Its free ticket sealed apart stays sealed until opened, and is counted and filed once.
+    function test_anOpenBuyLeavesItsSeparatelySealedFreeTicketSealed() public {
+        _playTo(11);
+        address w = _wallet(1);
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        uint256 freePick = PX + 5_000;
+        bytes32 fsecret = keccak256("apart");
+        bytes32 fseal = keccak256(abi.encode(w, freePick, fsecret));
+        uint256 ep = g.currentEpoch();
+        uint256 before = g.revealedIn(ep);
+
+        vm.prank(w);
+        uint256 id = g.buyTicket(ep, bytes32(0), "", fseal, "");
+        uint256 fid = id + 1;
+        assertEq(g.ticketCount(), fid, "the buy brought a free ticket");
+        assertGt(g.pickOf(id), 0, "the paid ticket is in the open");
+        assertEq(g.pickOf(fid), 0, "the free ticket is sealed until it is opened");
+        assertEq(g.revealedIn(ep), before + 1, "only the paid ticket counts as opened");
+
+        _openAs(w, fid, freePick, fsecret);
+        assertEq(g.pickOf(fid), freePick, "the free ticket opens to its own pick");
+        assertEq(g.revealedIn(ep), before + 2, "each ticket counted once");
+        assertEq(g.bucketSize(ep, freePick), 1, "filed once, in its own bucket");
+    }
+
+    /// @dev With no seal of its own, the free ticket is in the open on the paid ticket's pick.
+    function test_anOpenBuyPutsItsFreeTicketInTheOpenOnThePaidPick() public {
+        _playTo(11);
+        address w = _wallet(1);
+        usdc.mint(w, g.TICKET_PRICE());
+        vm.prank(w);
+        usdc.approve(address(g), type(uint256).max);
+        (, , , , uint32 last, , , , ) = g.players(w);
+        assertGt(last, 0, "the wallet has an opened paid pick to reuse");
+        uint256 ep = g.currentEpoch();
+        uint256 before = g.revealedIn(ep);
+        uint256 inBucket = g.bucketSize(ep, last);
+
+        vm.prank(w);
+        uint256 id = g.buyTicket(ep, bytes32(0), "", bytes32(0), "");
+        uint256 fid = id + 1;
+        assertEq(g.ticketCount(), fid, "the buy brought a free ticket");
+        assertEq(g.pickOf(id), last, "the paid ticket is in the open on the last pick");
+        assertEq(g.pickOf(fid), last, "and so is the free ticket");
+        assertEq(g.revealedIn(ep), before + 2, "both count as opened");
+        assertEq(g.bucketSize(ep, last), inBucket + 2, "both filed in that bucket");
+    }
 }
 
 /// @notice The late-rules invariant campaign, run under the free-ticket gate at one price.
@@ -204,13 +242,12 @@ contract InvariantsFreeGateTest is InvariantsLateRulesTest {
     }
 
     function _tweak(BullsSettings.Params memory p) internal pure override {
-        p.e.lateMultBps = 10_000;
     }
 }
 
 /// @notice The usual-buy cap: free tickets in a draw are at most the wallet's average tickets a draw
-///         over the FREE_FROM draws it qualified on (rounded down), fixed from then on, and at
-///         most the paid tickets it holds in the draw. Gate 11, up to 20 a draw, no step.
+///         over the FREE_FROM draws it qualified on (rounded down), fixed from then on; a buy brings
+///         at most one, so never more than the paid tickets held. Gate 11, up to 20 a draw, no step.
 contract UsualBuyTest is Base {
     uint256 internal constant PX = 300_000;
 
@@ -219,7 +256,6 @@ contract UsualBuyTest is Base {
         p.totalDraws = 24;
         p.minField = 34;
         p.maxPerWallet = 20;
-        p.e.lateMultBps = 10_000;
         p.l = BullsTF.FreeRules({ freeMax: 20, freeFrom: 11, freeStep: 0 });
     }
 
@@ -242,19 +278,29 @@ contract UsualBuyTest is Base {
         _assertBooks();
     }
 
+    /// @dev Free tickets wallet `i` holds in the open draw.
+    function _freeOf(uint256 i) internal view returns (uint256 n) {
+        uint256 ep = g.currentEpoch();
+        for (uint256 id = g.ticketCount(); id > 0; id--) {
+            (address o, uint32 e_, , uint64 paid) = g.tickets(id);
+            if (e_ != ep) break;
+            if (o == _wallet(i) && paid == 0) n++;
+        }
+    }
+
     function test_usual_smallQualifierBuyingBigLaterGetsItsUsualBuy() public {
         for (uint256 d = 1; d <= 11; d++) { _crowd(); _buyN(1, 1); _buyN(2, 5); _settle(); }
         _crowd();
         _buyN(1, 20);                                // qualified on 1 a draw, now buys 20
         _buyN(2, 5);
-        assertEq(g.freeTicketsFor(_wallet(1)), 1, "usual buy 1");
-        assertEq(g.freeTicketsFor(_wallet(2)), 5, "usual buy 5");
+        assertEq(_freeOf(1), 1, "usual buy 1");
+        assertEq(_freeOf(2), 5, "usual buy 5");
         _settle();
         _crowd();
         _buyN(1, 20);
         _buyN(2, 3);
-        assertEq(g.freeTicketsFor(_wallet(1)), 1, "big buys after qualifying do not raise it");
-        assertEq(g.freeTicketsFor(_wallet(2)), 3, "no more than the paid tickets held");
+        assertEq(_freeOf(1), 1, "big buys after qualifying do not raise it");
+        assertEq(_freeOf(2), 3, "no more than the paid tickets held");
         _settle();
     }
 
@@ -263,9 +309,9 @@ contract UsualBuyTest is Base {
         for (uint256 d = 1; d <= 11; d++) { _crowd(); _buyN(3, d % 2 == 0 ? 2 : 1); _settle(); }
         _crowd();
         _buyN(3, 4);
-        assertEq(g.freeTicketsFor(_wallet(3)), 1);
+        assertEq(_freeOf(3), 1);
         _settle();
-        (, , , , , , uint32 qual, ) = g.players(_wallet(3));
+        (, , , , , , , uint32 qual, ) = g.players(_wallet(3));
         assertEq(qual, 16, "only the qualifying draws count");
     }
 
@@ -274,12 +320,12 @@ contract UsualBuyTest is Base {
         _buyN(4, 9);                                 // draw 6: 9 tickets, then refunded
         _cancelOpen();
         for (uint256 d = 6; d <= 11; d++) { _crowd(); _buyN(4, 2); _settle(); }
-        (, , uint32 played, , , , uint32 qual, ) = g.players(_wallet(4));
+        (, , uint32 played, , , , , uint32 qual, ) = g.players(_wallet(4));
         assertEq(played, 11);
         assertEq(qual, 22, "the refunded draw's 9 tickets are not counted");
         _crowd();
         _buyN(4, 5);
-        assertEq(g.freeTicketsFor(_wallet(4)), 2);
+        assertEq(_freeOf(4), 2);
         _settle();
         _settleIds(1, g.ticketCount());
         _assertBooks();
@@ -297,46 +343,38 @@ contract UsualBuyTest is Base {
         for (uint256 d = 1; d <= 13; d++) { _crowd(); _buyN(6, 5); _settle(); }
         _crowd();
         _buyN(6, 5);
-        assertEq(g.freeTicketsFor(_wallet(6)), 2, "held to the maximum, not the step's 3 or the usual buy of 5");
+        assertEq(_freeOf(6), 2, "held to the maximum, not the step's 3 or the usual buy of 5");
         _settle();
     }
 
-    /// @dev Free tickets are claimed while picks are open, like any ticket: not at or after the
-    ///      cutoff.
+    /// @dev Free tickets come with a buy, so none once picks close: the buy itself is refused.
     function test_usual_noFreeTicketsOncePicksClose() public {
         for (uint256 d = 1; d <= 11; d++) { _crowd(); _buyN(7, 1); _settle(); }
         _crowd();
+        vm.warp(g.picksCloseAt() - 1);
         _buyN(7, 1);
-        assertEq(g.freeTicketsFor(_wallet(7)), 1);
-        uint256[] memory preds = new uint256[](1);
-        preds[0] = PX + 1;
+        assertEq(_freeOf(7), 1, "a second before the cutoff it comes with the buy");
         vm.warp(g.picksCloseAt());
+        usdc.mint(_wallet(7), g.TICKET_PRICE());
         vm.prank(_wallet(7));
         vm.expectRevert(BullsTF.PicksClosed.selector);
-        g.claimFreeTickets(preds);
-        vm.warp(g.picksCloseAt() - 1);
-        vm.prank(_wallet(7));
-        g.claimFreeTickets(preds);
-        assertEq(g.freeTicketsIn(g.currentEpoch()), 1, "a second before the cutoff it is accepted");
+        _tb(PX + 1);
     }
 
     function test_usual_winnersAreCountedOnPaidTickets() public {
         for (uint256 d = 1; d <= 11; d++) { _crowd(); _buyN(5, 5); _settle(); }
         _crowd();
         _buyN(5, 5);
-        uint256[] memory preds = new uint256[](5);
-        for (uint256 k; k < 5; k++) preds[k] = PX + 9_000 + k;
-        vm.prank(_wallet(5));
-        g.claimFreeTickets(preds);
         uint256 ep = g.currentEpoch();
-        assertEq(g.freeTicketsIn(ep), 5);
+        assertEq(_freeOf(5), 5);
+        uint256 free = g.freeTicketsIn(ep);
         _settle();
         (, , , uint256 n, , uint256[3] memory ph) = g.epochInfo(ep);
-        assertEq(n, 50, "45 paid and 5 free ranked");
+        assertEq(n, 45 + free, "45 paid and the free ones ranked");
         uint256[3] memory c = g.winnerCounts(45);
         uint256 sum;
         for (uint256 id = 1; id <= g.ticketCount(); id++) {
-            (, uint32 e_, , , , ) = g.tickets(id);
+            (, uint32 e_, , ) = g.tickets(id);
             if (e_ != ep) continue;
             (uint256 tier, ) = g.tierOf(id);
             if (tier < 3) sum++;
@@ -359,7 +397,6 @@ contract InvariantsShippedRulesTest is InvariantsLateRulesTest {
     }
 
     function _tweak(BullsSettings.Params memory p) internal pure override {
-        p.e.lateMultBps = 10_000;
         p.openingBps = 5_000;
     }
 }

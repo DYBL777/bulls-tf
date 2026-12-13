@@ -2,19 +2,19 @@
 pragma solidity 0.8.24;
 
 import {Test} from "forge-std/Test.sol";
+import {Sealer} from "./Sealer.sol";
 import {BullsTF} from "../src/BullsTF.sol";
 import {BullsSettings} from "../script/BullsSettings.sol";
 import {SeasonArcCopy} from "../script/SeasonArcCopy.sol";
 import {MockUSDC, MockFeed, MockSequencer} from "./Mocks.sol";
 
-/// @notice The invariant campaign of Invariants.t.sol, run with free tickets and changed picks:
-///         free-ticket claims and pick changes join the random calls. By default it runs a gate at
-///         11 draws and one free ticket a draw, with a late-entry price on as well; subclasses in
+/// @notice The invariant campaign of Invariants.t.sol, run with free tickets: buys that
+///         set their own free pick join the random calls. By default it runs a gate at 11 draws
+///         and one free ticket a draw; subclasses in
 ///         test/FreeGate.t.sol run the same campaign under other rules.
 /// @notice Drives the game's buying, settling, crediting, claiming, treasury, stall, donation and
 ///         sequencer actions in random order; claimResidue runs in the final drain.
-contract HandlerLR is Test {
-    BullsTF public g;
+contract HandlerLR is Sealer {
     MockUSDC public usdc;
     MockFeed public feed;
     MockSequencer public seq;
@@ -29,9 +29,9 @@ contract HandlerLR is Test {
     uint256 public stalls;
     uint256 public sweeps;
     uint256 public walks;
-    uint256 public lateResolved;     // draws resolved from draw 21 on, where the late price applies
+    uint256 public lateResolved;     // draws resolved from draw 21 on, the season's last third
 
-    uint256 public freeClaims;
+    uint256 public freeTicketsBought;
     uint256 public panics;           // arithmetic or array panics seen; the invariants require none
 
     /// @dev A refusal the game means (WrongPhase, PicksClosed and the rest) is expected here; an
@@ -78,9 +78,8 @@ contract HandlerLR is Test {
             // cross the empty range and span calls.
             bool far = predSeed % 5 == 0 ? r % 20 != 0 : r % 20 == 0;
             uint256 pred = far ? g.MAX_PREDICTION() - r % 1_000 : 299_000 + r % 2_000;
-            vm.prank(w);
-            if (winnings) { try g.buyTicketWithWinnings(pred) {} catch (bytes memory e) { _noPanic(e); } }
-            else { try g.buyTicket(pred) {} catch (bytes memory e) { _noPanic(e); } }
+            (bool ok, bytes memory e) = _tbTry(w, pred, winnings);
+            if (!ok) _noPanic(e);
         }
     }
 
@@ -182,31 +181,17 @@ contract HandlerLR is Test {
         } catch (bytes memory e) { _noPanic(e); }
     }
 
-    uint256 public pickChanges;
-
-    /// @dev Changes the pick of one of the latest tickets, as its owner.
-    function changePick(uint256 seed, uint256 predSeed) external {
-        calls++;
-        uint256 n = g.ticketCount();
-        if (n == 0) return;
-        uint256 id = n - seed % (n < 200 ? n : 200);
-        (address owner, , , , , ) = g.tickets(id);
-        if (owner == address(0)) return;
-        uint256 pred = predSeed % 3 == 0 ? g.MAX_PREDICTION() - predSeed % 1_000 : 299_000 + predSeed % 2_000;
-        vm.prank(owner);
-        try g.changePick(id, pred) { pickChanges++; } catch (bytes memory e) { _noPanic(e); }
-    }
-
-    function claimFree(uint256 seed, uint256 count, uint256 predSeed) external {
+    /// @dev A paid buy that sets its own free pick: the free ticket, if one is due, is sealed
+    ///      apart from the paid one.
+    function buyWithFreePick(uint256 seed, uint256 predSeed, uint256 freeSeed) external {
         calls++;
         address w = wallet(seed % WALLETS);
-        uint256 due = g.freeTicketsFor(w);
-        if (due == 0) return;
-        count = bound(count, 1, due);
-        uint256[] memory preds = new uint256[](count);
-        for (uint256 i; i < count; i++) preds[i] = 299_000 + uint256(keccak256(abi.encode(predSeed, i))) % 2_000;
+        usdc.mint(w, g.quoteTicket(w));
         vm.prank(w);
-        try g.claimFreeTickets(preds) { freeClaims++; } catch (bytes memory e) { _noPanic(e); }
+        usdc.approve(address(g), type(uint256).max);
+        uint256 before = g.ticketCount();
+        (bool ok, bytes memory e) = _tbfTry(w, 299_000 + predSeed % 2_000, 299_000 + freeSeed % 2_000);
+        if (ok && g.ticketCount() == before + 2) freeTicketsBought++; else if (!ok) _noPanic(e);
     }
 
     function donate(uint256 amount) external {
@@ -273,11 +258,6 @@ contract InvariantsLateRulesTest is Test {
         BullsSettings.Params memory p = BullsSettings.ethBase(makeAddr("beneficiary"));
         p.usdc = address(usdc); p.priceFeed = address(feed); p.sequencerFeed = address(seq);
         p.l = _rules();
-        // A late-entry price on as well (from draw 21 of 30, 2.25x for 10 or fewer draws played),
-        // which the shipped settings leave off; a subclass's _tweak may turn it off again.
-        p.e.lateFromPct = 69;
-        p.e.lateBelowBps = 3_450;
-        p.e.lateMultBps = 22_500;
         _tweak(p);
         vm.prank(owner);
         g = BullsSettings.deploy(p);
@@ -302,8 +282,7 @@ contract InvariantsLateRulesTest is Test {
         k = _fill(sel, k, HandlerLR.sequencer.selector, 2);
         k = _fill(sel, k, HandlerLR.closeStalled.selector, 1);
         k = _fill(sel, k, HandlerLR.quiet.selector, 1);
-        k = _fill(sel, k, HandlerLR.claimFree.selector, 3);
-        k = _fill(sel, k, HandlerLR.changePick.selector, 3);
+        k = _fill(sel, k, HandlerLR.buyWithFreePick.selector, 6);
         require(k == sel.length, "selector weights");
         targetSelector(FuzzSelector({addr: address(h), selectors: sel}));
     }
@@ -344,7 +323,7 @@ contract InvariantsLateRulesTest is Test {
         uint256 prizes;
         uint256 refunds;
         for (uint256 id = 1; id <= total; id++) {
-            (, uint32 ep, , bool settled, , uint64 paid) = g.tickets(id);
+            (, uint32 ep, bool settled, uint64 paid) = g.tickets(id);
             if (settled) continue;
             (, BullsTF.Status st, , , , ) = g.epochInfo(ep);
             if (st == BullsTF.Status.RESOLVED) { (, uint256 prize) = g.tierOf(id); prizes += prize; }
@@ -361,7 +340,7 @@ contract InvariantsLateRulesTest is Test {
         assertEq(g.prizesOwed(), prizes, "prizes owed");
         assertEq(g.refundsOwed(), refunds, "refunds owed");
         uint256 credited;
-        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
+        for (uint256 i; i < h.WALLETS(); i++) { (, , , , , , , , uint256 c) = g.players(h.wallet(i)); credited += c; }
         assertEq(g.totalUnclaimed(), credited, "credited");
     }
 
@@ -387,8 +366,7 @@ contract InvariantsLateRulesTest is Test {
             uint256 r = uint256(keccak256(abi.encode(seed, step)));
             h.buy(r, r % 8 == 0 ? 40 + r % 60 : 100 + r % 60, r >> 8, false);
             if (r % 7 == 0) h.buy(r >> 16, 10, r >> 24, true);
-            if (r % 3 == 1) h.claimFree(r >> 72, r >> 80, r >> 88);
-            for (uint256 j; j < 6; j++) h.changePick(r >> (j + 40), r >> (j + 60));
+            if (r % 3 == 1) h.buyWithFreePick(r >> 72, r >> 80, r >> 88);
             this.invariant_all();
             if (r % 11 == 0) h.sequencer(true);
             if (r % 41 == 0) h.quiet(r);
@@ -408,7 +386,7 @@ contract InvariantsLateRulesTest is Test {
             if (r % 13 == 0) h.donate(r);
             h.closeStalled();
             h.claimSweep(r >> 64);
-            if (r % 3 == 0) h.claimFree(r >> 72, r >> 80, r >> 88);
+            if (r % 3 == 0) h.buyWithFreePick(r >> 72, r >> 80, r >> 88);
             this.invariant_all();
         }
         emit log_named_uint("draws resolved", h.resolved());
@@ -425,16 +403,14 @@ contract InvariantsLateRulesTest is Test {
     /// @dev Coverage: a structured season reaches the late draws, where free tickets are
     ///      claimed, with every invariant checked on the way.
     function test_structuredSeasonReachesTheLateRules() public {
-        for (uint256 seed = 1; seed <= 6 && h.freeClaims() == 0; seed++) {
+        for (uint256 seed = 1; seed <= 6 && h.freeTicketsBought() == 0; seed++) {
             // Fixed seeds: one structured season each until one reaches the late draws.
             testFuzz_structuredSeasonsNoDrain(seed);
         }
-        emit log_named_uint("free-ticket claims", h.freeClaims());
-        emit log_named_uint("pick changes", h.pickChanges());
+        emit log_named_uint("free tickets bought", h.freeTicketsBought());
         emit log_named_uint("late draws resolved", h.lateResolved());
-        assertGt(h.pickChanges(), 0, "picks changed");
         assertGt(h.lateResolved(), 0, "late draws reached");
-        assertGt(h.freeClaims(), 0, "free tickets claimed");
+        assertGt(h.freeTicketsBought(), 0, "free tickets bought");
         afterInvariant();
     }
 
@@ -446,8 +422,7 @@ contract InvariantsLateRulesTest is Test {
             if (r % 3 == 0) h.buy(r >> 12, 20, r >> 20, false);
             // Claims while the draw is open and its buyers hold paid tickets, as well as after
             // the settle below: under a played-draws gate free tickets come only alongside one.
-            for (uint256 j; j < 12; j++) h.claimFree(r >> (j + 4), r >> (j + 12), r >> (j + 20));
-            for (uint256 j; j < 8; j++) h.changePick(r >> (j + 30), r >> (j + 50));
+            for (uint256 j; j < 12; j++) h.buyWithFreePick(r >> (j + 4), r >> (j + 12), r >> (j + 20));
             h.warp(3 days);
             h.settle(r >> 32);
             for (uint256 c; g.phase() == BullsTF.Phase.SETTLING; c++) {
@@ -457,7 +432,7 @@ contract InvariantsLateRulesTest is Test {
             this.invariant_all();
             h.settleTickets(r >> 40, 200);
             h.claim(r >> 48);
-            for (uint256 j; j < 12; j++) h.claimFree(r >> j, r >> (j + 8), r >> (j + 16));
+            for (uint256 j; j < 12; j++) h.buyWithFreePick(r >> j, r >> (j + 8), r >> (j + 16));
             this.invariant_all();
         }
     }
@@ -473,7 +448,7 @@ contract InvariantsLateRulesTest is Test {
         emit log_named_uint("late draws resolved", h.lateResolved());
         emit log_named_uint("sweep claims", h.sweeps());
         emit log_named_uint("tickets", g.ticketCount());
-        emit log_named_uint("free-ticket claims", h.freeClaims());
+        emit log_named_uint("free tickets bought", h.freeTicketsBought());
         h.drainAll();
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED), "ended");
         assertEq(g.prizesOwed(), 0, "prizes");
