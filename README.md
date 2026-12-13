@@ -158,7 +158,8 @@ every call a season needs is open to anyone. Neither keeper below opens sealed p
 `script/opener` does that and runs beside either. `script/Settle.s.sol` is an optional keeper, and
 [`cre/`](cre/README.md) is another: a Chainlink Runtime Environment workflow that makes those calls
 on a schedule, with a fast Base Sepolia season to try it on. It is tested against mocks, it settled
-and credited season 11 from Chainlink's CRE simulator, and it has not yet run on a CRE network.
+and credited seasons 11 (0.4.2) and 19 (0.5.0) from Chainlink's CRE simulator, and it has not yet
+run on a CRE network.
 
 ## How the code was checked
 
@@ -232,16 +233,17 @@ from Chainlink's CRE simulator, a draw refunded and rerun, a growing crowd, a de
 and a choppy crowd. The first declining season became the stall test: its crowd ran out of test ETH
 and the game was closed as stalled. The second finished with the pot at 0, and so did the choppy
 one, where each draw's total followed the crowd up and down while the prize per paid ticket rose in
-every draw but one. Seasons 17 and 18 ran 0.5.0, with every pick sealed by a drand time lock when
+every draw but one. Seasons 17 to 19 ran 0.5.0, with every pick sealed by a drand time lock when
 bought and opened after picks closed: 24 draws with a draw opened from the play page, draws with few
 or no tickets opened, a small field refunded, and a last draw whose unfilled places were shared over
 every paid ticket of the season; then 8 draws with a quarter of the paid tickets winning, closed as
-stalled. In seasons 11 to 18 the prize per winner on chain matched the Python model in every draw
-checked. The CRE keeper has not yet run on a CRE network, and the code has not had a professional
-audit. Whether a prediction game with prizes counts as gambling or betting under UK law, or
-elsewhere, has not been checked; that check comes before any real-money use. The licence does not
-grant production use before 1 February 2030, so this is published to be read, audited and run
-against a test network. Its limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+stalled; then 6 draws each settled and credited by the CRE workflow from Chainlink's simulator. In
+seasons 11 to 19 the prize per winner on chain matched the Python model in every draw checked. The
+CRE keeper has not yet run on a CRE network, and the code has not had a professional audit. Whether
+a prediction game with prizes counts as gambling or betting under UK law, or elsewhere, has not been
+checked; that check comes before any real-money use. The licence does not grant production use
+before 1 February 2030, so this is published to be read, audited and run against a test network. Its
+limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Licence
 

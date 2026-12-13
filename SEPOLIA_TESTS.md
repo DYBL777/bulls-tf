@@ -943,3 +943,33 @@ Every figure below was read from the contract on 12 December 2026. Feeding each 
 
 - The feed's late rounds pushed three draws back half an hour: when a draw settled too late to leave the next one its 10-minute buying window, the next draw moved to the following slot (draws 3, 5 and 7). This is the rule doing its job, and it made the season about 1 hour 30 minutes longer than planned.
 - The CRE workflow was planned for draws 4 to 6 and not used: its CLI needed a fresh sign-in, so the keeper settled them.
+
+## Season 19: every draw settled by the CRE workflow, 13 December 2026
+
+The 0.5.0 source as released, at the shipped settings, with every draw settled and credited by the CRE workflow in `cre/` running in Chainlink's CRE simulator (CLI v1.40.0) with `--broadcast`. Its deployed code matches season 18's apart from the settings fixed at deployment, and it links the same SeasonArc copy. The receiver's forwarder is the simulator's mock forwarder, [`0x8230...f3e5`](https://sepolia.basescan.org/address/0x82300bd7c3958625581cc2F77bC6464dcEcDF3e5), which passes the workflow's reports on with stand-in metadata, so the receiver pins no workflow id or owner.
+
+| Game | Receiver | Test token | Draws | Ticket |
+|---|---|---|---|---|
+| [`0xCC6F...e0c9`](https://sepolia.basescan.org/address/0xCC6FFf338B2a017F631DA4e6c1CAB8bEDcAFe0c9) ([deploy](https://sepolia.basescan.org/tx/0xa0f396229d3b22837642c9e26eeba8bedc1143c3b3783549f6be99db60f9c74d), 5,249,735 gas) | [`0xf4c0...8Cdc`](https://sepolia.basescan.org/address/0xf4c0f77266d5d9F674e610d750Bc44c8275b8Cdc) | tUSDC ([`0x0966...A7cC`](https://sepolia.basescan.org/address/0x0966A4500b5379253874B84CE1310e10089EA7cC)) | 6 | $0.10 |
+
+Settings as in season 17, with 6 draws and a tenth of the paid tickets winning. The same crowd wallet, sealed buys and opener as seasons 17 and 18; the keeper wallet only opened sealed tickets. The workflow ran every 3 minutes from a CRE wallet, read what was due from the receiver, and sent one report a run. 6 paid tickets came from other wallets, bought on the play page.
+
+Every figure below was read from the contract on 13 December 2026. Feeding each draw's paid tickets to the Python model in `sim/bulls.py` gave the same prize per winner as the contract in every tier of all 6 draws, and the same treasury total, to the unit.
+
+| Draw | Draw time (UK) | ETH price | Paid | Free | Winners (top, middle, bottom) | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|---|
+| 1 | 08:40 | $1,484.82 | 37 | 0 | 1, 1, 1 | $1.33 | $0.036 |
+| 2 | 09:40 | $1,487.71 | 41 | 0 | 1, 1, 2 | $1.92 | $0.047 |
+| 3 | 10:10 | $1,481.45 | 42 | 0 | 1, 1, 2 | $2.56 | $0.061 |
+| 4 | 10:40 | $1,473.78 | 46 | 20 | 1, 1, 2 | $3.60 | $0.078 |
+| 5 | 11:40 | $1,472.24 | 50 | 20 | 1, 1, 3 | $4.94 | $0.099 |
+| 6, last | 12:10 | $1,471.24 | 54 | 20 | 1, 1, 3 | $7.25 | $0.134 |
+
+- **12 reports, each a settle or a credit.** Each draw took one settle report, sent once the feed had a round at or after the draw's time, and one credit report a run later. Settle reports used 478,844 to 622,608 gas, and credit reports 742,261 to 1,226,204, growing with the number of tickets to look through ([first settle](https://sepolia.basescan.org/tx/0xe8539909e4cabc9c4b8d52f6c352c8011eb3b313ae3ea2cda1fff48313bf7146), [last credit](https://sepolia.basescan.org/tx/0x5ab00ed4efdc1c4706f680fed777fa52665d3fbb0b27e5bbeb80dee4e8f50a66)). Before a round existed, the workflow reported that it was waiting and sent nothing. After the last credit, the receiver's credit cursor stood past the last ticket (331 of 330) and it reported nothing due.
+- **The prize per paid ticket rose in every draw**, from $0.036 to $0.134.
+- **Money in and out.** 270 paid tickets took $27.00: $21.60 to players (80%) and $5.40 to the treasury. After the last draw `prizePot()` read 0, and `solvency()` returned held $27.00, owed $27.00, true.
+
+### Snags met, for anyone repeating this
+
+- One run of the simulator stopped on an HTTP 520 from the CRE service while checking the sign-in, and the next run went on normally. The simulator needs a fresh `cre login` in a new workspace.
+- The feed's late rounds moved draws 2 and 5 back half an hour, as in season 18.
