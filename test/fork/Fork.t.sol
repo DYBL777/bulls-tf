@@ -42,6 +42,10 @@ contract ForkTest is Test {
         assertEq(IERC20Metadata(p.usdc).decimals(), 6, "usdc decimals");
         assertEq(IERC20Metadata(p.usdc).symbol(), "USDC", "usdc symbol");
 
+        // SeasonArc first: the game's constructor refuses a chain where it has no code, and on a
+        // chain without it, placing it is a call (so it comes before any prank).
+        SeasonArcCopy.place();
+
         // The pinned read on real history. Take three consecutive rounds a, b, c in one phase
         // (this assumes the latest round is not one of the first two of a new phase) and a slot
         // one second after a: b is the first round at or after the slot.
@@ -77,7 +81,6 @@ contract ForkTest is Test {
 
         // Real USDC through a real buy.
         address owner = makeAddr("owner");
-        SeasonArcCopy.place(); // before the prank: on a chain without it, placing is a call
         vm.prank(owner);
         BullsTF g = BullsSettings.deploy(p);
         vm.prank(owner);

@@ -10,8 +10,8 @@ rise across a 30-draw season, and the last draw pays out everything that is left
     BullsBTCtf   BTC/USD on Arbitrum One, predictions to the dollar
     demo         BullsETHtf on Base Sepolia (a test network), sized for a small group
 
-0.5.0 (sealed picks) tested on Base Sepolia. Not audited, not on mainnet. The full status is near
-the end.
+0.5.0 (sealed picks) tested on Base Sepolia and Arbitrum Sepolia. Not audited, not on mainnet. The
+full status is near the end.
 
 ## Why it exists
 
@@ -180,7 +180,7 @@ behaviour checked against the author's design, before the next began. So the tes
   a failing test on the final code (SECURITY.md).
 - Gas on the shipping settings: the heaviest call measured is 6,898,858 (GAS.md).
 - A fork suite against the real feeds and USDC on each chain, run by hand: it passed on Base,
-  Arbitrum One and Base Sepolia for 0.4.0, and has not been run on this version.
+  Arbitrum One and Base Sepolia for this version.
 
 Each claim in this README, and the test behind it, is listed in SECURITY.md, "Claims and the tests
 behind them".
@@ -221,29 +221,31 @@ deployed separately. Profiles, gas, the fork suite and the mutation check are in
 
 ## Status
 
-0.5.0 TESTED ON BASE SEPOLIA. NOT AUDITED, NOT ON MAINNET. A whole fast season has run on Base
-Sepolia against Chainlink's live ETH/USD feed, every draw settled with `script/Settle.s.sol`; the
-transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork tests run the shipped
-settings against the live Base, Arbitrum One and Base Sepolia chains, real USDC included. A second
-game was settled through the keeper's receiver, with a test wallet standing in for Chainlink's
-forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules on a copy of the
-contract, and season 10 ran 0.4.0 itself for 24 draws, with people playing through the hosted play
-page alongside scripted wallets and agents. Seasons 11 to 16 ran 0.4.2: a $1 check season settled
-from Chainlink's CRE simulator, a draw refunded and rerun, a growing crowd, a declining crowd twice
-and a choppy crowd. The first declining season became the stall test: its crowd ran out of test ETH
-and the game was closed as stalled. The second finished with the pot at 0, and so did the choppy
-one, where each draw's total followed the crowd up and down while the prize per paid ticket rose in
-every draw but one. Seasons 17 to 19 ran 0.5.0, with every pick sealed by a drand time lock when
-bought and opened after picks closed: 24 draws with a draw opened from the play page, draws with few
-or no tickets opened, a small field refunded, and a last draw whose unfilled places were shared over
-every paid ticket of the season; then 8 draws with a quarter of the paid tickets winning, closed as
-stalled; then 6 draws each settled and credited by the CRE workflow from Chainlink's simulator. In
-seasons 11 to 19 the prize per winner on chain matched the Python model in every draw checked. The
-CRE keeper has not yet run on a CRE network, and the code has not had a professional audit. Whether
-a prediction game with prizes counts as gambling or betting under UK law, or elsewhere, has not been
-checked; that check comes before any real-money use. The licence does not grant production use
-before 1 February 2030, so this is published to be read, audited and run against a test network. Its
-limits are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+0.5.0 TESTED ON BASE SEPOLIA AND ARBITRUM SEPOLIA. NOT AUDITED, NOT ON MAINNET. A whole fast season
+has run on Base Sepolia against Chainlink's live ETH/USD feed, every draw settled with
+`script/Settle.s.sol`; the transactions are listed in [SEPOLIA_TESTS.md](SEPOLIA_TESTS.md). The fork
+tests run the shipped settings against the live Base, Arbitrum One and Base Sepolia chains, real
+USDC included. A second game was settled through the keeper's receiver, with a test wallet standing
+in for Chainlink's forwarder, and then closed as stalled. Seasons 7 to 9 ran the free-ticket rules
+on a copy of the contract, and season 10 ran 0.4.0 itself for 24 draws, with people playing through
+the hosted play page alongside scripted wallets and agents. Seasons 11 to 16 ran 0.4.2: a $1 check
+season settled from Chainlink's CRE simulator, a draw refunded and rerun, a growing crowd, a
+declining crowd twice and a choppy crowd. The first declining season became the stall test: its
+crowd ran out of test ETH and the game was closed as stalled. The second finished with the pot at 0,
+and so did the choppy one, where each draw's total followed the crowd up and down while the prize
+per paid ticket rose in every draw but one. Seasons 17 to 20 ran 0.5.0, with every pick sealed by a
+drand time lock when bought and opened after picks closed: 24 draws with a draw opened from the play
+page, draws with few or no tickets opened, a small field refunded, and a last draw whose unfilled
+places were shared over every paid ticket of the season; then 8 draws with a quarter of the paid
+tickets winning, closed as stalled; then 6 draws each settled and credited by the CRE workflow from
+Chainlink's simulator; then BullsBTCtf's settings on Arbitrum Sepolia, 12 draws on BTC/USD with a
+crowd rising and falling, using the same SeasonArc at the same address. In seasons 11 to 20 the
+prize per winner on chain matched the Python model in every draw checked. The CRE keeper has not yet
+run on a CRE network, and the code has not had a professional audit. Whether a prediction game with
+prizes counts as gambling or betting under UK law, or elsewhere, has not been checked; that check
+comes before any real-money use. The licence does not grant production use before 1 February 2030,
+so this is published to be read, audited and run against a test network. Its limits are in
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Licence
 

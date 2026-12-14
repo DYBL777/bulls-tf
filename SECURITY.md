@@ -1,9 +1,10 @@
 # Security
 
 **This code is unaudited and is not on mainnet.** No third party has reviewed it. 0.5.0 has run on
-Base Sepolia, a test network, with test tokens ([SEPOLIA_TESTS.md](SEPOLIA_TESTS.md), seasons 17 and
-18). The licence does not permit production use before 1 February 2030. There is no bug bounty, and
-no real funds are at risk anywhere, because nothing is live on a main network.
+Base Sepolia and Arbitrum Sepolia, test networks, with test tokens
+([SEPOLIA_TESTS.md](SEPOLIA_TESTS.md), seasons 17 to 20). The licence does not permit production use
+before 1 February 2030. There is no bug bounty, and no real funds are at risk anywhere, because
+nothing is live on a main network.
 
 If you find a flaw, please write to dybl7@proton.me rather than publishing it first. A reply may
 take a few days. What is offered in return is credit, said plainly rather than as a formality.
@@ -92,7 +93,7 @@ Each claim in the README, and the test that checks it.
 | The keeper script waits while a played draw has tickets sealed, and settles once they are all open or the grace has run | `test/Scripts.t.sol` (`test_theKeeperWaitsForThePicksToBeOpened`) |
 | The workflow names the first round at or after the slot within CRE's 15 reads per run | `cre/workflow/workflow.test.ts`, against a brute-force search |
 | Breaking the contract and the keeper's crediting rules one rule at a time is caught by the suite: 127 ways, every one caught by a failing test, all run on the final 0.5.0 code | `tools/mutate.py` (result in SECURITY.md) |
-| It runs against the real feeds and USDC on each chain | `test/fork/Fork.t.sol` (needs RPC access; run by hand, passed for 0.4.0 on all three chains) |
+| It runs against the real feeds and USDC on each chain | `test/fork/Fork.t.sol` (needs RPC access; run by hand, passed for 0.5.0 on all three chains) |
 
 ## What the suite holds the contract to
 
@@ -115,7 +116,7 @@ Each claim in the README, and the test that checks it.
 | `SealedPicks.t.sol` | 30 | a sealed ticket with no pick until opened, a wrong secret or prediction not opening it, only the buyer opening before picks close and anyone after, a second opening skipped, no opening once settlement starts or while a settlement spans calls, a zero seal buying in the open at the last opened pick (a later sealed pick not losing it to an earlier ticket), the settlement waiting for the opening and its grace, a fully opened draw settling at its slot, a draw nobody opened refunded, an unopened ticket counted in the field and losing, short tiers returning their money to the pot and in the last draw swept over the season's tickets, opened and sealed tickets mixed against a reference ranking, a tie inside a bucket by ticket id, a sparse opened field, and a short draw moving the next draw's size only by what it returned; a buy naming a settled, refunded or later epoch refused, and a lock over the limit refused, for the paid ticket and the free; opening lists of different lengths refused |
 | `InvariantsLateRules.t.sol` | 3 | the invariant campaign with buys that set their own free pick among the random calls, under a gate of 11 draws and one free ticket, and its structured seasons |
 | `Variants.t.sol` | 4 | every variant VARIANTS.md names deploying and settling a draw at its own price size, an hourly agent season running all its draws, the ETH and BTC variants against their deployment settings, and the doc naming every variant |
-| `fork/Fork.t.sol` | 3 | the shipped addresses, the pinned read and the aggregator's real bounds against Base, Arbitrum One and Base Sepolia (needs RPC; run by hand, passed for 0.4.0) |
+| `fork/Fork.t.sol` | 3 | the shipped addresses, the pinned read and the aggregator's real bounds against Base, Arbitrum One and Base Sepolia (needs RPC; run by hand, passed for 0.5.0) |
 | `gas/` | 22 | GAS.md's figures, under their own profiles (outside them forge reports each gas suite as one skipped test); at the field cap, every ticket's tier read back against the winner counts, and the books; the field-cap cases again with a quarter of the field winning |
 
 The deploy script (0.4.2) has also been run with `--broadcast` against a local chain started as

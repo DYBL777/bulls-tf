@@ -689,7 +689,10 @@ sized by SeasonArc (linked unedited).
   all tickets. Then: SEPOLIA_TESTS.md adds seasons 17 and 18, run on 0.5.0 (sealed picks, a last draw
   swept over every paid ticket, a quarter of the paid tickets winning, a stalled game closed);
   README and SECURITY say 0.5.0 has run on Base Sepolia; the mutation result covers all 127 mutants
-  on the final code.
+  on the final code. Then: seasons 19 (every draw settled by the CRE workflow from Chainlink's
+  simulator) and 20 (BullsBTCtf on Arbitrum Sepolia) are added to SEPOLIA_TESTS.md, and the fork
+  test places SeasonArc before building the game, which refuses a chain without it; the fork suite
+  passes on all three chains for 0.5.0.
 - 0.4.2: the gas-limit tests are held on the shipping settings only, so the test-settings job
   passes; the worst credit report is held to the workflow's 6 million; SECURITY.md's suite table
   adds Variants and counts the gas tests; the mutation check covers the keeper's crediting rules

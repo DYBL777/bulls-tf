@@ -1,11 +1,13 @@
-# Base Sepolia tests
+# Sepolia tests
 
-What has been run on Base Sepolia (chain 84532), a test network, and what it showed. Every
-transaction here can be opened on [sepolia.basescan.org](https://sepolia.basescan.org); the
-contract pages list all of them, including each ticket buy.
+What has been run on Base Sepolia (chain 84532) and, for season 20, Arbitrum Sepolia (chain
+421614), both test networks, and what it showed. Every transaction here can be opened on
+[sepolia.basescan.org](https://sepolia.basescan.org), or for season 20 on
+[sepolia.arbiscan.io](https://sepolia.arbiscan.io); the contract pages list all of them, including
+each ticket buy.
 
 Test money only: seasons 1 to 3 used a mintable test token, not Circle's USDC (why, under
-season 1's "Setup"); seasons 4 to 10 and 12 to 16 used Circle's test USDC, and seasons 11, 17 and 18 a separate test token (tUSDC) that anyone may mint. Real USDC is covered by the fork tests, which run the shipped settings against the live
+season 1's "Setup"); seasons 4 to 10 and 12 to 16 used Circle's test USDC, and seasons 11 and 17 to 20 a separate test token (tUSDC) that anyone may mint. Real USDC is covered by the fork tests, which run the shipped settings against the live
 Base, Arbitrum One and Base Sepolia chains (`test/fork/Fork.t.sol`; OPERATIONS.md, "Build").
 
 ## Season 1: a whole fast season, 18 to 19 November 2026
@@ -973,3 +975,39 @@ Every figure below was read from the contract on 13 December 2026. Feeding each 
 
 - One run of the simulator stopped on an HTTP 520 from the CRE service while checking the sign-in, and the next run went on normally. The simulator needs a fresh `cre login` in a new workspace.
 - The feed's late rounds moved draws 2 and 5 back half an hour, as in season 18.
+
+## Season 20: BullsBTCtf on Arbitrum Sepolia, 14 December 2026
+
+The 0.5.0 source as released, with BullsBTCtf's settings (`btcArbitrum` in `script/BullsSettings.sol`: BTC/USD, one-dollar steps, predictions up to $100,000,000) on Arbitrum Sepolia (chain 421614), to run the second shipped variant on a second chain. Arbitrum Sepolia's BTC/USD feed ([`0x56a4...8e69`](https://sepolia.arbiscan.io/address/0x56a43EB56Da12C0dc1D972ACb089c06a5dEF8e69)) published a round every 2 minutes during the season. The network has no sequencer uptime feed, so the sequencer check was off; the fork test covers Arbitrum One's. Deploying placed SeasonArc at the same address as on Base Sepolia, [`0xDaD8...4Cb1`](https://sepolia.arbiscan.io/address/0xDaD8C9Fa842f77151713FD4a8C7BD52330c14Cb1), with the same code (fingerprint `0x8e11285b...89c7` on both chains).
+
+| Game | Test token | Draws | Ticket |
+|---|---|---|---|
+| [`0x22ca...6B24`](https://sepolia.arbiscan.io/address/0x22cad74370Bc83A9228AeFd5f60076B0214A6B24) ([deploy](https://sepolia.arbiscan.io/tx/0x542484ca08239b5b7d6d101243b204ce6cfd8555e3972cd1911dc8daf064867d), 5,472,888 gas) | tUSDC ([`0xed43...5249`](https://sepolia.arbiscan.io/address/0xed43Ab71F4838Bbb6366683c37a188959c175249)) | 12 | $0.10 |
+
+Draws 30 minutes apart, picks closing 5 minutes before a draw, a 10-minute opening wait, the smallest field 34, a tenth of the paid tickets winning, and free tickets from a wallet's fourth draw. A crowd wallet topped each draw up to a set shape, rising from 34 paid tickets to 78 at draw 6 and falling back to 34 at draw 12, each a sealed random prediction within $40 of the latest feed price. The keeper wallet opened the sealed tickets with `script/opener`, settled and credited with `script/Settle.s.sol`; on every third draw the crowd opened its own first.
+
+Every figure below was read from the contract on 14 December 2026. Feeding each draw's paid tickets to the Python model in `sim/bulls.py` gave the same prize per winner as the contract in every tier of all 12 draws, and the same treasury total, to the unit.
+
+| Draw | Draw time (UK) | BTC price (test feed) | Paid | Free | Winners (top, middle, bottom) | Paid out | Per paid ticket |
+|---|---|---|---|---|---|---|---|
+| 1 | 11:26 | $46,905.37 | 34 | 0 | 1, 1, 1 | $1.22 | $0.036 |
+| 2 | 11:56 | $46,926.02 | 43 | 0 | 1, 1, 2 | $1.75 | $0.041 |
+| 3 | 12:26 | $46,825.56 | 52 | 0 | 1, 1, 3 | $2.39 | $0.046 |
+| 4 | 12:56 | $46,796.02 | 60 | 20 | 1, 1, 4 | $3.11 | $0.052 |
+| 5 | 13:26 | $46,884.50 | 69 | 20 | 1, 1, 4 | $4.01 | $0.058 |
+| 6 | 13:56 | $46,906.47 | 78 | 20 | 1, 2, 4 | $5.07 | $0.065 |
+| 7 | 14:26 | $46,787.32 | 71 | 20 | 1, 1, 5 | $5.18 | $0.073 |
+| 8 | 14:56 | $46,722.57 | 63 | 20 | 1, 1, 4 | $5.21 | $0.083 |
+| 9 | 15:26 | $47,169.89 | 56 | 20 | 1, 1, 3 | $5.33 | $0.095 |
+| 10 | 15:56 | $46,914.77 | 49 | 20 | 1, 1, 2 | $5.51 | $0.112 |
+| 11 | 16:26 | $46,918.95 | 41 | 20 | 1, 1, 2 | $5.76 | $0.140 |
+| 12, last | 16:56 | $46,760.69 | 34 | 20 | 1, 1, 1 | $7.44 | $0.219 |
+
+- **Every draw ran on time.** Each settled 1 to 4 minutes after its draw time, so none was moved to a later slot. On Base Sepolia, where the ETH/USD feed's rounds often came 10 to 20 minutes after a draw's time, two or three draws a season moved.
+- **The prize per paid ticket rose in every draw**, from $0.036 to $0.219, while the crowd rose and fell. Each draw's total followed the crowd up to draw 6 and kept rising after it, more slowly, as the pot was spread over fewer draws.
+- **Money in and out.** 650 paid tickets took $65.00: $52.00 to players (80%) and $13.00 to the treasury. After the last draw `prizePot()` read 0, and `solvency()` returned held $65.00, owed $65.00, true.
+- **Gas.** A sealed buy averaged about 200,000 gas and opening about 26,500 a ticket, against about 195,000 and 25,500 to 29,000 on Base Sepolia. In test ETH the whole season cost the crowd 0.0028 and the keeper 0.0006, deploy included. Arbitrum's gas includes the cost of posting each transaction's data to Ethereum, which a sealed buy's 641-byte lock adds to; test-network prices are no guide to mainnet costs on either chain.
+
+### Snags met, for anyone repeating this
+
+- Test ETH for Arbitrum Sepolia came from a Sepolia faucet to the keeper wallet, then through Arbitrum's bridge (its Inbox contract on Sepolia, `depositEth`), which took about 10 minutes.
