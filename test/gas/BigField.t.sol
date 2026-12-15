@@ -55,10 +55,10 @@ contract BigFieldTest is Base {
         for (uint256 i = from; i < to; i++) {
             address w = _wallet(i);
             usdc.mint(w, 10 * U);
-            vm.startPrank(w);
+            vm.prank(w);
             usdc.approve(address(g), type(uint256).max);
+            vm.prank(w);
             _tb(_pred(n, i, sd));
-            vm.stopPrank();
         }
     }
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Reads a contract's event logs a window of blocks at a time. Some public nodes refuse a wide
 // range (Base Sepolia's own node allows 200 blocks); a refused window is halved, down to MIN_SPAN,
 // and read again, and the narrower window is kept for the reads after it. Requests are spaced

@@ -97,11 +97,10 @@ scans across empty range, each reading two storage words. Every call measured st
 million gas, well inside a block on Base or Arbitrum One.
 
 `test/gas/BigField.t.sol` settles fields past the shipped cap, up to the contract's ceiling of
-1,111,110 tickets. It was last run before free tickets and sealed picks, when the heaviest call was
-3,429,935 and the fields took 3 to 9 calls (93 for 555,555 tickets each on its own cent). It has
-not been run on this version. The scan alone would take about 210 calls at 500,000 tickets and
-about 463 at 1,111,110 (four units for every eight tickets, 1,200 a call); OPERATIONS, "Choosing a
-field cap", treats those as estimates.
+1,111,110 tickets. On this version, with predictions spread $50 either side of the price, 250,000
+tickets settled in 103 calls and 500,000 in 179, the heaviest call 3,541,633 and 3,542,002 gas. The
+ceiling cases ran out of memory on a 7 GB machine; from the two measured fields, 1,111,110 tickets
+would take about 365 calls (OPERATIONS, "Choosing a field cap").
 
 ## Rerunning
 

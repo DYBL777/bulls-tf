@@ -960,10 +960,10 @@ const W = { provider: null, signer: null, me: null, game: null, usdc: null, feed
   sized: new Map(), resolved: new Map(), cancelled: new Map() };
 makePct($("wDown"), $("wUp"), $("wGuess"), () => W.st && W.st.latest ? Math.round(feedUsd(W.st.latest.answer) * 100) : 0, hintW);
 // The test season this page points at. Change these lines when a new season is deployed.
-const SEASON = { name: "Season 18: 0.5.0, a quarter of tickets win, 8 draws half an hour apart",
-  game: "0x59bd22450336b807f0086a7500583C10247Ed7eC", token: "0x0966A4500b5379253874B84CE1310e10089EA7cC",
-  fromBlock: 70665850, firstSlot: 1797057168, draws: 8, interval: 1800, cutoff: 300, ticket: "$0.10",
-  note: "This season is set so a quarter of the paid tickets win (1%, 3% and 21%); the shipped setting is a tenth. Draw 7 is left unsettled on purpose, to test closing a stalled game. Tickets are paid in test dollars (tUSDC): press Get 20 test dollars for free ones. Picks are sealed until picks close. Free tickets start once a wallet has played 3 draws." };
+const SEASON = { name: "Season 19: 0.5.0, settled by Chainlink's CRE simulator, 6 draws half an hour apart",
+  game: "0xCC6FFf338B2a017F631DA4e6c1CAB8bEDcAFe0c9", token: "0x0966A4500b5379253874B84CE1310e10089EA7cC",
+  fromBlock: 71139170, firstSlot: 1797151213, draws: 6, interval: 1800, cutoff: 300, ticket: "$0.10",
+  note: "Season 19 has finished and no season is running now. Winnings and refunds from it can still be credited and taken out here. Every draw in it was settled and credited by the CRE workflow running in Chainlink's simulator, with a tenth of the paid tickets winning." };
 function ukDay(t){ return new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }); }
 function ukTime(t, withDay){ return new Date(t * 1000).toLocaleString("en-GB", Object.assign({ timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" }, withDay ? { weekday: "short", day: "numeric", month: "short" } : {})); }
 function renderBanner(){
@@ -1585,7 +1585,8 @@ $("wBuy").onclick = async () => {
   const bal = fromWin ? 0n : await W.usdc.balanceOf(W.me);
   if(!fromWin && bal < price){ showMsg($("wMsg"), `You need ${money(usdcN(price))} of test dollars and have ${money(usdcN(bal))}. Press Get 20 test dollars.`, "warn"); return; }
   if(!fromWin){
-    // Approve exactly the ticket price, no more (KNOWN_ISSUES has the reason).
+    // Approve exactly the ticket price, no more: a standing approval would let a faulty or
+    // replaced page, or a game with a fault, take more than the ticket from this wallet.
     const allowed = await safe(W.usdc.allowance(W.me, W.game.target), 0n);
     if(allowed < price){ const ok = await send("Let the game take " + money(usdcN(price)), () => W.usdc.approve(W.game.target, price)); if(!ok) return; }
   }

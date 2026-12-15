@@ -922,7 +922,7 @@ The same 0.5.0 source as released, set so a quarter of the paid tickets win, to 
 |---|---|---|---|---|
 | [`0x59bd...D7eC`](https://sepolia.basescan.org/address/0x59bd22450336b807f0086a7500583C10247Ed7eC) ([deploy](https://sepolia.basescan.org/tx/0x7e9f573db4315b7dc657e2047e5d99fb672f5fae610e2677c48474ed03fcc45c), 5,249,735 gas) | [`0xF16a...6402`](https://sepolia.basescan.org/address/0xF16a6b08a8f101E3993F3D81A1b0d81F7e506402) | tUSDC ([`0x0966...A7cC`](https://sepolia.basescan.org/address/0x0966A4500b5379253874B84CE1310e10089EA7cC)) | 8 | $0.10 |
 
-Settings as in season 17, except: 8 draws; the closest 1%, the next 3% and the next 21% winning (`T3_WIN_BPS` 2,100), so a quarter of the paid tickets; a stall timeout of 95 minutes, the shortest the contract accepts at a 30-minute draw interval (it must be longer than three intervals); and sales stopping 60 minutes after the last completed draw. The same crowd wallet, sealed buys, opener and keeper as season 17. The keeper settled and credited draws 1 to 6 and was then stopped, leaving draw 7 open.
+Settings as in season 17, except: 8 draws; the closest 1%, the next 3% and the next 21% winning (`T3_WIN_BPS` 2,100), so a quarter of the paid tickets; a stall timeout of 95 minutes, just over the contract's minimum at a 30-minute draw interval (it must be longer than three intervals, so 90 minutes); and sales stopping 60 minutes after the last completed draw. The same crowd wallet, sealed buys, opener and keeper as season 17. The keeper settled and credited draws 1 to 6 and was then stopped, leaving draw 7 open.
 
 Every figure below was read from the contract on 12 December 2026. Feeding each draw's paid tickets to the Python model in `sim/bulls.py`, then its stall close, gave the same prize per winner as the contract in every tier of draws 1 to 6, and the same refund, sweep rate, rounding left to the beneficiary and treasury total, to the unit.
 
@@ -948,7 +948,7 @@ Every figure below was read from the contract on 12 December 2026. Feeding each 
 
 ## Season 19: every draw settled by the CRE workflow, 13 December 2026
 
-The 0.5.0 source as released, at the shipped settings, with every draw settled and credited by the CRE workflow in `cre/` running in Chainlink's CRE simulator (CLI v1.40.0) with `--broadcast`. Its deployed code matches season 18's apart from the settings fixed at deployment, and it links the same SeasonArc copy. The receiver's forwarder is the simulator's mock forwarder, [`0x8230...f3e5`](https://sepolia.basescan.org/address/0x82300bd7c3958625581cc2F77bC6464dcEcDF3e5), which passes the workflow's reports on with stand-in metadata, so the receiver pins no workflow id or owner.
+The 0.5.0 source as released, at season 17's settings, with every draw settled and credited by the CRE workflow in `cre/` running in Chainlink's CRE simulator (CLI v1.40.0) with `--broadcast`. Its deployed code matches season 18's apart from the settings fixed at deployment, and it links the same SeasonArc copy. The receiver's forwarder is the simulator's mock forwarder, [`0x8230...f3e5`](https://sepolia.basescan.org/address/0x82300bd7c3958625581cc2F77bC6464dcEcDF3e5), which passes the workflow's reports on with stand-in metadata, so the receiver pins no workflow id or owner.
 
 | Game | Receiver | Test token | Draws | Ticket |
 |---|---|---|---|---|

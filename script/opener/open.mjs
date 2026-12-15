@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Keeper: opens every sealed ticket of the current draw from its drand lock, once picks have closed.
 //   node open.mjs <rpc> <game> [fromBlock]     (signer key in env KEEPER_KEY, never printed)
 // Finds the block the current epoch opened in (its EpochOpened event, read back from the head;

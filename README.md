@@ -189,7 +189,8 @@ behind them".
 
     npm install
     forge install foundry-rs/forge-std@v1.16.2
-    forge test
+    forge test        # the whole tree needs more than 7 GB of memory to build; on less,
+                      # run one file at a time: forge test --match-path test/Game.t.sol
     python3 sim/economics.py --check
     python3 tools/fragscan.py src/*.sol script/*.sol test/*.sol test/fork/*.sol test/gas/*.sol cre/contracts/*.sol cre/script/*.sol
 
@@ -251,8 +252,9 @@ so this is published to be read, audited and run against a test network. Its lim
 
 Business Source License 1.1, licensor DYBL Foundation, on `src/BullsTF.sol`,
 `script/Deploy.s.sol`, the play page and the Season Lab, becoming MIT on 1 February 2030. The
-tests, the other scripts, `cre/` and the Python under `sim/` and `tools/` are MIT already;
-SeasonArc, under `lib/`, carries its own licence, and `test/vendor/` holds ten unmodified Chainlink
+tests, the other scripts (the keeper's opener in `script/opener/` among them), `cre/` and the
+Python under `sim/` and `tools/` are MIT already; SeasonArc, under `lib/`, carries its own
+licence (as does its compiled code inside `script/SeasonArcCopy.sol`), and `test/vendor/` holds ten unmodified Chainlink
 files under Chainlink's MIT licence.
 Reading, auditing, testing, forking for study and building privately are all granted; a live
 deployment that takes other people's money needs a separate licence. The date is there to protect

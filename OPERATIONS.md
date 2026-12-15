@@ -147,11 +147,12 @@ shipped CRE schedule, one report a run every 3 minutes:
     tickets a draw   settlement calls            credit reports   settling, every 3 min   crediting, every 3 min
     10,000           6                           100              18 minutes              5.0 hours
     111,111          40 to 49                    1,112            2.0 to 2.5 hours        55.6 hours
-    500,000          about 210 (estimated)       5,000            about 10.5 hours        250 hours
-    1,111,110        about 463 (estimated)       11,112           about 23 hours          556 hours
+    250,000          103                         2,500            about 5.2 hours         125 hours
+    500,000          179                         5,000            about 9 hours           250 hours
+    1,111,110        about 365 (estimated)       11,112           about 18 hours          556 hours
 
-The estimates are the ticket scan alone, at four work units for every eight tickets; the larger
-fields have not been settled on this version (GAS.md). Opening comes before all of this. It may
+The 250,000 and 500,000 rows were settled on this version (GAS.md); the ceiling is extrapolated
+from them, because a whole draw at the ceiling needs more memory than the test machine had. Opening comes before all of this. It may
 start when picks close and has until the opening wait runs out, `PICK_CUTOFF + REVEAL_GRACE`: 25
 hours as shipped, 50 minutes on the three-hourly pace and 30 on the hourly. At about 50,700 gas a
 ticket, a draw of 10,000 takes about 507 million gas and one of 111,111 about 5.6 billion.
@@ -165,8 +166,7 @@ a report, and 10,000 tickets would take about 2.6 hours (KNOWN_ISSUES 26).
 keeps its slot only if `PICK_CUTOFF + MIN_PICK_WINDOW` still lies ahead of it; otherwise it moves a
 whole `DRAW_INTERVAL` later. So settling has `DRAW_INTERVAL - PICK_CUTOFF - MIN_PICK_WINDOW`, 24
 hours at the shipped timings, less the opening wait when a ticket is left sealed (an hour as
-shipped, so 23 hours), which every row above meets, the largest only just with every ticket open
-and not with one sealed. Crediting has no deadline: winners can credit
+shipped, so 23 hours), which every row above meets. Crediting has no deadline: winners can credit
 their own tickets (`settleTickets` is open to anyone) and claim at any time. But crediting that
 outlasts a draw interval leaves a backlog that grows draw after draw, so it decides how large a cap
 a keeper's schedule can serve.
@@ -184,6 +184,44 @@ draw, 143,000 tickets; the shipped 111,111 is 78% of that. The agent paces in VA
 same rule (1,500 hourly, 4,500 three-hourly, both 75%). CRE allows a run every 30 seconds, six
 times as many: about 860,000 tickets in 72 hours, so a cap near 650,000. Then set the cap above the
 largest crowd expected in a draw, so that the expected peak is 70 to 80% of it.
+
+**What each pace can take, measured.** On 14 December 2026 one draw each on Base Sepolia (2,000
+tickets) and Arbitrum Sepolia (1,575) was bought, opened, settled and credited by one keeper wallet
+running `script/opener/open.mjs` and `script/Settle.s.sol`:
+
+    step                                   Base Sepolia              Arbitrum Sepolia
+    a sealed buy                           176,400 gas               176,400 gas
+    opening, one keeper                    about 420 tickets a min   about 410 tickets a min
+    settling, from the draw time           1 min 49 s                1 min 43 s
+    crediting, one keeper, batches of 200  about 305 tickets a min   about 325 tickets a min
+
+Those buyers' predictions sat within 40 price steps of each other, so many shared a pick and
+opening cost about 17,600 gas a ticket; a crowd spread wider costs up to about 50,700 (above), which
+makes each batch larger but needs no more transactions. The keeper's speed is set by its one wallet
+sending one transaction at a time, not by the chain; opening and crediting are open to anyone and
+can be split by ticket range, so two wallets do about twice as much.
+
+From those rates, with opening given about 40% of a draw interval and crediting 75% (the rule
+above), the tickets a draw can safely take at each pace, by who does the work:
+
+    draw interval   CRE as built         CRE every 30 s   one keeper wallet   chain, per 1M gas/s
+                    (3 min, 100 a run)                    (opens and credits)  given to the game
+    1 hour          1,500                9,000            9,500               10,000
+    3 hours         4,500                27,000           28,500              30,000
+    6 hours         9,000                54,000           57,500              61,000
+    12 hours        18,000               108,000          115,000             122,000
+    1 day           36,000               216,000          230,000             244,000
+    3 days          108,000              about 650,000    about 690,000       about 734,000
+
+The last column is how many 176,400-gas buys fit in half the interval for each million gas a second
+of the chain's capacity the game can count on: Base offers about 200 million a second in all and
+Arbitrum One aims for 7 to 10 million, but how much of either a game gets depends on everything else
+on the chain, which a test network cannot show. The safe figure for a set-up is the smallest that
+applies to it: with CRE as built, about 1,500 tickets a draw at an hourly pace on either chain.
+The contract accepts any interval whose timings fit (above `PICK_CUTOFF + REVEAL_GRACE +
+MIN_PICK_WINDOW`, so draws half an hour apart were run on Base Sepolia); an hour is the shortest
+pace suggested here, since at half an hour the late feed rounds seen on Base Sepolia moved two or
+three draws a season to the next slot (KNOWN_ISSUES 29).
 
 **What a larger cap does to the money.** The figures below are a model (`sim/field_cap.py`, which
 runs `run()` from `sim/bulls.py`): the shipped settings, 30 draws, every draw full, one $10 ticket

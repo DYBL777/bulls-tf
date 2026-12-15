@@ -26,8 +26,8 @@ contract Settle is Script {
     // Tickets credited per transaction: about 3.1 million gas at 200 (GAS.md has 100 at
     // 1,542,752), well inside a block.
     uint256 internal constant CREDIT_BATCH = 200;
-    // A bound on the script's settlement loop, far above the 49 calls the heaviest measured
-    // field takes (GAS.md).
+    // A bound on the script's settlement loop, above the 179 calls a 500,000-ticket field took and
+    // the about 365 estimated at the contract's ceiling (GAS.md).
     uint256 internal constant MAX_WALK_CALLS = 1_000;
     // A bound on the search back from the latest round: about one round a minute across the 14
     // days a full draw can wait for settlement. Past it, find the round by hand and use

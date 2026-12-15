@@ -11,7 +11,7 @@ project's own testing, however thorough, and it cannot stand in for an independe
 **2. The fork suite needs RPC access, so it is run by hand.** `test/fork/Fork.t.sol` checks the
 shipped feed, sequencer and USDC addresses against Base, Arbitrum One and Base Sepolia, runs the
 deploy script's checks and deployment there and the pinned read on real round ids. It passed on all
-three chains for 0.4.0 (27 November 2026, through public RPC nodes). The GitHub run skips it, so a
+three chains for 0.5.0 (14 December 2026, through public RPC nodes). The GitHub run skips it, so a
 change to the addresses or to those chains shows only when it is run again.
 
 **3. Seasons have run only against a test network's feed.** Every settlement in the suite reads a
@@ -182,9 +182,9 @@ the lines are placed, a scan reads the draw's ticket ids from the first, eight a
 work units, to find each line's last winner inside its bucket, so every draw also costs about one
 unit for every two tickets up to the last line's winner, whatever the crowd's shape: a field of
 10,000 spread around the price took 6 calls, against 2 before picks were sealed. At the contract's
-ceiling of 1,111,110 tickets that is about 463 calls, about 23 hours at one call every 3 minutes,
-close to the 24 hours a draw has to settle before the next one moves (OPERATIONS, "Choosing a
-field cap").
+ceiling of 1,111,110 tickets that is about 365 calls (500,000 took 179), about 18 hours at one
+call every 3 minutes, inside the 24 hours a draw has to settle before the next one moves
+(OPERATIONS, "Choosing a field cap").
 
 **15. The prediction ceiling.** Predictions above $1,000,000 for ETH or $100,000,000 for BTC are
 refused. The ceiling bounds the walk. If the price itself passed the ceiling, every prediction would
@@ -265,14 +265,14 @@ game will not settle (KNOWN_ISSUES 6 and 7) is tried again every run until the s
 failed transaction each time. Only a trial failure that says the call reverted counts as a refusal;
 any other failure (out of gas, since CRE documents no gas limit for reads; a node error; unfamiliar
 wording) sends the settle, so a surprise costs a failed transaction rather than a waiting draw. How
-CRE words a refused trial is not yet confirmed: season 11, the workflow's one season in the CRE
-simulator, had no refused draw (`cre/README.md`). A settle refused on chain after an accepted trial
+CRE words a refused trial is not yet confirmed: seasons 11 and 19, the workflow's two seasons in the
+CRE simulator, had no refused draw (`cre/README.md`). A settle refused on chain after an accepted trial
 (the state changed in between) credits earlier winners instead, while any are due, and otherwise
 fails. While the workflow cannot name a round or the game refuses the trial, it credits earlier
 winners instead when any are due, and otherwise sends nothing. The receiver and the workflow are
 tested against mocks, and the receiver behind Chainlink's forwarder contract with test signers
-(`test/Forwarder.t.sol`). The workflow has run one season in the CRE simulator with real
-transactions (season 11 in SEPOLIA_TESTS.md) but not on a CRE network, which forwarder version a
+(`test/Forwarder.t.sol`). The workflow has run two seasons in the CRE simulator with real
+transactions (seasons 11 and 19 in SEPOLIA_TESTS.md) but not on a CRE network, which forwarder version a
 network runs has not been checked, and deploying a workflow needs Chainlink's approval. The game
 does not depend on any of this: if the workflow stops, anyone makes the same calls
 (`cre/README.md`).
@@ -351,3 +351,15 @@ cap was measured at a quarter as well (GAS.md): the heaviest call is unchanged, 
 stops at the same work budget, but a field of 111,111 takes 52 to 76 calls instead of 40 to 49.
 Crediting looks at 100 tickets a report either way, so the number of credit reports does not
 change; more of each report's tickets are winners.
+
+**29. The pace limits the field.** A draw's tickets have to be bought, opened, settled and
+credited within a draw interval, and each takes time: one keeper wallet opened about 400 tickets a
+minute and credited about 300 on Base Sepolia and Arbitrum Sepolia, and the CRE workflow as built
+credits 100 tickets every 3 minutes. So a fast pace serves a smaller field: with CRE as built, about
+1,500 tickets a draw at an hourly pace, and with one keeper wallet about 9,500 (OPERATIONS,
+"Choosing a field cap", has the measurements and every pace from an hour to three days). The
+contract does not tie `MAX_FIELD` to the pace: it accepts any interval whose timings fit, and a draw
+larger than its keeper can serve still settles, later. Two settings bear on it: an hour is the
+shortest pace suggested here, and the field cap is set from the keeper's schedule as OPERATIONS
+describes. More keeper wallets, a faster CRE schedule, or crediting more tickets per report raise
+the figures; a busier chain lowers them.

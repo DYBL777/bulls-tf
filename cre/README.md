@@ -7,9 +7,9 @@ schedule, and a fast Base Sepolia season to try it with.
 
 Status: the receiver, the workflow and the fast season are tested against mocks (Foundry, and
 `bun test` on the CRE SDK's test runtime), and the receiver behind Chainlink's own forwarder
-contract with test signers. The workflow has run one season in Chainlink's CRE simulator with real
-transactions on Base Sepolia (season 11 in [SEPOLIA_TESTS.md](../SEPOLIA_TESTS.md): six settle
-reports and five credit reports). It has not been deployed to a CRE network, and nothing here has
+contract with test signers. The workflow has run two seasons in Chainlink's CRE simulator with real
+transactions on Base Sepolia (seasons 11 and 19 in [SEPOLIA_TESTS.md](../SEPOLIA_TESTS.md): on
+0.4.2, six settle reports and five credit reports; on 0.5.0, six of each). It has not been deployed to a CRE network, and nothing here has
 been audited.
 
 ## How it fits
@@ -97,8 +97,9 @@ signed reports, the real metadata, the ERC-165 check it makes, and the worst cre
    first runs, which the tests check only against mocks: how a refused trial settle is worded in
    the log (the workflow counts it as a refusal only when the message says the call reverted),
    and whether the reply to a sent report includes the receiver's outcome (when it does not, the
-   log says so). Season 11 answered the second: all eleven replies included the receiver's
-   outcome. The first is still open, because no draw was refused in that season.
+   log says so). Seasons 11 and 19 answered the second: all 23 replies included the receiver's
+   outcome. The first is still open, because no draw was refused in either season (in season 19
+   the workflow waited for a feed round rather than sending a settle the game would refuse).
 3. **CRE simulator, real transactions.** The same command with `--broadcast`. Reports go through
    Chainlink's mock forwarder, and the account needs Base Sepolia ETH. One run does one job, so
    something has to run it every few minutes.
@@ -142,8 +143,8 @@ to run on a timer. Add `--slow` when the signer is an EIP-7702 smart account (OP
 "Deploy"). SEPOLIA_TESTS.md records a whole season run this way. `play()` buys
 sealed and opens its own tickets at once, the free tickets that come with its buys included, so
 the season does not need a keeper to open picks.
-`play/index.html` has not been updated for sealed picks yet (README.md), so it cannot buy on a
-0.5.0 game; `script/opener/lock.mjs` makes a seal and lock for a buy by hand. Picks are open from
+`play/index.html` buys sealed tickets on a 0.5.0 game, and `script/opener/lock.mjs` makes a seal
+and lock for a buy by hand. Picks are open from
 a draw's settlement until an hour before the next slot.
 
 The ETH/USD feed on Base Sepolia updates when it chooses to, not on a clock. The game settles on

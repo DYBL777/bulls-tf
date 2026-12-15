@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Checks for the opener: the lock round is published strictly after picks close at every close
 // time in a drand period, and a seal, lock and open round trip gives the pick and secret back
 // and matches the seal. Needs the drand network. Run: node test.mjs

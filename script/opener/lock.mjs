@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Sealed picks for BullsTF 0.5.0: makes a seal and its drand time lock, and opens a lock.
 //   node lock.mjs seal <buyer> <prediction> <unlockUnixTime> [margin] -> seal secret lockedHex round
 //   node lock.mjs open <lockedHex>                                    -> prediction secret

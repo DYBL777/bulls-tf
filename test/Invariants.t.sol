@@ -114,6 +114,25 @@ contract Handler is Sealer {
         }
     }
 
+    uint256 public repeatBought;    // tickets bought with a zero seal (in the open, last pick again)
+
+    /// @dev Buys with a zero seal: in the open, at the wallet's last opened paid prediction, or
+    ///      refused when it has none. A free ticket asked for the same way rides along.
+    function buyRepeat(uint256 seed, uint256 count) external {
+        calls++;
+        count = bound(count, 1, 20);
+        for (uint256 i; i < count; i++) {
+            address w = wallet((seed % WALLETS + i) % WALLETS);
+            usdc.mint(w, g.quoteTicket(w));
+            vm.prank(w);
+            usdc.approve(address(g), type(uint256).max);
+            vm.prank(w);
+            try g.buyTicket(_ep(), bytes32(0), "", bytes32(0), "") returns (uint256) {
+                repeatBought++;
+            } catch (bytes memory e) { _noPanic(e); }
+        }
+    }
+
     /// @dev Opens some of the open draw's sealed tickets: after picks close as a stranger (the
     ///      keeper), before then as each ticket's owner. Tickets of other draws are dropped.
     function revealPending(uint256 seed) external {
@@ -308,13 +327,14 @@ contract InvariantsTest is Test {
         h = new Handler(g, usdc, feed, seq, owner);
         targetContract(address(h));
         // Weighted by repetition: buying, time and settling dominate, as they do in a season.
-        // Silence and the stall close are one in forty-six each, since after a close every later call
-        // in the run does nothing; most runs then reach deep into a season first.
-        bytes4[] memory sel = new bytes4[](46);
+        // Silence and the stall close are one in forty-seven each, since after a close every later
+        // call in the run does nothing; most runs then reach deep into a season first.
+        bytes4[] memory sel = new bytes4[](47);
         uint256 k;
         k = _fill(sel, k, Handler.buy.selector, 8);
         k = _fill(sel, k, Handler.buySealed.selector, 3);
         k = _fill(sel, k, Handler.revealPending.selector, 3);
+        k = _fill(sel, k, Handler.buyRepeat.selector, 1);
         k = _fill(sel, k, Handler.warp.selector, 6);
         k = _fill(sel, k, Handler.settle.selector, 6);
         k = _fill(sel, k, Handler.continueSettle.selector, 4);
@@ -441,6 +461,7 @@ contract InvariantsTest is Test {
         emit log_named_uint("sealed tickets bought", h.sealedBought());
         emit log_named_uint("sealed tickets opened", h.opened());
         emit log_named_uint("draws resolved short of winners", h.shortDraws());
+        emit log_named_uint("zero-seal tickets bought", h.repeatBought());
         // A season can legitimately end with no draw resolved: an under-filled first draw followed
         // by a long silence is stall-closed. So the floor is that something happened.
         assertGt(h.resolved() + h.cancelled() + h.stalls(), 0, "the campaign did something");
@@ -460,6 +481,7 @@ contract InvariantsTest is Test {
         emit log_named_uint("sealed tickets bought", h.sealedBought());
         emit log_named_uint("sealed tickets opened", h.opened());
         emit log_named_uint("draws resolved short of winners", h.shortDraws());
+        emit log_named_uint("zero-seal tickets bought", h.repeatBought());
         emit log_named_uint("tickets", g.ticketCount());
         h.drainAll();
         assertEq(uint8(g.phase()), uint8(BullsTF.Phase.ENDED), "ended");

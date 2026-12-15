@@ -692,7 +692,14 @@ sized by SeasonArc (linked unedited).
   on the final code. Then: seasons 19 (every draw settled by the CRE workflow from Chainlink's
   simulator) and 20 (BullsBTCtf on Arbitrum Sepolia) are added to SEPOLIA_TESTS.md, and the fork
   test places SeasonArc before building the game, which refuses a chain without it; the fork suite
-  passes on all three chains for 0.5.0.
+  passes on all three chains for 0.5.0. Then, after a review of the pushed repo: two NatSpec
+  lines and the settle script's comment give the quarter winner cap and the measured settlement
+  calls; the large-field test seats its buyers one call at a time (it predated sealed picks) and
+  settles 250,000 and 500,000 tickets on 0.5.0; the random campaign buys with a zero seal too;
+  KNOWN_ISSUES 2 and 23, cre/README, SECURITY and SEPOLIA_TESTS drop stale lines; the opener and
+  SeasonArcCopy.sol are named MIT in LICENSE; OPERATIONS adds the measured keeper rates and the
+  tickets a draw each pace can take, with KNOWN_ISSUES 29 on it; the play page says no season is
+  running.
 - 0.4.2: the gas-limit tests are held on the shipping settings only, so the test-settings job
   passes; the worst credit report is held to the workflow's 6 million; SECURITY.md's suite table
   adds Variants and counts the gas tests; the mutation check covers the keeper's crediting rules

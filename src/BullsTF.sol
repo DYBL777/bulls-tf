@@ -207,7 +207,7 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
         uint16 t2PrizeBps;    // tier two's share of a draw
         uint16 t1WinBps;      // share of the field winning tier one
         uint16 t2WinBps;      // share of the field winning tier two
-        uint16 t3WinBps;      // share of the field winning tier three; the three: at most 1,000
+        uint16 t3WinBps;      // share of the field winning tier three; the three: at most 2,500
     }
 
     /// @notice Free tickets for wallets that keep playing, off at zero.
@@ -938,10 +938,11 @@ contract BullsTF is ReentrancyGuard, Ownable2Step {
     ///         price, scanning the bitmaps, and places the tier lines as the running count
     ///         crosses them. Spends at most WALK_BUDGET units, then returns; the state it leaves
     ///         is where the next call resumes.
-    /// @dev    The third tier line is at most the paid field (the constructor's 10% winner cap),
-    ///         but the opened tickets can run out before a line is placed when tickets were left
-    ///         sealed: both sides then finish with lines unplaced, and the loop places them at
-    ///         ALL (every opened ticket inside) rather than spending its budget without progress.
+    /// @dev    The third tier line is at most the paid field (the constructor caps winners at a
+    ///         quarter of the field), but the opened tickets can run out before a line is placed
+    ///         when tickets were left sealed: both sides then finish with lines unplaced, and the
+    ///         loop places them at ALL (every opened ticket inside) rather than spending its
+    ///         budget without progress.
     function _walk(uint256 epochId, Epoch storage e, uint256 n) internal {
         Walk memory w = walk;
         uint256 price = e.price;
